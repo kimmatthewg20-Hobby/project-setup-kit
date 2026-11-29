@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Swarm (project-setup v6.0). /deliver builds up to 5 tickets at once, each worker in its own git worktree.
+// Swarm (project-setup v6.2). /deliver builds up to 5 tickets at once, each worker in its own git worktree.
 //   node scripts/swarm.mjs prep                       run by a worker inside its worktree: links node_modules from the
 //                                                      main folder (no second install), so typecheck and unit tests run
 //   node scripts/swarm.mjs collect <worktree> [--check <file>]...
@@ -11,7 +11,10 @@
 //   node scripts/swarm.mjs usage                      usage guard, run before each batch: reads the plan usage the status line
 //                                                      saved (.claude/state/usage.json) and prints the batch size to use:
 //                                                      "batch 1" (normal) when the 5-hour use is at 80%+ or the weekly at 90%+,
-//                                                      2 from 60% (thresholds: .claude/kit.json "usageGuard"), else maxAgents
+//                                                      2 from 60% (thresholds: .claude/kit.json "usageGuard"), else maxAgents.
+//                                                      No fresh numbers: maxAgents in the CLI (its status line sends them
+//                                                      soon), the small batch anywhere else (desktop app, IDE, cloud:
+//                                                      .claude/state/surface.json, written by session.js)
 //   node scripts/swarm.mjs list                       worktrees left over (after a crash)
 //   node scripts/swarm.mjs drop <worktree>            remove one without collecting it
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, symlinkSync } from 'node:fs';
@@ -53,8 +56,11 @@ if (cmd === 'usage') {
   const max = Math.min(Math.max(Number(kit.maxAgents) || 5, 1), 5);
   const g = { normalAt5h: 80, normalAt7d: 90, smallAt5h: 60, smallBatch: 2, ...(kit.usageGuard || {}) };
   const u = readJson('.claude/state/usage.json');
-  if (!(typeof u.at === 'number' && Date.now() - u.at < 15 * 60 * 1000))
-    stop(`usage unknown (no status line numbers from the last 15 minutes) -> batch ${max}. A worker that stops on a usage limit switches the rest of this run to normal.`, 0);
+  if (!(typeof u.at === 'number' && Date.now() - u.at < 15 * 60 * 1000)) {
+    const surface = readJson('.claude/state/surface.json').surface || 'unknown';
+    const batch = surface === 'cli' ? max : Math.min(g.smallBatch, max);
+    stop(`usage unknown (no status line numbers from the last 15 minutes; app: ${surface}) -> batch ${batch}${surface === 'cli' ? '' : ' (no status line here, so small batches)'}. A worker that stops on a usage limit switches the rest of this run to normal.`, 0);
+  }
   const five = u.fiveHour ?? 0, week = u.sevenDay ?? 0, seen = `5h ${u.fiveHour ?? '?'}% · 7d ${u.sevenDay ?? '?'}%`;
   if (five >= g.normalAt5h || week >= g.normalAt7d) stop(`usage ${seen} -> batch 1 (normal: one ticket at a time until usage drops)`, 0);
   if (five >= g.smallAt5h) stop(`usage ${seen} -> batch ${Math.min(g.smallBatch, max)}`, 0);

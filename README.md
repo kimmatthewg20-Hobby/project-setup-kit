@@ -21,6 +21,8 @@ flowchart TD
   E --> F
   F --> G{What do you want?}
   G -- new feature --> H[/feature idea<br/>you answer the grill/]
+  G -- new feature, hands-off --> AG[/autogrill: ideas<br/>Claude answers the grill, swarm build/]
+  AG --> K
   G -- bug --> I[/fix what is broken/]
   G -- small change or question --> J[Just ask]
   H --> K[spec + tickets written and committed by themselves]
@@ -142,7 +144,7 @@ Then: **start a new session** (agents, hooks and the status line load at session
 ```
 
 1. **Grill:** Claude asks you questions until the feature is clear. This is the only part that needs you.
-2. **Spec and tickets** are written in `.scratch/<feature>/` and committed by themselves. Big features get `/wayfinder` first.
+2. **Spec and tickets** are written in `.scratch/<feature>/` and committed by themselves. Big features get a wayfinder map first (decision tickets in `.scratch/<feature>/map.md`), then `slices.md` and one folder per slice (`.scratch/<feature>--01-<slug>/`). `/feature continue <feature>` picks a map up where it stopped.
 3. **`/deliver`** starts by itself and runs every ticket:
    - writes the ticket's check first and runs it **red**;
    - builds it on the model the task needs (Sonnet low up to Fable);
@@ -151,6 +153,24 @@ Then: **start a new session** (agents, hooks and the status line load at session
    - reviews it, plus a fresh-eyes **doubt review** on risky tickets;
    - **commits as you**.
 4. **End report:** what was built, anything blocked, new dependencies, and a short **TEST IT YOURSELF** list.
+
+### A feature without the interview (autogrill)
+
+```text
+autogrill: CSV export, admins only; dark mode
+```
+
+Claude answers the grill itself: your words first, then how the repo already does things, then the recommended answer. Risky questions (data, sign-in, payments, paid services, security) always get the safest option. It builds every feature one after another (and every slice of a big map) in swarm mode, with the usage guard on, and stops at a run cap (6 slices or 40 tickets, `.claude/kit.json` `autogrill`). The summary at the end has:
+- one line per feature or slice;
+- **CHECK THESE CHOICES**: every risky pick and where to change it (all picks are in each spec under `Decisions (autogrill)`);
+- new packages with their safety verdict, and anything that needs you;
+- the undo: `git reset --hard autogrill/<feature>/<time>`, which you run.
+
+Then you check the code and the build, and push as usual. `autogrill continue <feature>` finishes a map. Only a message you type that *starts* with `autogrill` counts.
+
+### Installs
+
+Packages and tools a ticket needs install without asking you, from official sources only. A **new** package is checked first (`node scripts/dep-check.mjs`): it must exist, be widely used, not be brand new or one letter away from a famous name; its license and install scripts are reported. Tools come from Homebrew core (plus taps you allow), winget, apt in the cloud, or the official installers through `node scripts/install-tool.mjs` (rustup, uv, bun, deno). Never sudo, never `curl | sh`, never another package source: those stay yours.
 
 ### A bug
 
@@ -169,6 +189,7 @@ Just ask: "rename the button", "why is this slow", "where is X used". The router
 | Command | Use |
 |---|---|
 | `/deliver .scratch/<feature>/` | Build (or resume) a feature's open tickets; add `swarm` or `normal` to override once |
+| `/feature continue <feature>` | Next decision ticket or next slice of a wayfinder map |
 | `/report` | One page: what shipped, what is blocked, how the debt moved |
 | `/webperf` | Speed audit with honest numbers only |
 | `/improve-codebase-architecture` | Find deeper refactors |
@@ -191,6 +212,7 @@ Just ask: "rename the button", "why is this slow", "where is X used". The router
 |---|---|---|
 | `I authorize` | One push (never a force push), or edits to protected kit files | 30 minutes, this session only |
 | `/project-setup ...` | Kit files and git identity during setup or update | 2 hours, this session only |
+| `autogrill: <ideas>` (at the start of your message) | Claude answers the grill and the map itself and builds in swarm mode; never pushes | This run, up to the run cap |
 | `go anyway` | Work while a second Claude session is open on the same folder | This session |
 | `Floor-exception: <rule> <path> - <reason>` (in a commit message) | One silenced check that is right on purpose | That commit |
 
@@ -201,9 +223,9 @@ Just ask: "rename the button", "why is this slow", "where is X used". The router
 | When | What |
 |---|---|
 | Every `/project-setup` run | Pulls the latest kit from GitHub |
-| Every session start | Sets you as git author; turns `.githooks/` on; warns about a second session; says if this repo's kit is behind; in the cloud, installs packages, crates and the Playwright browser |
-| Every command Claude runs | The guard: blocks force push, deploys, publishing, live database, PRs, secrets, protected files |
-| Every commit | Format, lint, typecheck or tests for the stack, secret scan, learned checks, author check (AI lines stripped), floor guard |
+| Every session start | Notes which app it runs in (CLI, desktop app, IDE, cloud: small swarm batches where no status line runs); sets you as git author; turns `.githooks/` on; warns about a second session; says if this repo's kit is behind; in the cloud, installs packages, crates and the Playwright browser |
+| Every command Claude runs | The guard: blocks force push, deploys, publishing, live database, PRs, secrets, protected files, sudo, `curl \| sh`, other package sources, and a new package before its safety check |
+| Every commit | Format, lint, typecheck or tests for the stack, secret scan, learned checks, new-dependency check (Claude's commits), author check (AI lines stripped), floor guard |
 | Every push | Push gate ("I authorize", every commit yours), then all checks |
 | Every push on GitHub | CI per stack, end-to-end tests, `npm audit` or `cargo audit`, author check |
 
@@ -218,6 +240,8 @@ Just ask: "rename the button", "why is this slow", "where is X used". The router
 | `BLOCKED by project guard` | Read the reason; a wrong block is a kit bug, report it, never work around it |
 | `Kit v… here, v… installed` | `/project-setup update` in that repo |
 | The kit pull failed | Check your GitHub login; `git -C ~/.claude/skills/project-setup pull` by hand |
+| `dep-check: FAIL` or a refused commit naming a package | Claude picks a well-known package; to keep that one, install it yourself or add `"npm:<name>"` to `.claude/kit.json` `install.allowPackages` |
+| `BLOCKED by project guard: sudo` | Run that command yourself; the end report says which and why |
 | Session lock warning | Close the other Claude session on this folder, or say `go anyway` |
 | `Kit hooks cannot run: Node.js was not found` (or `node: command not found` from a hook) | `brew install node` (or the nodejs.org installer), check `which node`, restart `claude`. Until then the guard blocks every tool on purpose |
 | Anything else | `/project-setup help` or `/project-setup check` |
@@ -239,3 +263,4 @@ Just ask: "rename the button", "why is this slow", "where is X used". The router
 | v5.3 | Any stack (Rust, Python, Go), `/ship` renamed `/deliver`, CI fix |
 | v6.0 | Split layout: short `SKILL.md` + exact `files/`, install by clone, self-updating, repo version notice |
 | v6.1 | Hook launcher finds Node (nvm, fnm, Volta, Dock); no Node = guard blocks every tool with a fix message |
+| v6.2 | Autogrill (Claude answers the grill and the wayfinder map, swarm build, CHECK THESE CHOICES, undo tag, run cap); installs without asking from official sources, new packages safety-checked (`dep-check.mjs`, `install-tool.mjs`); detects CLI, desktop app, IDE or cloud; wayfinder maps build through slice folders (decision tickets are never built) |

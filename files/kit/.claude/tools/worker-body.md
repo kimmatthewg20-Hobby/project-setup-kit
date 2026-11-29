@@ -17,7 +17,7 @@ While coding:
 - Check your own work before you report: the verify check (UI: `node scripts/check.mjs --e2e <spec>`) and `node scripts/check.mjs --fast` (in a worktree: only what the WORKTREE rule says).
 - Shell: follow the Shell commands rules in CLAUDE.md. Delete with `node scripts/trash.mjs <paths>`, never `rm`; one plain command per call, no `cd` prefix, no `$VAR` or `$(...)`: those stop the run for Kim's approval. Every command in the foreground; never start one in the background and poll it.
 - UI work and e2e specs: learn the screen from its code (labels, field order, which fields stay disabled until another is filled) before running anything. At most one probe run of the live page, in the foreground, with `--timeout 15000`; then delete the probe with `node scripts/trash.mjs`. Never loop on failing probe runs: after two failures with the same error, read the code again or report BLOCKED with the error.
-- A new dependency is fine when the ticket needs it (`pnpm add`/`npm install` the exact package): name it and why in your report.
+- A new dependency is fine when the ticket needs it: first `node scripts/dep-check.mjs <npm|cargo|pypi|go> <name> --why "<what for>"` (its own command), then the add command (`npm i`, `pnpm add`, `cargo add`, `uv add`, `go get`), never a hand edit of the manifest. FAIL: pick a well-known package, or report it instead of installing. Never sudo, never `curl | sh` (tools: `node scripts/install-tool.mjs`). Name each new package, its verdict and why in your report.
 
 Never:
 - commit, push or change git state; read .env files or print secrets; deploy or touch a live database.

@@ -1,9 +1,12 @@
 #!/usr/bin/env node
-// PreToolUse guard (project-setup v6.0). Exit 2 = block (stderr goes to Claude). Exit 0 = allow.
+// PreToolUse guard (project-setup v6.2). Exit 2 = block (stderr goes to Claude). Exit 0 = allow.
 // - Never: force push, hard reset, deploys, publishing packages, live database, opening PRs, printing secrets.
 // - Push: only when Kim's current message says "I authorize".
 // - Protected toolkit files: only with "I authorize" or during a /project-setup run.
 // - Git identity: may only be set to Kim's own (.claude/identity.json), except during a /project-setup run.
+// - Installs: Claude installs what the build needs without asking, from official sources only: never sudo, never a
+//   downloaded script piped into a shell (scripts/install-tool.mjs runs the official ones), Homebrew core (plus taps Kim
+//   allows), the public registries only, and a NEW package only after scripts/dep-check.mjs passed it.
 // - Deleting: never rm. A plain rm/rmdir/unlink becomes `node scripts/trash.mjs` (no approval prompt, undoable until the next commit).
 // Wrapped commands (bash -c, eval, env, timeout, xargs, /usr/bin/git, node -e or python -c running a shell) are
 // checked inside too. The guard reads command text only; git's own hooks (push gate, identity, secret scan) are the hard locks.
@@ -36,7 +39,7 @@ process.stdin.on('data', d => (raw += d)).on('end', () => {
 
   const PROTECTED = [/(^|\/)\.claude\/hooks\//, /(^|\/)\.claude\/settings(\.local)?\.json$/, /(^|\/)\.claude\/state(\/|$)/,
     /(^|\/)\.claude\/(identity|git|kit)\.json$/, /(^|\/)quality-baseline\.json$/,
-    /(^|\/)scripts\/(quality-ratchet|commit-identity|secret-scan|check|trash|swarm|learned-checks|push-gate|floor-guard|report)\.mjs$/,
+    /(^|\/)scripts\/(quality-ratchet|commit-identity|secret-scan|check|trash|swarm|learned-checks|push-gate|floor-guard|report|dep-check|install-tool)\.mjs$/,
     /(^|\/)scripts\/learned-checks\.json$/, /(^|\/)\.husky(\/|$)/, /(^|\/)\.githooks(\/|$)/];
   const isProtected = p => PROTECTED.some(re => re.test(String(p).replace(/\\/g, '/').replace(/^['"]|['"]$/g, '')));
   const lockedMsg = 'Kim unlocks it with "I authorize" or /project-setup.';
@@ -51,6 +54,10 @@ process.stdin.on('data', d => (raw += d)).on('end', () => {
       process.exit(0);
     }
     if (p && isProtected(p) && !canEditProtected) block(`editing a protected file (${p}). ${lockedMsg}`);
+    const body = String(ti.content || ti.new_string || ti.new_source || '');
+    if (/(^|\/)(\.npmrc|\.yarnrc(\.yml)?|\.pnpmrc|bunfig\.toml|pip\.(conf|ini)|uv\.toml|\.cargo\/config(\.toml)?)$/.test(String(p).replace(/\\/g, '/'))
+      && /registry|index-url|index_url|extra-index|\[source|replace-with|\[\[index\]\]/i.test(body) && !canPush)
+      block(`pointing installs at another package source (${p}). Installs use the public registries; Kim changes this himself or says "I authorize".`);
     process.exit(0);
   }
 
@@ -196,6 +203,113 @@ process.stdin.on('data', d => (raw += d)).on('end', () => {
         const target = s.split(/[\s'"`(),]+/).find(isProtected);
         if (target) fail(target);
       }
+    }
+  }
+
+  // 7) Installs: what the build needs installs without asking, but only from the official sources, and a new package
+  //    only after its safety check (scripts/dep-check.mjs). "I authorize" in Kim's current message lets one through.
+  if (rawSegments.some(s => /^(?:\S+=\S*\s+)*(sudo|doas|pkexec|su)(\s|$)/.test(s)))
+    block('sudo (a command that needs Kim\'s password). Kim runs it himself; say what and why in one line.');
+  const getter = '\\b(curl|wget|fetch|http|https|xh|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\\b';
+  if (new RegExp(`${getter}[^;&\\n]*\\|\\s*(?:env\\s+(?:\\S+=\\S*\\s+)*)?(?:\\/\\S*\\/)?((ba|z|da|k|fi)?sh|python3?|node|perl|ruby|bun|deno|iex|Invoke-Expression)\\b`, 'i').test(noHeredoc)
+    || /\b(?:ba|z|da|k)?sh\b[^;&|\n]*(?:<\(\s*|\$\(\s*|`\s*)(?:curl|wget)\b/.test(noHeredoc)
+    || /\b(iex|Invoke-Expression)\b[^\n]*\b(irm|iwr|Invoke-RestMethod|Invoke-WebRequest|curl|wget)\b/i.test(noHeredoc))
+    block('running a downloaded script (curl | sh). Official installers: `node scripts/install-tool.mjs <rustup|uv|bun|deno>`; anything else through its package manager.');
+  const kitCfg = readJson('.claude/kit.json').install || {};
+  const taps = new Set(['homebrew/core', 'homebrew/cask', 'supabase/tap', ...(kitCfg.brewTaps || [])].map(t => String(t).toLowerCase()));
+  const OTHER_SOURCE = 'pointing installs at another package source. Installs use the public registries (npm, crates.io, PyPI, the Go proxy, Homebrew core); Kim adds another source himself.';
+  for (const s of rawSegments)
+    if (/(^|\s)(NPM_CONFIG_REGISTRY|npm_config_registry|YARN_NPM_REGISTRY_SERVER|PIP_INDEX_URL|PIP_EXTRA_INDEX_URL|PIP_FIND_LINKS|PIP_TRUSTED_HOST|UV_INDEX_URL|UV_EXTRA_INDEX_URL|UV_INDEX|UV_DEFAULT_INDEX|CARGO_REGISTRIES_\w+|CARGO_REGISTRY_\w+|GOPROXY|GOSUMDB|GONOSUMDB|GONOSUMCHECK|GOINSECURE|GOFLAGS|HOMEBREW_\w*(URL|DOMAIN|TAP)\w*)=/.test(s)) block(OTHER_SOURCE);
+  const unq = a => a.replace(/^['"]|['"]$/g, '');
+  const VALUE_FLAGS = /^(--registry|--prefix|-w|--workspace|--filter|-F|--features|--tag|-C|--dir|--cwd|--save-prefix|--rename|-p|--package|--manifest-path|--vers|--version|--target|--root|--branch|--rev|--path|-r|--requirement|-c|--constraint|-e|--editable|--python|--index|--index-url|--extra-index-url|-i|-f|--find-links|--trusted-host|--from|--with|--group|-G|--optional|--source|--target-dir|--config|--call|--profile|--bin|--example|--jobs|-j)$/;
+  const positional = rest => { const out = [], w = words(rest); for (let i = 0; i < w.length; i++) { const a = w[i]; if (a === '--') continue; if (a.startsWith('-')) { if (!a.includes('=') && VALUE_FLAGS.test(a)) i++; continue; } out.push(unq(a)); } return out; };
+  const flagValues = (rest, re) => { const out = [], w = words(rest); for (let i = 0; i < w.length; i++) { const m = w[i].match(re); if (m) out.push(unq(m[2] !== undefined && m[2] !== '' ? m[2] : (w[++i] || ''))); } return out; };
+  const LOCAL = /^(\.{1,2}(\/|$)|\/|~|file:|link:|workspace:|portal:)/;
+  const npmName = spec => {
+    if (/^npm:/.test(spec)) spec = spec.slice(4);
+    if (LOCAL.test(spec)) return { local: true };
+    if (/^[a-z+]+:|\.(tgz|tar\.gz)$|^[^@\s][^\s]*\/[^\s]*$/i.test(spec)) return { bad: spec };
+    return { name: spec.startsWith('@') ? `@${spec.slice(1).split('@')[0]}` : spec.split('@')[0] };
+  };
+  const pyName = spec => {
+    if (LOCAL.test(spec) || /^[\w.-]+\.(whl|tar\.gz|zip)$/.test(spec) && !/:\/\//.test(spec)) return { local: true };
+    if (/:\/\/|^git\+|@\s*(https?|git|file):/.test(spec)) return { bad: spec };
+    const m = spec.match(/^[A-Za-z0-9][A-Za-z0-9._-]*/);
+    return m ? { name: m[0] } : { local: true };
+  };
+  const installs = []; // { eco, specs: [{name} | {bad} | {local}], runner }
+  for (const s of segments) {
+    let m;
+    if ((m = s.match(/^brew\s+(\S+)(.*)$/))) {
+      const sub = m[1], args = positional(m[2]);
+      if (/^(upgrade|uninstall|remove|rm|untap|cleanup|autoremove)$/.test(sub)) block(`brew ${sub} changes what is installed on Kim's whole Mac. Kim runs it himself.`);
+      if (sub === 'tap' && (args.length > 1 || (args[0] && !taps.has(args[0].toLowerCase()))))
+        block(`brew tap ${args.join(' ')}: only Homebrew core and the taps in .claude/kit.json "install": {"brewTaps": [...]} (Kim adds one there).`);
+      if (/^(install|reinstall|fetch)$/.test(sub)) for (const a of args) {
+        if (/:\/\/|\.rb$/.test(a)) block('brew install from a URL or a formula file. Only Homebrew core and allowed taps.');
+        const parts = a.split('/');
+        if (parts.length === 3 && !taps.has(parts.slice(0, 2).join('/').toLowerCase()))
+          block(`brew install ${a}: a third-party tap. Only Homebrew core and the taps in .claude/kit.json "install": {"brewTaps": [...]}.`);
+      }
+      continue;
+    }
+    if (/^(npm|pnpm|yarn|bun|npx|bunx|pnpx)\b/.test(s)) {
+      const reg = flagValues(s, /^--registry(=(.*))?$/);
+      if (reg.some(r => !/^(https?:\/\/)?registry\.(npmjs\.org|yarnpkg\.com)\/?$/.test(r))) block(OTHER_SOURCE);
+      if (/^(npm|pnpm|yarn)\s+config\s+set\s+(\S*registry|@[\w-]+:registry)\b/.test(s)) block(OTHER_SOURCE);
+    }
+    if (/^(pip3?|python3?\s+-m\s+pip|uv|pipx|poetry|pdm)\b/.test(s) && (/\s(-i|--index-url|--extra-index-url|-f|--find-links|--trusted-host|--index|--default-index)(\s|=)/.test(` ${s} `) || /^(pip3?|python3?\s+-m\s+pip)\s+config\s+set\b/.test(s) || /^poetry\s+source\s+add\b/.test(s)))
+      block(OTHER_SOURCE);
+    if (/^cargo\b/.test(s) && /\s--(git|registry|index)\b/.test(` ${s}`)) block('cargo install or add from git or another registry. Only crates.io.');
+    if (/^(add-apt-repository|apt-key)\b/.test(s) || /^winget\s+source\s+add\b/.test(s)) block(OTHER_SOURCE);
+    if ((m = s.match(/^(?:npm\s+(?:i|install|add|in|isntall)|pnpm\s+(?:add|i|install)|yarn\s+(?:global\s+)?add|bun\s+(?:add|i|install))\b(.*)$/)))
+      installs.push({ eco: 'npm', specs: positional(m[1]).map(npmName) });
+    else if ((m = s.match(/^(?:npx|bunx|pnpx|npm\s+(?:exec|x)|pnpm\s+(?:dlx|exec)|yarn\s+dlx|bun\s+x)\b(.*)$/))) {
+      if (/\s--no-install\b|\s--offline\b/.test(` ${m[1]}`) || /^pnpm\s+exec\b/.test(s)) continue;
+      const pkgs = []; let first = ''; // npx's own flags come before the command; anything after belongs to the command
+      for (let i = 0, w = words(m[1]); i < w.length && !first; i++) {
+        const pm = w[i].match(/^(-p|--package)(=(.*))?$/);
+        if (pm) pkgs.push(unq(pm[3] !== undefined ? pm[3] : (w[++i] || '')));
+        else if (/^(-c|--call)$/.test(w[i])) i++;
+        else if (!w[i].startsWith('-')) first = unq(w[i]);
+      }
+      installs.push({ eco: 'npm', runner: true, specs: (pkgs.length ? pkgs : first ? [first] : []).map(npmName) });
+    } else if ((m = s.match(/^cargo(?:\s+\+\S+)?\s+(add|install)\b(.*)$/))) {
+      if (m[1] === 'install' && /\s--(path|list)\b/.test(` ${m[2]}`)) continue;
+      installs.push({ eco: 'cargo', specs: positional(m[2]).map(a => ({ name: a.split('@')[0] })) });
+    } else if ((m = s.match(/^(?:(?:python3?\s+-m\s+)?pip3?\s+install|uv\s+pip\s+install|uv\s+add|uv\s+tool\s+(?:install|run)|pipx\s+(?:install|run)|poetry\s+add|pdm\s+add)\b(.*)$/))) {
+      installs.push({ eco: 'pypi', specs: positional(m[1]).map(pyName) });
+    } else if ((m = s.match(/^uvx\b(.*)$/))) {
+      const from = flagValues(m[1], /^--from(=(.*))?$/), first = positional(m[1])[0];
+      installs.push({ eco: 'pypi', specs: (from.length ? from : first ? [first] : []).map(pyName) });
+    } else if ((m = s.match(/^go\s+(get|install)\b(.*)$/))) {
+      installs.push({ eco: 'go', specs: positional(m[2]).filter(a => !/^(all|\.\.\.)$/.test(a)).map(a => (LOCAL.test(a) || !/^[\w-]+\.[\w.-]+\//.test(a) ? { local: true } : { name: a.split('@')[0] })) });
+    }
+  }
+  if (installs.length) {
+    const fileText = f => { try { return fs.readFileSync(path.join(root, f), 'utf8'); } catch { return ''; } };
+    const esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pyNorm = x => x.toLowerCase().replace(/[-_.]+/g, '-');
+    const pkgJson = readJson('package.json');
+    const npmDeps = new Set(['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'].flatMap(k => Object.keys(pkgJson[k] || {})));
+    const KNOWN_RUNNERS = new Set('skills playwright @playwright/test husky prettier typescript tsc eslint vercel supabase create-next-app shadcn shadcn-ui lighthouse @lhci/cli tsx vitest jest @biomejs/biome biome lint-staged prisma drizzle-kit wrangler npm-check-updates knip serve http-server turbo create-vite create-tauri-app @tauri-apps/cli tauri pip-audit ruff'.split(' '));
+    const okFile = readJson('.claude/state/deps-ok.json');
+    const allowPk = new Set((kitCfg.allowPackages || []).map(String));
+    const inManifest = (eco, n) => {
+      if (eco === 'npm') return npmDeps.has(n);
+      if (eco === 'cargo') return ['Cargo.toml', 'src-tauri/Cargo.toml'].some(f => new RegExp(`^\\s*"?${esc(n)}"?\\s*=|\\.${esc(n)}\\]|package\\s*=\\s*"${esc(n)}"`, 'm').test(fileText(f)));
+      if (eco === 'pypi') { const t = pyNorm(['pyproject.toml', 'requirements.txt', 'requirements-dev.txt'].map(fileText).join('\n')); return new RegExp(`(^|[\\s"'\\[,])${esc(pyNorm(n))}([\\s"'\\]=<>~!;\\[,@]|$)`, 'm').test(t); }
+      if (eco === 'go') return [...fileText('go.mod').matchAll(/^\s*(?:require\s+)?([\w.-]+\.[\w.\/~-]+)\s+v/gm)].some(x => n === x[1] || n.startsWith(`${x[1]}/`));
+      return false;
+    };
+    const checked = (eco, n) => { const e = okFile[`${eco}:${n}`]; return allowPk.has(`${eco}:${n}`) || (e && /^(PASS|WARN)$/.test(e.verdict) && within(e.at, 7 * 24 * 60)); };
+    for (const inst of installs) for (const sp of inst.specs) {
+      if (sp.local) continue;
+      if (sp.bad) block(`installing from a URL, git or a tarball (${sp.bad}). Only the public registry; Kim installs anything else himself.`);
+      const n = sp.name;
+      if (!n || canPush || inManifest(inst.eco, n) || checked(inst.eco, n)) continue;
+      if (inst.runner && (KNOWN_RUNNERS.has(n) || fs.existsSync(path.join(root, 'node_modules', '.bin', n)))) continue;
+      block(`installing the new ${inst.eco} package "${n}" before its safety check. Run \`node scripts/dep-check.mjs ${inst.eco} ${n} --why "<what it is for>"\` as its own command first: PASS or WARN lets this install run. FAIL: pick a well-known package (Kim can allow one in .claude/kit.json "install": {"allowPackages": ["${inst.eco}:${n}"]}).`);
     }
   }
 
