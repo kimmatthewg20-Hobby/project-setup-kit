@@ -226,8 +226,8 @@ if (groups.cargo.length) {
     writeFileSync(`${OUT}/cargo-mutants.log`, `${r.stdout || ''}${r.stderr || ''}`);
     if (![0, 2, 3].includes(r.status)) { failures.push(`cargo-mutants (exit ${r.status}${r.status === 4 ? ': the tests fail before mutating' : ''}), log ${OUT}/cargo-mutants.log:\n${tail(`${r.stdout}${r.stderr}`)}`); continue; }
     for (const [list, status] of [['caught', 'killed'], ['missed', 'survived'], ['timeout', 'timeout'], ['unviable', 'unviable']]) {
-      let text = '';
-      try { text = readFileSync(`${OUT}/mutants.out/${list}.txt`, 'utf8'); } catch {}
+      const listFile = `${OUT}/mutants.out/${list}.txt`;
+      const text = existsSync(listFile) ? readFileSync(listFile, 'utf8') : '';
       for (const l of text.split('\n').filter(Boolean)) {
         const m = l.match(/^(.+?):(\d+):(\d+): (.*)$/);
         if (m) results.push({ engine: 'cargo-mutants', file: m[1], line: Number(m[2]), col: Number(m[3]), status, mutator: 'cargo-mutants', original: '', replacement: m[4] });
