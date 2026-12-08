@@ -41,7 +41,8 @@ for (const c of commits) {
     const t = files.map(f => f.match(/^\.scratch\/(.+)\/issues\/\d+-[^/]+\.md$/)).find(Boolean);
     const feature = t ? t[1] : ticketFolder(m[1], m[2]);
     const r = run(feature, m[1]);
-    tickets.push(`- ${feature ? `${feature} ` : ''}${m[1]} ${m[2]}${r ? ` · ${r[4].replace(/start tier (\d) → end tier (\d)/, (s, a, b) => (a === b ? `tier ${a}` : `tier ${a}→${b}`))} · ${r[5]} · ${r[6]}` : ''} (${c.sha})`);
+    const mut = r && r.find(x => /^mutation \d/.test(x)); // runs.log column since v6.3: "mutation 55→100% stryker"
+    tickets.push(`- ${feature ? `${feature} ` : ''}${m[1]} ${m[2]}${r ? ` · ${r[4].replace(/start tier (\d) → end tier (\d)/, (s, a, b) => (a === b ? `tier ${a}` : `tier ${a}→${b}`))} · ${r[5]} · ${r[6]}` : ''}${mut ? ` · ${mut}` : ''} (${c.sha})`);
   } else if (/^chore: learned check\s+/.test(c.subject)) learned.push(c.subject.replace(/^chore: learned check\s+/, ''));
   else if (/^chore/.test(c.subject)) other.chore++;
   else if (/^plan/.test(c.subject)) other.plan++;

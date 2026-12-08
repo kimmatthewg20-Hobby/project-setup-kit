@@ -1,4 +1,4 @@
-# Claude Code kit guide (project-setup v6.2)
+# Claude Code kit guide (project-setup v6.3)
 
 What this repo's Claude Code kit does, how to use it, and where its limits are. Ask "what can the kit do?" or run `/project-setup help` to see this guide. Claude answers from this file and checks it against the repo's real state.
 
@@ -13,6 +13,7 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 | Router | Every message gets the right helper: Claude itself, a Haiku scout that only reads, or a worker tier sized to the task |
 | Normal or swarm | Normal: one ticket at a time. Swarm: up to 5 workers at once, each on the model the task needs, each in its own copy of the repo (git worktree). Chosen at setup or update. Swarm drops to normal by itself when plan usage runs low |
 | Proof | A check written before the build fails, then passes after it; for screens, `verify-<app>` drives the real app and keeps evidence. /deliver creates `verify-<app>` by itself the first time |
+| Mutation testing | Matt Pocock's check on the checks: small bugs are planted one at a time in the lines a ticket changed (`<` to `<=`, `&&` to `||`, `true` to `false`), and the tests must notice. Any they miss (survivors) get a new test, never a code change. The score is information in the end report, not a gate |
 | Quality | Lauren Tan's and Matt Pocock's principles in CLAUDE.md; lint, typecheck, tests and learned checks block a bad commit; the floor guard refuses a commit that silences a check or makes a test easier; risky tickets get a fresh-eyes doubt review; the ratchet reports the trend |
 | Safety | The guard blocks dangerous commands (also inside `bash -c`, `timeout`, one-line scripts); git's push gate lets Claude push only after "I authorize"; secret scan; Mac sandbox |
 | Only you on GitHub | Every commit is yours; AI lines are stripped; the push gate refuses any commit by someone else; no pull requests |
@@ -40,6 +41,7 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 | `/create-verification-skill` | Writes `verify-<app>` (/deliver does this by itself the first time) | Opus |
 | `/maintain-verification-skill` | Re-checks the verify map (/deliver runs it for changed features) | Sonnet |
 | `/reflect` | Turns lessons from a hard session into checks; skill changes wait for your "apply reflect" | Sonnet |
+| `/mutation-testing` (`--base main`, or files) | Do the tests really test? Mutates a branch or the files you name, kills the survivors with tests, commits only tests. /deliver runs it per ticket by itself | Sonnet |
 | `/diagnosing-bugs` | Only finds the cause of a bug, no fix (`/fix` uses it) | Opus |
 | `/improve-codebase-architecture` | Looks for deeper, simpler structure | Opus |
 | `/wait-what` | Re-explains the last reply in plain words | Sonnet |
@@ -89,6 +91,7 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 - Check any stack: TypeScript/JavaScript, Rust (fmt, clippy with warnings as errors, test, build; Tauri's `src-tauri/` too), Python and Go are found by themselves; anything else runs from `checks` in `.claude/kit.json`. `node scripts/check.mjs --list` shows what this repo runs. A run with nothing to check fails.
 - Build several tickets at once in swarm mode, each on the right model.
 - Write each check before the code, and refuse to call a ticket done until it passes on the real app.
+- Test the tests: mutate the lines each ticket changed and add a test for every mutant the tests missed (Stryker for TypeScript/JavaScript, cargo-mutants for Rust, its own engine for Python, Go and the rest). `node scripts/mutate.mjs` shows the score; `"mutation": {"off": true}` in `.claude/kit.json` turns the per-ticket run off.
 - Create and maintain its own `verify-<app>` skill that drives your app like a user and keeps evidence.
 - Turn a mistake made twice into a lint rule, a test or a learned check.
 - Delete comments that only narrate, keep notes (architecture, roadmap, debt, code map, learned rules) and pay down debt.
@@ -119,6 +122,7 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 | Stop a second session from opening | The session lock warns and makes /deliver, /feature and /fix wait; it cannot close a session | You close one |
 | Give speed numbers from reading code | Only a measurement is a number; code reading gives "potential impact" | `/webperf` with a production build or your Lighthouse report |
 | Catch every way to fake green | The floor guard reads the diff with patterns; a determined change can hide | Review, the doubt review and CI |
+| Prove the tests are complete | Mutation testing only tries the mutants its engine knows (the built-in engine only swaps operators), and an agent judges which survivors are equivalent | Review sees every "equivalent" reason; you can ask for `/mutation-testing` on any area |
 | Guess checks for a stack it does not know (Java, .NET, Swift, Dart...) | `check.mjs` knows package.json, Rust, Python and Go | You or setup name them in `.claude/kit.json` `checks` |
 | Drive a Tauri window on the Mac | No WebDriver for the macOS webview | Playwright covers the web part; you check the window |
 | Publish a crate or package, or make a GitHub release | Public and permanent | You |
@@ -130,7 +134,7 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 | Every session start | Sets you as git author; warns about another Claude session on the same folder; in the cloud also installs packages, git hooks and Playwright |
 | Every message | Router reminder (with the swarm note when it is on); "I authorize" and setup unlocks |
 | Every command and file read Claude does | The guard, including inside wrappers and one-line scripts |
-| Every ticket | Check red before the build, green after, fast checks, app evidence for screens, review; risky ones also the doubt review |
+| Every ticket | Check red before the build, green after, fast checks, mutation testing on the changed lines (survivors killed with tests), app evidence for screens, review; risky ones also the doubt review |
 | Every commit | Format, lint, typecheck or tests for the stack (Husky in JS/TS repos, `.githooks/` elsewhere), secret scan, learned checks, new-dependency check on Claude's commits, author check (AI lines stripped), floor guard |
 | Every push | Push gate (Claude needs "I authorize"; every pushed commit must be yours), then all checks |
 | Every push on GitHub | CI repeats the checks per stack, plus e2e, `npm audit` or `cargo audit`, and the author check; the ratchet reports |
@@ -140,15 +144,15 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 | Path | What |
 |---|---|
 | `CLAUDE.md` | Rules, how code is written, router, learned rules |
-| `.claude/kit.json` | Normal or swarm, the agent limit, the autogrill run cap, extra Homebrew taps and allowed packages (protected) |
+| `.claude/kit.json` | Normal or swarm, the agent limit, the autogrill run cap, extra Homebrew taps and allowed packages, mutation settings (`off`, `max`, `test`, `exclude`) (protected) |
 | `.claude/memory/` | health.md, codemap.md, runs.log, reflect-proposals.md |
 | `.claude/state/` | Local only: unlocks, open sessions, plan usage, saved reports (protected, never committed) |
 | `.scratch/<feature>/` | spec.md and issues/NN-*.md (build tickets). For a big feature instead: map.md, issues/ (decision tickets) and slices.md, with each slice in `.scratch/<feature>--NN-<slug>/`. `.scratch/fixes/<date>-<slug>/` for /fix |
-| `.claude/skills/` | Matt Pocock's skills, `feature`, `fix`, `deliver`, `verify-ticket`, `report`, `webperf`, Lauren Tan's verification skills and `reflect`, and `verify-<app>` |
+| `.claude/skills/` | Matt Pocock's skills, `feature`, `fix`, `deliver`, `verify-ticket`, `mutation-testing`, `report`, `webperf`, Lauren Tan's verification skills and `reflect`, and `verify-<app>` |
 | `.claude/agents/` | 5 worker tiers, the `Explore` scout and the `doubter` |
 | `.claude/hooks/` | guard.js, prompt.js, session.js, statusline.js (protected) |
-| `scripts/` | check, trash, swarm, push-gate, learned-checks, floor-guard, report, dep-check, install-tool, quality-ratchet, secret-scan, commit-identity (protected) |
-| `.trash/` | Deleted files until the next commit, check logs, evidence, swarm patches |
+| `scripts/` | check, mutate, trash, swarm, push-gate, learned-checks, floor-guard, report, dep-check, install-tool, quality-ratchet, secret-scan, commit-identity (protected) |
+| `.trash/` | Deleted files until the next commit, check logs, evidence, swarm patches, the last mutation report |
 
 ## 10. When something goes wrong
 
@@ -176,6 +180,9 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 | Fable not available | Automatic: Opus stands in. Back on: `node .claude/tools/apply-models.mjs --fable` |
 | Cloud session misses your work or a variable | Push first ("I authorize"); `/project-setup cloud-env` for new variables |
 | "Allow Claude to run this command?" | An old `ask` rule in a settings file. Run update (it removes them), then a new session |
+| "mutate: the tests fail before any mutation" | The tests are red, so no mutant can be judged. Claude fixes the red first; nothing to do |
+| "stryker: no test imports these files" | No test touches the changed code at all; the built-in engine runs instead and every mutant shows as a survivor to kill |
+| Mutation testing is slow | The built-in engine reruns the tests once per mutant (60 at most). A faster command goes in `.claude/kit.json` `"mutation": {"test": "<command>"}`; on JS/TS or Rust, setup's Stryker or cargo-mutants is much faster |
 | A prompt for an `rm` command | Claude Code always asks for an `rm` built on a variable. Deny it and say "use trash.mjs" |
 
 ## 11. GitHub shows only you

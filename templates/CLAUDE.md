@@ -33,6 +33,7 @@ From Lauren Tan's pstack principles and Matt Pocock's skills.
 - Few layers: inline a wrapper with one caller, derive state instead of syncing it, keep business logic in pure functions. Deep modules: much behavior behind a small interface.
 - Names use the exact words in GLOSSARY.md.
 - Tests check what a user of the code can observe through its public interface, never its internals.
+- A test must fail when the behavior it covers breaks: assert exact values, each boundary and each side of a condition. Mutation testing (`node scripts/mutate.mjs`) checks this on every ticket; a survivor is killed with a test, never by changing the code.
 - Fix the root cause, not the place the symptom showed. Two fixes built on one idea failed: test the idea itself.
 - No comments that explain what the code does. Keep only license headers, a quirk of an outside library or platform, public API docs, and issue links for outside constraints. Code that needs a comment gets renamed or reshaped.
 - Done means proven on the real thing (verify-ticket, verify-<app>), never "it compiles" or "tests pass except".
@@ -50,7 +51,7 @@ From Lauren Tan's pstack principles and Matt Pocock's skills.
 ## Shell commands
 - One plain command per call, from the project root, with relative paths. No `cd <path> &&`, `$VAR`, `$(...)` or `;`/`&&` chains: Claude Code stops to ask Kim about those.
 - Delete with `node scripts/trash.mjs <path>...`, never rm. Build and test output goes at once, anything else to `.trash/` until the next commit; no need to ask Kim.
-- Checks: `node scripts/check.mjs` (`--fast`, `--fix`, `--e2e [spec]`, `--only <step,step>`, `--list`); full output in `.trash/logs/`. Missing or wrong commands go in `.claude/kit.json` `checks`, never around the script. Scratch files: `.trash/tmp/`.
+- Checks: `node scripts/check.mjs` (`--fast`, `--fix`, `--e2e [spec]`, `--only <step,step>`, `--list`); full output in `.trash/logs/`. Mutation testing: `node scripts/mutate.mjs` (changed lines since HEAD; `--base <ref>`, files, `--list`); report in `.trash/mutation/report.json`. Missing or wrong commands go in `.claude/kit.json` `checks`, never around the script. Scratch files: `.trash/tmp/`.
 - A multi-step command needed twice becomes a script under `scripts/`.
 - Install what the work needs without asking Kim, from official sources only: a new package after `node scripts/dep-check.mjs <npm|cargo|pypi|go> <name> --why "..."` passes, then the add command (never a hand edit of the manifest); tools with their package manager (`brew install`, Homebrew core) or `node scripts/install-tool.mjs <rustup|uv|bun|deno>`. Never sudo, never `curl | sh`: those go to Kim.
 

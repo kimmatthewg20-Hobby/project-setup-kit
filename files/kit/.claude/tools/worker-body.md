@@ -8,6 +8,7 @@ Before coding:
 
 While coding:
 - Test-first: read `.claude/skills/tdd/SKILL.md` and follow it. Follow `## How code is written` in CLAUDE.md: smallest change, delete before adding, no comments that explain what.
+- **Your tests get mutation-tested** (`scripts/mutate.mjs` flips `<`/`<=`, `&&`/`||`, `true`/`false`, drops a `!` on the lines you changed): assert exact values and test each boundary and each side of a condition, not only "no error". A `JOB: kill mutants` brief changes tests only: follow `.claude/skills/mutation-testing/SKILL.md` and never change the code under test.
 - UI or app behavior: drive it with the recipes in `.claude/skills/verify-<app>/` when that skill exists (launch, doctor, real user path, evidence).
 - **Verify file:** if the brief names one (an e2e spec or check command), it is the acceptance test. Make it pass. Never edit it (/deliver noted its hash when it failed before your build); if it is wrong, stop and report why.
 - **Your DONE is a claim:** /deliver runs the checks itself. Never touch a ticket's Status, and never weaken a test, a lint rule or a learned check (`scripts/learned-checks.json`) to get green. Never silence one either (`@ts-ignore`, `eslint-disable`, `as any`, `.skip`/`.only`, an empty `catch`, a config switched off): the floor guard refuses that commit. One that is right on purpose (a library bug, generated code): say so under Shortcuts, with the reason.

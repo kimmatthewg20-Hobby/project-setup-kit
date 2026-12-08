@@ -1,4 +1,4 @@
-// project-setup v6.2: prove the guard, prompt, session and status line hooks. Runs in a throwaway copy, so it never touches this
+// project-setup v6.3: prove the guard, prompt, session and status line hooks. Runs in a throwaway copy, so it never touches this
 // session's real unlock (.claude/state/auth/). Setup, Update and Check run it; it must print "all N passed".
 //   node .claude/tools/test-hooks.mjs            run every case
 //   node .claude/tools/test-hooks.mjs --verbose  also list passing cases
@@ -100,14 +100,14 @@ for (const f of ['.claude/hooks/guard.js', '.claude/settings.json', '.claude/set
   '.claude/identity.json', 'quality-baseline.json', 'scripts/quality-ratchet.mjs', 'scripts/secret-scan.mjs',
   'scripts/commit-identity.mjs', 'scripts/check.mjs', 'scripts/trash.mjs', 'scripts/swarm.mjs', '.claude/kit.json',
   'scripts/learned-checks.mjs', 'scripts/learned-checks.json', '.husky/pre-commit', '.githooks/pre-push', 'scripts/floor-guard.mjs', 'scripts/report.mjs',
-  '.claude/hooks/statusline.js', '.claude/state/sessions/s1.json', '.claude/state/usage.json']) expect(`Write blocked: ${f}`, write('s1', f), 2);
+  'scripts/mutate.mjs', '.claude/hooks/statusline.js', '.claude/state/sessions/s1.json', '.claude/state/usage.json']) expect(`Write blocked: ${f}`, write('s1', f), 2);
 expect('Write allowed: src/app/page.tsx', write('s1', 'src/app/page.tsx'), 0);
 expect('Write allowed: .claude/memory/health.md', write('s1', '.claude/memory/health.md'), 0);
 expect('Write allowed: CLAUDE.md', write('s1', 'CLAUDE.md'), 0);
 [
   'echo x > .claude/hooks/guard.js', 'echo x >> quality-baseline.json', "echo x >'.claude/settings.json'", 'echo x &> .husky/pre-push',
   'rm .claude/hooks/guard.js', 'chmod -x .claude/hooks/guard.js', 'tee .husky/pre-commit < /tmp/x', 'cp /tmp/x .claude/hooks/guard.js',
-  'mv .claude/hooks/guard.js /tmp/', 'sed -i "s/a/b/" scripts/quality-ratchet.mjs', 'git checkout -- quality-baseline.json',
+  'mv .claude/hooks/guard.js /tmp/', 'sed -i "s/a/b/" scripts/quality-ratchet.mjs', 'echo x > scripts/mutate.mjs', 'git checkout -- quality-baseline.json',
   'git rm .husky/pre-commit', `node -e "require('fs').writeFileSync('.claude/settings.json','{}')"`, 'truncate -s0 scripts/secret-scan.mjs',
   "cat > .husky/pre-commit <<'EOF'\nnpm test\nEOF",
 ].forEach(c => deny('s1', c));
@@ -213,6 +213,7 @@ prompt('s13', 'run the tests and fix the export');
   'cargo test', 'cargo test --test cli export_csv', 'cargo clippy --workspace --all-targets -- -D warnings', 'cargo fmt --all', 'cargo build --release',
   'cargo publish --dry-run', 'cargo run -- --help', 'go test ./...', 'python3 -m pytest -q', 'ruff check .',
   'node scripts/check.mjs --only format,lint', 'node scripts/check.mjs --list', 'cat .githooks/pre-commit', 'ls .githooks',
+  'node scripts/mutate.mjs', 'node scripts/mutate.mjs --base main --list', 'node scripts/mutate.mjs src/price.ts --max 20', 'cat .trash/mutation/report.json',
   'node /Users/kim/.claude/skills/project-setup/tools/install.mjs . --check', 'node /Users/kim/.claude/skills/project-setup/tools/install.mjs . --dry-run',
   'git -C /Users/kim/.claude/skills/project-setup pull --ff-only',
 ].forEach(c => allow('s13', c));
@@ -367,6 +368,41 @@ if (existsSync('scripts/swarm.mjs')) {
   expect('usage guard: no numbers in the CLI keeps maxAgents', /-> batch 5\b/.test(usageFor('cli')), true);
   expect('usage guard: no numbers in the desktop app runs 2', /-> batch 2\b/.test(usageFor('desktop')), true);
   expect('usage guard: no numbers in the cloud runs 2', /-> batch 2\b/.test(usageFor('cloud')), true);
+}
+
+// O) Mutation testing (v6.3): scripts/mutate.mjs mutates only the changed lines, finds what a weak test misses, and always
+// puts the source back. A throwaway repo with Node's own test runner, so nothing needs installing.
+if (existsSync('scripts/mutate.mjs') && existsSync('scripts/check.mjs')) {
+  const m = mkdtempSync(join(tmpdir(), 'mutate-test-'));
+  const g = (...a) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'core.hooksPath=/dev/null', ...a], { cwd: m, encoding: 'utf8' });
+  const mut = (...a) => spawnSync('node', ['scripts/mutate.mjs', ...a], { cwd: m, encoding: 'utf8', timeout: 120000 });
+  mkdirSync(join(m, 'scripts'), { recursive: true });
+  mkdirSync(join(m, 'src'), { recursive: true });
+  cpSync('scripts/mutate.mjs', join(m, 'scripts/mutate.mjs'));
+  cpSync('scripts/check.mjs', join(m, 'scripts/check.mjs'));
+  writeFileSync(join(m, 'package.json'), '{"type": "module", "scripts": {"test": "node --test"}}\n');
+  writeFileSync(join(m, '.gitignore'), '.trash/\n');
+  writeFileSync(join(m, 'src/price.js'), 'export const price = (q, u) => q * u;\n');
+  writeFileSync(join(m, 'src/price.test.js'), "import test from 'node:test';\nimport assert from 'node:assert';\nimport { price } from './price.js';\ntest('p', () => assert.equal(price(2, 3), 6));\n");
+  g('init', '-q'); g('add', '-A'); g('commit', '-qm', 'init');
+  const changed = 'export const price = (q, u) => q * u;\n\n// "a < b" in a comment is not code\nexport const bulk = q => q >= 10 && q !== 13;\n';
+  writeFileSync(join(m, 'src/price.js'), changed);
+  const list = mut('--list');
+  expect('mutate: --list scopes to the changed line', /src\/price\.js \(lines 2-4\)/.test(list.stdout) && /builtin: 3 mutant/.test(list.stdout), true);
+  expect('mutate: --list leaves comments and old lines alone', /:1:|:3:/.test(list.stdout.split('builtin: 3')[1] || ''), false);
+  const weak = mut();
+  expect('mutate: weak test leaves survivors (exit 0, information not a gate)', weak.status === 0 && /score 0% .* 3 survived/.test(weak.stdout), true);
+  expect('mutate: source restored byte for byte', readFileSync(join(m, 'src/price.js'), 'utf8'), changed);
+  writeFileSync(join(m, 'src/bulk.test.js'), "import test from 'node:test';\nimport assert from 'node:assert';\nimport { bulk } from './price.js';\n"
+    + "test('b', () => { assert.equal(bulk(10), true); assert.equal(bulk(9), false); assert.equal(bulk(13), false); assert.equal(bulk(14), true); });\n");
+  expect('mutate: strong tests kill every mutant', /score 100%/.test(mut().stdout), true);
+  expect('mutate: unknown --base is exit 2', mut('--base', 'nope').status, 2);
+  writeFileSync(join(m, '.trash/mutation/active.json'), JSON.stringify({ file: 'src/price.js', content: changed }));
+  writeFileSync(join(m, 'src/price.js'), 'BROKEN');
+  expect('mutate: an interrupted run is restored first', /restored src\/price\.js/.test(mut('--list').stdout) && readFileSync(join(m, 'src/price.js'), 'utf8') === changed, true);
+  writeFileSync(join(m, 'src/red.test.js'), "import test from 'node:test';\nimport assert from 'node:assert';\ntest('red', () => assert.equal(1, 2));\n");
+  expect('mutate: red tests before mutating is exit 1', mut().status, 1);
+  rmSync(m, { recursive: true, force: true });
 }
 
 rmSync(dir, { recursive: true, force: true });

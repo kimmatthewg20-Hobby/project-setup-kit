@@ -45,7 +45,7 @@ const map = {
   research: ['sonnet', 'low'], prototype: ['sonnet', 'low'], deliver: ['sonnet', 'medium'], 'verify-ticket': ['sonnet', 'medium'],
   'wait-what': ['sonnet', 'low'], 'writing-for-agents': ['sonnet', 'medium'], 'create-verification-skill': ['opus', 'medium'],
   'maintain-verification-skill': ['sonnet', 'medium'], reflect: ['sonnet', 'medium'], feature: ['opus', 'medium'],
-  fix: ['opus', 'high'], report: ['sonnet', 'low'], webperf: ['sonnet', 'medium'],
+  fix: ['opus', 'high'], report: ['sonnet', 'low'], webperf: ['sonnet', 'medium'], 'mutation-testing': ['sonnet', 'medium'],
 };
 let done = 0;
 for (const [name, [model, effort]] of Object.entries(map)) {

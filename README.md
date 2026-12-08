@@ -1,6 +1,6 @@
 # project-setup kit
 
-Kim's Claude Code toolkit. One command gives a repo the whole way of working: Matt Pocock's grill, spec, tickets and test-first build; Lauren Tan's "proven on the real app" finish; Addy Osmani's guards (fresh-eyes doubt review, docs-checked framework code, floor guard against silenced checks). It works for any stack: TypeScript, Rust, Python and Go are detected by themselves, and anything else is named once in `.claude/kit.json`.
+Kim's Claude Code toolkit. One command gives a repo the whole way of working: Matt Pocock's grill, spec, tickets, test-first build and mutation testing; Lauren Tan's "proven on the real app" finish; Addy Osmani's guards (fresh-eyes doubt review, docs-checked framework code, floor guard against silenced checks). It works for any stack: TypeScript, Rust, Python and Go are detected by themselves, and anything else is named once in `.claude/kit.json`.
 
 Kim is the only author on GitHub, there are no pull requests, and nothing is pushed without "I authorize".
 
@@ -149,6 +149,7 @@ Then: **start a new session** (agents, hooks and the status line load at session
    - writes the ticket's check first and runs it **red**;
    - builds it on the model the task needs (Sonnet low up to Fable);
    - runs the same check **green**, then all fast checks;
+   - **mutation testing** on the lines it changed: small bugs are planted one at a time, and any the tests miss (survivors) get a new test, never a code change;
    - drives the real app (`verify-<app>`) for anything a user touches;
    - reviews it, plus a fresh-eyes **doubt review** on risky tickets;
    - **commits as you**.
@@ -180,6 +181,18 @@ Packages and tools a ticket needs install without asking you, from official sour
 
 It finds the root cause, writes a test that fails because of the bug, fixes it through `/deliver`, and commits as you. The same bug twice becomes a check that fails the build.
 
+### Mutation testing
+
+A test that passes proves little if it would also pass with the code broken. Matt Pocock's answer: mutate the code and see whether a test notices. `node scripts/mutate.mjs` changes only the lines a ticket touched, one small change at a time (`<` to `<=`, `&&` to `||`, `true` to `false`, a dropped `!`), and runs the tests against each one. /deliver does this for every ticket with logic, and the ticket's worker kills each survivor with a test. The score (for example `mutation 55→100%`) is in the end report, the run log and `/report`. It is information, not a gate: nothing fails because of the score, but review treats a survivor with no reason as a weak test.
+
+| Stack | Engine |
+|---|---|
+| TypeScript / JavaScript | Stryker (`@stryker-mutator/core` and the runner for Vitest, Jest or Mocha; setup installs it) |
+| Rust | cargo-mutants (`cargo install cargo-mutants`; setup installs it) |
+| Python, Go, anything else, or the two above without their tool | The kit's built-in engine: the same operator swaps, tests run through `node scripts/check.mjs --only test` |
+
+Turn the per-ticket run off with `"mutation": {"off": true}` in `.claude/kit.json` (`/mutation-testing` still works).
+
 ### Small things
 
 Just ask: "rename the button", "why is this slow", "where is X used". The router picks the right model for each request.
@@ -194,6 +207,7 @@ Just ask: "rename the button", "why is this slow", "where is X used". The router
 | `/webperf` | Speed audit with honest numbers only |
 | `/improve-codebase-architecture` | Find deeper refactors |
 | `/reflect` | After a hard session: lessons become checks |
+| `/mutation-testing` | Do the tests really test? Mutates a branch (`--base main`) or files you name, kills the survivors with tests, commits only tests |
 | `/wait-what` | A reply did not land |
 
 > Type **`/deliver`**, never `/ship`. Claude Code's built-in `/ship` pushes and opens a pull request.
@@ -226,6 +240,7 @@ Just ask: "rename the button", "why is this slow", "where is X used". The router
 | Every session start | Notes which app it runs in (CLI, desktop app, IDE, cloud: small swarm batches where no status line runs); sets you as git author; turns `.githooks/` on; warns about a second session; says if this repo's kit is behind; in the cloud, installs packages, crates and the Playwright browser |
 | Every command Claude runs | The guard: blocks force push, deploys, publishing, live database, PRs, secrets, protected files, sudo, `curl \| sh`, other package sources, and a new package before its safety check |
 | Every commit | Format, lint, typecheck or tests for the stack, secret scan, learned checks, new-dependency check (Claude's commits), author check (AI lines stripped), floor guard |
+| Every ticket | Check red then green, fast checks, mutation testing on the changed lines (survivors killed with tests), review, commit |
 | Every push | Push gate ("I authorize", every commit yours), then all checks |
 | Every push on GitHub | CI per stack, end-to-end tests, `npm audit` or `cargo audit`, author check |
 
@@ -251,7 +266,7 @@ Just ask: "rename the button", "why is this slow", "where is X used". The router
 ## 8. Releasing a new kit version (maintainer)
 
 1. Change `SKILL.md`, `files/` or `docs/` in this repo.
-2. Run the tests in a throwaway git repo: `node <kit>/tools/install.mjs .`, then `node .claude/tools/test-hooks.mjs` (all must pass) and `node scripts/check.mjs --list`; repeat in a fake Rust repo and a fake TypeScript repo.
+2. Run the tests in a throwaway git repo: `node <kit>/tools/install.mjs .`, then `node .claude/tools/test-hooks.mjs` (all must pass; it also runs `scripts/mutate.mjs` in a scratch repo) and `node scripts/check.mjs --list`; repeat in a fake Rust repo and a fake TypeScript repo, with a changed line and `node scripts/mutate.mjs` in each.
 3. Bump `VERSION` (and the title in `SKILL.md`), add a section to `docs/update-notes.md` if old repos need clean-up, commit as Kim, tag `vX.Y`.
 4. Push with "I authorize". Every computer picks it up on its next `/project-setup` run; each repo updates when you run `update` there.
 
@@ -263,4 +278,5 @@ Just ask: "rename the button", "why is this slow", "where is X used". The router
 | v5.3 | Any stack (Rust, Python, Go), `/ship` renamed `/deliver`, CI fix |
 | v6.0 | Split layout: short `SKILL.md` + exact `files/`, install by clone, self-updating, repo version notice |
 | v6.1 | Hook launcher finds Node (nvm, fnm, Volta, Dock); no Node = guard blocks every tool with a fix message |
+| v6.3 | Mutation testing (Matt Pocock): `scripts/mutate.mjs` mutates only the changed lines (Stryker for JS/TS, cargo-mutants for Rust, a built-in engine for Python, Go and the rest), /deliver kills survivors with tests on every ticket, `/mutation-testing` skill, score in the end report, run log and `/report` |
 | v6.2 | Autogrill (Claude answers the grill and the wayfinder map, swarm build, CHECK THESE CHOICES, undo tag, run cap); installs without asking from official sources, new packages safety-checked (`dep-check.mjs`, `install-tool.mjs`); detects CLI, desktop app, IDE or cloud; wayfinder maps build through slice folders (decision tickets are never built) |

@@ -1,6 +1,6 @@
 ---
 name: verify-ticket
-description: Prove one ticket works before it counts as done, the Matt Pocock and Lauren Tan way - a check written before the build that fails (red), the same check passing after it (green), the fast checks, and for anything a user touches one run of verify-<app> on the real app with evidence. Use inside /deliver for every ticket, or when Kim runs /verify-ticket on a ticket file.
+description: Prove one ticket works before it counts as done, the Matt Pocock and Lauren Tan way - a check written before the build that fails (red), the same check passing after it (green), the fast checks, mutation testing on the changed lines (survivors killed with tests), and for anything a user touches one run of verify-<app> on the real app with evidence. Use inside /deliver for every ticket, or when Kim runs /verify-ticket on a ticket file.
 model: sonnet
 effort: medium
 ---
@@ -24,12 +24,13 @@ Done means proven on the real thing, not "the worker said DONE". No gate files: 
 
 5. The hash is unchanged. Changed: find out why; a check weakened to pass is a BLOCKER.
 6. Run the same check, then `node scripts/check.mjs --fast` (format, lint, typecheck, tests, learned checks for every stack; the ratchet only reports).
+6b. **Mutation** (Matt Pocock: green tests can still check nothing): follow `.claude/skills/mutation-testing/SKILL.md` on the uncommitted change (`node scripts/mutate.mjs`). Skip it for tier 1 tickets, `Verify by: none (no behavior)`, and when `.claude/kit.json` has `"mutation": {"off": true}`. Note the source files' hashes (`git hash-object`) before the kill round and check them after: only tests may change. Inside /deliver the kill round is a worker job (deliver step 5).
 7. Something a user touches and `verify-<app>` exists: drive the feature once through its recipe and keep the evidence in `.trash/evidence/<NN>/` (the screen and the side effect).
-8. All green: set `Status: done` and add one line under it: `Verified: <check> PASS · fast checks PASS · app evidence <path or "n/a"> (<date>)`. Anything red is a fix-round finding, word for word (full logs in `.trash/logs/`).
+8. All green: set `Status: done` and add one line under it: `Verified: <check> PASS · fast checks PASS · mutation <before>% -> <after>% (<engine>) or n/a · app evidence <path or "n/a"> (<date>)`. Survivors left after two kill rounds do not block the ticket: list each with its reason under the Verified line (`Mutants left: <file:line> <mutant> - <reason>`). Anything red is a fix-round finding, word for word (full logs in `.trash/logs/`).
 9. The check itself turns out wrong after the build: `git stash push -- <changed source files>`, fix the check, run it red again, `git stash pop`, run it green, and say so in the end report.
 
 ## Rules
 
 - Never call a ticket done on "tests pass except the flaky ones", "checked by hand" or "worked in my run".
-- Never weaken a test, a lint rule or a learned check to get green.
+- Never weaken a test, a lint rule or a learned check to get green, and never change the code under test to kill a mutant.
 - One check run at a time, in the foreground: parallel runs make timing tests flake.
