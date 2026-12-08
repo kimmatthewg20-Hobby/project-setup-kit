@@ -189,7 +189,7 @@ A test that passes proves little if it would also pass with the code broken. Mat
 |---|---|
 | TypeScript / JavaScript | Stryker (`@stryker-mutator/core` and the runner for Vitest, Jest or Mocha; setup installs it) |
 | Rust | cargo-mutants (`cargo install cargo-mutants`; setup installs it) |
-| Python, Go, anything else, or the two above without their tool | The kit's built-in engine: the same operator swaps, tests run through `node scripts/check.mjs --only test` |
+| Python, Go, Kotlin and Java (Android too), or the two above without their tool | The kit's built-in engine: the same operator swaps, tests run through `node scripts/check.mjs --only test` (so a Gradle repo's `checks.test` command) |
 
 Turn the per-ticket run off with `"mutation": {"off": true}` in `.claude/kit.json` (`/mutation-testing` still works).
 
@@ -278,5 +278,5 @@ Just ask: "rename the button", "why is this slow", "where is X used". The router
 | v5.3 | Any stack (Rust, Python, Go), `/ship` renamed `/deliver`, CI fix |
 | v6.0 | Split layout: short `SKILL.md` + exact `files/`, install by clone, self-updating, repo version notice |
 | v6.1 | Hook launcher finds Node (nvm, fnm, Volta, Dock); no Node = guard blocks every tool with a fix message |
-| v6.3 | Mutation testing (Matt Pocock): `scripts/mutate.mjs` mutates only the changed lines (Stryker for JS/TS, cargo-mutants for Rust, a built-in engine for Python, Go and the rest), /deliver kills survivors with tests on every ticket, `/mutation-testing` skill, score in the end report, run log and `/report` |
+| v6.3 | Mutation testing (Matt Pocock): `scripts/mutate.mjs` mutates only the changed lines (Stryker for JS/TS, cargo-mutants for Rust, a built-in engine for Python, Go, Kotlin and Java), /deliver kills survivors with tests on every ticket, `/mutation-testing` skill, score in the end report, run log and `/report` |
 | v6.2 | Autogrill (Claude answers the grill and the wayfinder map, swarm build, CHECK THESE CHOICES, undo tag, run cap); installs without asking from official sources, new packages safety-checked (`dep-check.mjs`, `install-tool.mjs`); detects CLI, desktop app, IDE or cloud; wayfinder maps build through slice folders (decision tickets are never built) |

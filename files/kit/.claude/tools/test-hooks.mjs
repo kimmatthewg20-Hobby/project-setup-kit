@@ -400,6 +400,12 @@ if (existsSync('scripts/mutate.mjs') && existsSync('scripts/check.mjs')) {
   writeFileSync(join(m, '.trash/mutation/active.json'), JSON.stringify({ file: 'src/price.js', content: changed }));
   writeFileSync(join(m, 'src/price.js'), 'BROKEN');
   expect('mutate: an interrupted run is restored first', /restored src\/price\.js/.test(mut('--list').stdout) && readFileSync(join(m, 'src/price.js'), 'utf8') === changed, true);
+  mkdirSync(join(m, 'app/src/main/kotlin'), { recursive: true });
+  mkdirSync(join(m, 'app/src/androidTest/kotlin'), { recursive: true });
+  writeFileSync(join(m, 'app/src/main/kotlin/Rule.kt'), 'package app\n\nfun ok(n: Int, s: String?) = n > 0 && s!! != "a < b" && \'.\' in s\n');
+  writeFileSync(join(m, 'app/src/androidTest/kotlin/RuleTest.kt'), 'fun t() = 1 > 0\n');
+  const kt = mut('app/src/main/kotlin/Rule.kt', 'app/src/androidTest/kotlin/RuleTest.kt', '--list');
+  expect('mutate: Kotlin code mutated, strings, chars and !! left alone, androidTest skipped', /builtin: 4 mutant/.test(kt.stdout) && !/RuleTest/.test(kt.stdout), true);
   writeFileSync(join(m, 'src/red.test.js'), "import test from 'node:test';\nimport assert from 'node:assert';\ntest('red', () => assert.equal(1, 2));\n");
   expect('mutate: red tests before mutating is exit 1', mut().status, 1);
   rmSync(m, { recursive: true, force: true });

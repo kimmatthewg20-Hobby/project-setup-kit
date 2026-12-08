@@ -55,7 +55,7 @@
 ## v6.3 additions (mutation testing, Matt Pocock)
 
    - Step 3's install writes `scripts/mutate.mjs` (new), the `mutation-testing` skill (new), and the changed `guard.js` (protects `mutate.mjs`), `verify-ticket`, `deliver`, `worker-body.md`, `report.mjs`, `test-hooks.mjs` and KIT-GUIDE. Re-run `node .claude/tools/apply-models.mjs` (must print `models set on 27 skills`; the worker brief changed); `node .claude/tools/test-hooks.mjs` must pass (it also runs `mutate.mjs` in a scratch repo).
-   - Setup step 14b: install the mutation engine for the stack (Stryker and its runner plugin in a JS/TS repo, cargo-mutants in a Rust repo; nothing for Python or Go) and run the proof line. Setup step 4: add `reports/mutation/` and `.stryker-tmp/` to the normal ignores in a JS/TS repo.
+   - Setup step 14b: install the mutation engine for the stack (Stryker and its runner plugin in a JS/TS repo, cargo-mutants in a Rust repo; nothing for Python, Go, Kotlin or Java: an Android/Gradle repo gets `"mutation": {"max": 20}` in `.claude/kit.json`, since each mutant is a Gradle test run) and run the proof line. Setup step 4: add `reports/mutation/` and `.stryker-tmp/` to the normal ignores in a JS/TS repo.
    - CLAUDE.md: replace `## How code is written` and `## Shell commands` with the template's (the mutation line and the `mutate.mjs` command).
    - Cloud environment with a Rust repo: tell Kim the setup script can add `cargo install cargo-mutants --locked` (Setup step 17).
    - Nothing to migrate: runs.log lines get a `mutation` column from now on; older lines stay as they are.

@@ -91,7 +91,7 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 - Check any stack: TypeScript/JavaScript, Rust (fmt, clippy with warnings as errors, test, build; Tauri's `src-tauri/` too), Python and Go are found by themselves; anything else runs from `checks` in `.claude/kit.json`. `node scripts/check.mjs --list` shows what this repo runs. A run with nothing to check fails.
 - Build several tickets at once in swarm mode, each on the right model.
 - Write each check before the code, and refuse to call a ticket done until it passes on the real app.
-- Test the tests: mutate the lines each ticket changed and add a test for every mutant the tests missed (Stryker for TypeScript/JavaScript, cargo-mutants for Rust, its own engine for Python, Go and the rest). `node scripts/mutate.mjs` shows the score; `"mutation": {"off": true}` in `.claude/kit.json` turns the per-ticket run off.
+- Test the tests: mutate the lines each ticket changed and add a test for every mutant the tests missed (Stryker for TypeScript/JavaScript, cargo-mutants for Rust, its own engine for Python, Go, Kotlin and Java). `node scripts/mutate.mjs` shows the score; `"mutation": {"off": true}` in `.claude/kit.json` turns the per-ticket run off.
 - Create and maintain its own `verify-<app>` skill that drives your app like a user and keeps evidence.
 - Turn a mistake made twice into a lint rule, a test or a learned check.
 - Delete comments that only narrate, keep notes (architecture, roadmap, debt, code map, learned rules) and pay down debt.

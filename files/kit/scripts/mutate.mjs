@@ -10,7 +10,7 @@
 //   node scripts/mutate.mjs --engine builtin use the built-in engine even where Stryker or cargo-mutants is installed
 // Engines: Stryker for JS/TS when @stryker-mutator/core is installed (its config, else the vitest/jest runner it finds);
 // cargo-mutants for a root Cargo.toml when `cargo mutants` works; the built-in engine for everything else (Python, Go, and the
-// two above when their tool is missing): operator swaps on the changed lines (== !=, < <=, && ||, + -, true false, !x x,
+// two above when their tool is missing; also Kotlin and Java, run through the repo's test step): operator swaps on the changed lines (== !=, < <=, && ||, + -, true false, !x x,
 // and/or, not), one mutant at a time, tests run with `node scripts/check.mjs --only test` (or "mutation".test in
 // .claude/kit.json), the file restored after each. A mutant that does not compile counts as unviable, not as killed.
 // .claude/kit.json: "mutation": {"max": 60, "test": "<command>", "exclude": ["src/generated/"]}
@@ -51,12 +51,14 @@ const LANGS = {
     skip: /^\s*(use\b|pub\s+use\b|mod\s+\w+\s*;|pub\s+mod\s+\w+\s*;|#!?\[|extern\s+crate\b)/ },
   py: { ext: /\.py$/, line: '#', block: null, quotes: ['"', "'"], triple: true, bools: ['True', 'False'], logic: [[' and ', ' or '], [' or ', ' and ']], not: true,
     skip: /^\s*(import\b|from\s+\S+\s+import\b|@)/ },
+  kt: { ext: /\.(kt|java)$/, line: '//', block: ['/*', '*/'], quotes: ['"', "'"], triple: true, bools: ['true', 'false'], logic: C_LOGIC, bang: true,
+    skip: /^\s*(import\b|package\b|@)/ },
   go: { ext: /\.go$/, line: '//', block: ['/*', '*/'], quotes: ['"', '`', "'"], raw: '`', bools: ['true', 'false'], logic: C_LOGIC, bang: true,
     skip: /^\s*(import\b|package\b|"[^"]*"\s*$)/ },
 };
 const langOf = f => Object.keys(LANGS).find(k => LANGS[k].ext.test(f) && !/\.d\.[mc]?ts$/.test(f));
 // Never mutated: tests, generated and vendored code, config, the kit's own files.
-const NOT_CODE = [/(^|\/)(__tests__|__mocks__|tests?|e2e|spec|specs|fixtures?|testdata|node_modules|dist|build|out|target|vendor|coverage|migrations|reports|docs|\.[^/]+)\//,
+const NOT_CODE = [/(^|\/)(__tests__|__mocks__|tests?|androidTest|testFixtures|e2e|spec|specs|fixtures?|testdata|node_modules|dist|build|out|target|vendor|coverage|migrations|reports|docs|\.[^/]+)\//,
   /\.(test|spec)\.[^/]+$/, /_test\.(go|py)$/, /(^|\/)(test_[^/]*|conftest|setup|manage)\.py$/, /(^|\/)[^/]*\.config\.[^/]+$/,
   /^scripts\/(quality-ratchet|commit-identity|secret-scan|check|trash|swarm|learned-checks|push-gate|floor-guard|report|dep-check|install-tool|mutate)\.mjs$/];
 const excluded = f => NOT_CODE.some(re => re.test(f)) || (cfg.exclude || []).some(p => f === p || f.startsWith(p.endsWith('/') ? p : `${p}/`));
