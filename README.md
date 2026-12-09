@@ -147,10 +147,11 @@ Then: **start a new session** (agents, hooks and the status line load at session
 ```
 
 1. **Grill:** Claude asks you questions until the feature is clear.
-2. **One question:** *Automate the rest* or *Plan only*. This and the grill are the only parts that need you.
+2. **One question:** *Automate the rest*, *Automate until done* or *Plan only*. This and the grill are the only parts that need you.
    - **Automate:** Claude writes the spec and tickets without stopping, goes straight on to `/deliver`, and writes nothing until **one final report** when the build is done (or stopped on something it cannot settle). It decides the shape of the build: one `/deliver` run, slices (bigger, but every question answered), or a wayfinder map first (open questions left). It answers the map's decision tickets itself, one at a time, each in a fresh context (risky picks take the safest option and are listed under **CHECK THESE CHOICES**), then builds every ticket and every slice. It tags the start (`auto/<feature>/<time>`) so you can undo the run.
+   - **Automate until done:** the same with no run cap (normally 6 slices or 40 tickets). Before each ticket it checks your plan usage; at 95% of the 5-hour limit or 90% of the weekly one it finishes what is in flight, commits, tells you in one line when it resumes, and stops. An hourly resume job picks it up by itself after the reset, as long as the session stays open (otherwise type `/feature continue <feature>`). Thresholds: `.claude/kit.json` `untilDone`.
    - **Plan only:** the spec and tickets are written and committed, then it stops. You run `/deliver .scratch/<feature>/`. A map goes one decision per session with you, then one slice planned per run.
-   - Skip the question: `/feature <idea> auto` or `/feature <idea> plan`, or set `"feature": {"afterGrill": "auto"}` in `.claude/kit.json` (with "I authorize").
+   - Skip the question: end the command with `auto`, `until done` or `plan`, or set `"feature": {"afterGrill": "auto"}` (or `"until-done"`) in `.claude/kit.json` (with "I authorize").
 3. **Spec and tickets** are written in `.scratch/<feature>/` and committed. Big features get `slices.md` and one folder per slice (`.scratch/<feature>--01-<slug>/`), with a wayfinder map first when questions are open (`.scratch/<feature>/map.md`). `/feature continue <feature>` picks a map or slices up where they stopped, in the same mode.
 4. **`/deliver`** (automate: starts by itself) runs every ticket:
    - writes the ticket's check first and runs it **red**;
@@ -234,6 +235,7 @@ Just ask: "rename the button", "why is this slow", "where is X used". The router
 | `I authorize` | One push (never a force push), or edits to protected kit files | 30 minutes, this session only |
 | `/project-setup ...` | Kit files and git identity during setup or update | 2 hours, this session only |
 | "Automate" after the grill (or `/feature <idea> auto`) | Claude decides spec, tickets and map questions and builds every ticket and slice; never pushes | This feature, up to the run cap |
+| "Automate until done" after the grill (or `until done` at the end of `/feature` or `autogrill:`) | The same, with no run cap; pauses near the plan limit and resumes by itself after the reset | Until the feature is built |
 | `autogrill: <ideas>` (at the start of your message) | Claude answers the grill and the map itself and builds in swarm mode; never pushes | This run, up to the run cap |
 | `go anyway` | Work while a second Claude session is open on the same folder | This session |
 | `Floor-exception: <rule> <path> - <reason>` (in a commit message) | One silenced check that is right on purpose | That commit |
@@ -261,6 +263,7 @@ Just ask: "rename the button", "why is this slow", "where is X used". The router
 | `check: no format, lint, typecheck or test step found` | Run `node scripts/check.mjs --list`; name the commands in `.claude/kit.json` `checks` (or run `/project-setup update`) |
 | A floor-guard refusal | Fix the code; if it is right on purpose, add a `Floor-exception:` line to the commit message |
 | `BLOCKED by project guard` | Read the reason; a wrong block is a kit bug, report it, never work around it |
+| `Paused: … resumes by itself after the reset` (until done) | Nothing: leave the session open. Closed it? Type `/feature continue <feature>` after the reset |
 | `Kit v… here, v… installed` | `/project-setup update` in that repo |
 | The kit pull failed | Check your GitHub login; `git -C ~/.claude/skills/project-setup pull` by hand |
 | `dep-check: FAIL` or a refused commit naming a package | Claude picks a well-known package; to keep that one, install it yourself or add `"npm:<name>"` to `.claude/kit.json` `install.allowPackages` |
@@ -289,3 +292,4 @@ Just ask: "rename the button", "why is this slow", "where is X used". The router
 | v6.3 | Mutation testing (Matt Pocock): `scripts/mutate.mjs` mutates only the changed lines (Stryker for JS/TS, cargo-mutants for Rust, a built-in engine for Python, Go, Kotlin and Java), /deliver kills survivors with tests on every ticket, `/mutation-testing` skill, score in the end report, run log and `/report` |
 | v6.2 | Autogrill (Claude answers the grill and the wayfinder map, swarm build, CHECK THESE CHOICES, undo tag, run cap); installs without asking from official sources, new packages safety-checked (`dep-check.mjs`, `install-tool.mjs`); detects CLI, desktop app, IDE or cloud; wayfinder maps build through slice folders (decision tickets are never built) |
 | v6.4 | After the grill (and after /fix's diagnosis) one question: automate (spec, tickets, one run or slices, map questions answered by Claude one at a time, every ticket and slice built, undo tag) or plan only (spec and tickets committed, you run /deliver); `auto`/`plan` on the command or `feature.afterGrill` in `.claude/kit.json` skips it; automate is quiet: no chat until one final report, /deliver's reports go to `report.md`; the mode is kept in the plan for `/feature continue` |
+| v6.5 | Until done: a third answer after the grill (or `until done` at the end of `/feature` or `autogrill:`) runs with no run cap, checks plan usage before each ticket (`swarm.mjs budget`), pauses cleanly at 95% of the 5-hour or 90% of the weekly limit, and an hourly resume job picks it up after the reset; a ticket cut off by a hard limit is stashed and rebuilt |

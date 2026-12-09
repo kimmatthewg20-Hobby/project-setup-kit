@@ -1,4 +1,4 @@
-// project-setup v6.3: prove the guard, prompt, session and status line hooks. Runs in a throwaway copy, so it never touches this
+// project-setup v6.5: prove the guard, prompt, session and status line hooks. Runs in a throwaway copy, so it never touches this
 // session's real unlock (.claude/state/auth/). Setup, Update and Check run it; it must print "all N passed".
 //   node .claude/tools/test-hooks.mjs            run every case
 //   node .claude/tools/test-hooks.mjs --verbose  also list passing cases
@@ -209,7 +209,7 @@ prompt('s13', 'run the tests and fix the export');
   'gh pr list', 'vercel logs', 'git fetch origin', 'cd apps/web && npm test', '(cd apps/web && npm run lint)', 'grep -n "x" README.md',
   'node scripts/swarm.mjs prep', 'node scripts/swarm.mjs collect .claude/worktrees/agent-a1 --check e2e/export/03-csv.spec.ts', 'node scripts/swarm.mjs list',
   'git worktree list', 'git apply --check .trash/swarm/agent-a1.patch', 'node scripts/learned-checks.mjs --list',
-  'node scripts/swarm.mjs usage', 'node scripts/report.mjs', 'node scripts/report.mjs --days 7 --save', 'node scripts/floor-guard.mjs --worktree',
+  'node scripts/swarm.mjs usage', 'node scripts/swarm.mjs budget', 'git stash push -u -m "deliver: interrupted 04"', 'node scripts/swarm.mjs drop .claude/worktrees/agent-a1', 'node scripts/report.mjs', 'node scripts/report.mjs --days 7 --save', 'node scripts/floor-guard.mjs --worktree',
   'cargo test', 'cargo test --test cli export_csv', 'cargo clippy --workspace --all-targets -- -D warnings', 'cargo fmt --all', 'cargo build --release',
   'cargo publish --dry-run', 'cargo run -- --help', 'go test ./...', 'python3 -m pytest -q', 'ruff check .',
   'node scripts/check.mjs --only format,lint', 'node scripts/check.mjs --list', 'cat .githooks/pre-commit', 'ls .githooks',
@@ -368,6 +368,17 @@ if (existsSync('scripts/swarm.mjs')) {
   expect('usage guard: no numbers in the CLI keeps maxAgents', /-> batch 5\b/.test(usageFor('cli')), true);
   expect('usage guard: no numbers in the desktop app runs 2', /-> batch 2\b/.test(usageFor('desktop')), true);
   expect('usage guard: no numbers in the cloud runs 2', /-> batch 2\b/.test(usageFor('cloud')), true);
+  // Until done (v6.5): the budget stops a run cleanly near the plan limit and says when it resets.
+  const budgetFor = (five, week, resets) => { writeFileSync(join(dir, '.claude/state/usage.json'), JSON.stringify({ at: Date.now(), fiveHour: five, sevenDay: week, fiveHourResets: resets, sevenDayResets: resets }));
+    return String(spawnSync('node', ['scripts/swarm.mjs', 'budget'], { cwd: dir, encoding: 'utf8' }).stdout); };
+  const soon = Math.floor(Date.now() / 1000) + 90 * 60;
+  expect('budget: low usage goes on', /^swarm: budget: go \(5h 40%/.test(budgetFor(40, 20, soon)), true);
+  expect('budget: 5-hour at 95% stops', /^swarm: budget: stop .*5-hour at 95%\+\) resets \d\d:\d\d \(in 1h 30m\)/.test(budgetFor(96, 20, soon)), true);
+  expect('budget: weekly at 90% stops', /^swarm: budget: stop .*weekly at 90%\+/.test(budgetFor(10, 91, soon)), true);
+  expect('budget: ISO reset time is read', /resets \d\d:\d\d/.test(budgetFor(99, 5, new Date(Date.now() + 3600e3).toISOString())), true);
+  expect('budget: kit.json thresholds win', (() => { writeFileSync(join(dir, '.claude/kit.json'), JSON.stringify({ untilDone: { stopAt5h: 50 } })); const o = budgetFor(60, 5, soon); rmSync(join(dir, '.claude/kit.json'), { force: true }); return /^swarm: budget: stop .*5-hour at 50%/.test(o); })(), true);
+  rmSync(join(dir, '.claude/state/usage.json'), { force: true });
+  expect('budget: no numbers goes on', /^swarm: budget: go \(usage unknown/.test(String(spawnSync('node', ['scripts/swarm.mjs', 'budget'], { cwd: dir, encoding: 'utf8' }).stdout)), true);
 }
 
 // O) Mutation testing (v6.3): scripts/mutate.mjs mutates only the changed lines, finds what a weak test misses, and always

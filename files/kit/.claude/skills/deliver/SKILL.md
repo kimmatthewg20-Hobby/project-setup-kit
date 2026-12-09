@@ -1,7 +1,7 @@
 ---
 name: deliver
 description: Build one ticket or a whole feature's tickets, fully automatic - writes each ticket's check first (red), builds it on the worker tier the task needs (Sonnet low up to Fable), or up to 5 tickets at once in swarm mode (fewer when plan usage runs low), proves it green on the real app (verify-ticket) and its tests real with mutation testing (survivors killed with tests), reviews it (plus a fresh-eyes doubt review on risky tickets), commits as Kim, then updates the notes, the verify map and the learned checks. Use when Kim runs /deliver with a ticket file or a .scratch folder, or when /feature or /fix hands over its tickets.
-allowed-tools: Bash Edit Write MultiEdit NotebookEdit Read Glob Grep Agent Skill TodoWrite
+allowed-tools: Bash Edit Write MultiEdit NotebookEdit Read Glob Grep Agent Skill TodoWrite CronCreate CronList CronDelete
 model: sonnet
 effort: medium
 ---
@@ -16,6 +16,8 @@ Matt Pocock's loop (check first, small steps, test-first build, two-axis review)
 
 **Quiet** (`/deliver <folder> quiet`: how /feature and /fix call it when Kim chose automate, and autogrill): no progress lines in the chat, ever; the end report goes to `<folder>/report.md` instead of the chat (below), and the caller writes the one report Kim reads. Everything else is the same: fix rounds, review, blocking, the usage guard.
 
+**Until done** (`until-done`: how /feature calls it for an until-done run; or Kim's own `/deliver <folder> until done`): before each ticket (normal) or batch (swarm, after the usage guard), `node scripts/swarm.mjs budget`. `budget: stop`: start no new ticket, let the batch in flight finish and commit as usual, skip "After the last ticket" (it runs at the real end), write the end report as a **paused** report (tickets done, tickets left, the budget line) to `<folder>/report.md` (quiet) or the chat, commit it (`chore: paused (<feature>)`), and answer `deliver: paused <n>/<m> tickets, <budget line>`. Started by Kim directly: CronCreate an hourly watchdog at an off-minute with the prompt `/deliver <folder> until done`, CronDelete it at the end report, and on each watchdog run check the budget first (`stop`: one line, `Still paused: <budget line>.`, end the turn).
+
 Input: a ticket (`.scratch/<feature>/issues/NN-<slug>.md`) or a feature folder (`.scratch/<feature>/`, a map slice `.scratch/<feature>--NN-<slug>/`, or `.scratch/fixes/<date>-<slug>/` from /fix): then every ticket not `Status: done`, in number order, skipping any whose "Blocked by" tickets are not done. Note the starting commit (`git rev-parse HEAD`) for the end steps. A ticket marked done with no commit starting `<NN>:` (`git log --oneline --grep "^<NN>:"`) stopped before its commit: rerun its check and commit it.
 
 **Not a map:** a folder with a `map.md` is a wayfinder map: its `issues/` are decision tickets (questions), not build tickets. Build nothing there: build its slices (the folders in its `slices.md`), or tell Kim to run `/feature continue <feature>`. A folder with a `slices.md` and no `map.md` (a sliced build with no map) works the same way: its slices are the folders to build.
@@ -23,6 +25,7 @@ Input: a ticket (`.scratch/<feature>/issues/NN-<slug>.md`) or a feature folder (
 ## Start
 
 0. **Session lock:** this session was told another Claude session is open on this folder (a `Session lock:` line) and Kim has not said "go anyway": stop and tell him in one line. Two sessions in one folder edit the same files and mix their commits.
+0b. **Until done resume** (only for a folder whose spec says `until done`): uncommitted changes outside `.scratch/` are a ticket a usage limit cut off mid-build: `git stash push -u -m "deliver: interrupted <NN or unknown>"` (say it in the report: Kim can `git stash pop` it), `node scripts/swarm.mjs list` and `drop` each leftover worktree, then build that ticket again from its check.
 1. Commit any uncommitted files under `.scratch/<feature>/` (`plan: <feature> spec and tickets`), so a crash or another machine never loses the plan.
 2. Read once: CLAUDE.md, `.claude/memory/health.md`, `.claude/memory/codemap.md`, `.scratch/<feature>/spec.md`, and the sections of `docs/agents/notes.md` for the areas the feature touches. Wide searches, long logs and long test output go to the `Explore` agent (Haiku, read-only); you keep the judgment calls.
 3. **Verify skill, automatically:** a web app (a Playwright config or a dev-server script) or a runnable program (a CLI or desktop binary: `src/main.rs`, `src/bin/`, `[[bin]]`, `src-tauri/`) with no `.claude/skills/verify-*/` folder: follow `.claude/skills/create-verification-skill/SKILL.md` now, once, before the first ticket (it commits `verify-<app>`). If the app cannot start here (missing env values, local database down), skip it, use plain Playwright checks, and say so in the end report.
@@ -46,7 +49,7 @@ UI work that is also risky goes by its risk. A `## Learned rules` line in CLAUDE
 
 ## Per ticket
 
-1. **Read** the ticket. List the files it will likely touch (codemap first, quick look only).
+1. **Read** the ticket (until done, normal mode: the budget first). List the files it will likely touch (codemap first, quick look only).
 2. **Route:** one line, e.g. `03 Export CSV → tier 2 worker-sonnet (normal feature, UI, 3 files)`.
 3. **Check first (red):** follow `.claude/skills/verify-ticket/SKILL.md`, "Before the build". You write the check, never the builder. Note the check file's hash.
 4. **Build:** dispatch the tier's agent, in the foreground:
@@ -79,7 +82,7 @@ UI work that is also risky goes by its risk. A `## Learned rules` line in CLAUDE
 
 Builds up to `maxAgents` tickets (default 5) at the same time, each on its own tier and in its own git worktree, so workers never edit the same files or run their tests in the same folder.
 
-0. **Usage guard, before each batch:** `node scripts/swarm.mjs usage` prints the batch size: `batch 1` means normal (one ticket at a time) until a later batch reads lower usage; a smaller number caps the batch. Say any drop in the end report (`usage guard: normal from ticket 04 (5h 83%)`). `usage unknown` (no status line numbers) keeps `maxAgents` in the CLI and runs the small batch (2) in the desktop app, an IDE or a cloud session (`.claude/state/surface.json`, from the session start). A worker that stops on a usage limit (its reply or error says usage limit, rate limit or limit reached): start no new batch, collect what finished, run the rest one at a time; if this session hits the limit too, the end report says to run `/deliver` on the folder again later.
+0. **Usage guard, before each batch:** (until done: then the budget, above) `node scripts/swarm.mjs usage` prints the batch size: `batch 1` means normal (one ticket at a time) until a later batch reads lower usage; a smaller number caps the batch. Say any drop in the end report (`usage guard: normal from ticket 04 (5h 83%)`). `usage unknown` (no status line numbers) keeps `maxAgents` in the CLI and runs the small batch (2) in the desktop app, an IDE or a cloud session (`.claude/state/surface.json`, from the session start). A worker that stops on a usage limit (its reply or error says usage limit, rate limit or limit reached): start no new batch, collect what finished, run the rest one at a time; if this session hits the limit too, the end report says to run `/deliver` on the folder again later.
 1. **Pick a batch:** open tickets whose "Blocked by" tickets are done and whose likely files do not overlap. A ticket that touches shared setup (migrations, `package.json`, lockfile, config, routing, shared types) goes alone, before the others. One big task instead of tickets: split it into up to `maxAgents` independent parts by module, each with its own acceptance criteria and check, and treat each part as a ticket.
 2. **Checks first, in the main folder:** write each ticket's check and run it red (verify-ticket, one at a time). Note each check file's hash.
 3. **Dispatch the batch in ONE message:** one Agent call per ticket, the tier's agent, `isolation: "worktree"`, foreground. The brief is the normal brief plus `WORKTREE: yes` and the check file's full content: the worktree starts from the last commit, so the uncommitted check is not there; the worker writes it unchanged at the same path.

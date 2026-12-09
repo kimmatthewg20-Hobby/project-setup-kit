@@ -68,3 +68,11 @@
    - CLAUDE.md: replace the kit-owned `## Router` and `## How we work` sections with the template's (the feature row and flow line now name the build question).
    - **Maps and slices from older kits:** a `slices.md` header with `Autogrill: yes` means `Mode: autogrill`, `Autogrill: no` means `Mode: plan` (the old one-slice-per-run behaviour). Rewrite the header line to the new form (`Map: map.md · Mode: <...> · Start tag: <...>`) and commit it as `plan: <feature> slices`. Nothing else moves.
    - Tell Kim in two lines: after the grill (and after /fix's diagnosis) the kit now asks once: automate (spec, tickets, any map questions answered by Claude one at a time, /deliver on every ticket and slice with no stop, nothing in the chat until one final report, undo tag, risky picks listed) or plan only (spec and tickets committed, he runs /deliver); `/feature <idea> auto` or `plan` skips the question, and `"feature": {"afterGrill": "auto"}` in `.claude/kit.json` makes it the default.
+
+## v6.5 additions (until done)
+
+   - Step 3's install writes the changed `swarm.mjs` (new `budget` command), `feature` (Automate until done: no run cap, budget before each ticket and slice, a clean pause near the plan limit, an hourly resume job), `deliver` (`until-done`: the budget before each ticket or batch, paused reports, a ticket cut off by a usage limit stashed and rebuilt), `test-hooks.mjs` and KIT-GUIDE. `node .claude/tools/test-hooks.mjs` must pass (it now runs `swarm.mjs budget`).
+   - `.claude/kit.json`: add `"untilDone": {"stopAt5h": 95, "stopAt7d": 90}` if missing (keep everything else).
+   - CLAUDE.md: replace the kit-owned `## How we work` section with the template's (the until-done line).
+   - Nothing to migrate: plans without `Until done:` are not until done.
+   - Tell Kim in two lines: after the grill there is a third answer, Automate until done (or `until done` at the end of `/feature` or `autogrill:`): no run cap, it pauses cleanly at 95% of the 5-hour or 90% of the weekly limit and resumes by itself after the reset while the session stays open; the status line must run for it to see usage (in the desktop app and cloud it runs to the hard limit, then resumes).

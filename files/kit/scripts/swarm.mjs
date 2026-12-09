@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Swarm (project-setup v6.2). /deliver builds up to 5 tickets at once, each worker in its own git worktree.
+// Swarm (project-setup v6.5). /deliver builds up to 5 tickets at once, each worker in its own git worktree.
 //   node scripts/swarm.mjs prep                       run by a worker inside its worktree: links node_modules from the
 //                                                      main folder (no second install), so typecheck and unit tests run
 //   node scripts/swarm.mjs collect <worktree> [--check <file>]...
@@ -15,6 +15,10 @@
 //                                                      No fresh numbers: maxAgents in the CLI (its status line sends them
 //                                                      soon), the small batch anywhere else (desktop app, IDE, cloud:
 //                                                      .claude/state/surface.json, written by session.js)
+//   node scripts/swarm.mjs budget                     until-done runs, before each ticket or batch: "budget: go" or
+//                                                      "budget: stop" when the 5-hour use is at 95%+ or the weekly at 90%+
+//                                                      (.claude/kit.json "untilDone": {"stopAt5h", "stopAt7d"}), with the
+//                                                      reset time. No fresh numbers: go (a hard limit stop is resumed later).
 //   node scripts/swarm.mjs list                       worktrees left over (after a crash)
 //   node scripts/swarm.mjs drop <worktree>            remove one without collecting it
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, symlinkSync } from 'node:fs';
@@ -65,6 +69,26 @@ if (cmd === 'usage') {
   if (five >= g.normalAt5h || week >= g.normalAt7d) stop(`usage ${seen} -> batch 1 (normal: one ticket at a time until usage drops)`, 0);
   if (five >= g.smallAt5h) stop(`usage ${seen} -> batch ${Math.min(g.smallBatch, max)}`, 0);
   stop(`usage ${seen} -> batch ${max}`, 0);
+}
+
+if (cmd === 'budget') {
+  const readJson = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return {}; } };
+  const g = { stopAt5h: 95, stopAt7d: 90, ...(readJson('.claude/kit.json').untilDone || {}) };
+  const u = readJson('.claude/state/usage.json');
+  if (!(typeof u.at === 'number' && Date.now() - u.at < 15 * 60 * 1000))
+    stop('budget: go (usage unknown: no status line numbers from the last 15 minutes). A hard usage-limit stop is resumed by the watchdog after the reset.', 0);
+  const when = r => { // resets_at: epoch seconds, epoch ms or an ISO string
+    const t = typeof r === 'number' ? (r < 1e12 ? r * 1000 : r) : Date.parse(r);
+    if (!isFinite(t)) return 'reset time unknown';
+    const d = new Date(t), mins = Math.max(0, Math.round((t - Date.now()) / 60000)), pad = n => String(n).padStart(2, '0');
+    const left = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
+    const day = d.toDateString() === new Date().toDateString() ? '' : `${d.toDateString().slice(0, 10)} `;
+    return `resets ${day}${pad(d.getHours())}:${pad(d.getMinutes())} (in ${left})`;
+  };
+  const five = u.fiveHour, week = u.sevenDay, seen = `5h ${five ?? '?'}% · 7d ${week ?? '?'}%`;
+  if (typeof week === 'number' && week >= g.stopAt7d) stop(`budget: stop (${seen}; weekly at ${g.stopAt7d}%+) ${when(u.sevenDayResets)}`, 0);
+  if (typeof five === 'number' && five >= g.stopAt5h) stop(`budget: stop (${seen}; 5-hour at ${g.stopAt5h}%+) ${when(u.fiveHourResets)}`, 0);
+  stop(`budget: go (${seen})`, 0);
 }
 
 if (cmd === 'list') {
@@ -118,4 +142,4 @@ if (cmd === 'collect') {
   process.exit(0);
 }
 
-stop('usage: node scripts/swarm.mjs prep | collect <worktree> [--check <file>]... | usage | list | drop <worktree>', 2);
+stop('usage: node scripts/swarm.mjs prep | collect <worktree> [--check <file>]... | usage | budget | list | drop <worktree>', 2);

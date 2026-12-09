@@ -1,4 +1,4 @@
-# Claude Code kit guide (project-setup v6.4)
+# Claude Code kit guide (project-setup v6.5)
 
 What this repo's Claude Code kit does, how to use it, and where its limits are. Ask "what can the kit do?" or run `/project-setup help` to see this guide. Claude answers from this file and checks it against the repo's real state.
 
@@ -27,7 +27,7 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 
 | Command | What it does | Model |
 |---|---|---|
-| `/feature <idea>` | The whole flow: you answer the grill, then pick **automate** (spec, tickets, any map questions and /deliver on every ticket run by themselves) or **plan only** (spec and tickets committed, you run /deliver). End with `auto` or `plan` to skip the question; add `swarm` or `normal` to override the build mode once | Opus, then workers |
+| `/feature <idea>` | The whole flow: you answer the grill, then pick **automate** (spec, tickets, any map questions and /deliver on every ticket run by themselves) or **plan only** (spec and tickets committed, you run /deliver). End with `auto`, `until done` or `plan` to skip the question; add `swarm` or `normal` to override the build mode once | Opus, then workers |
 | `autogrill: <idea>, <idea>` (or `/feature autogrill <idea>`) | The same, but Claude answers the grill; several ideas build one after another; `autogrill continue <feature>` finishes a map | Opus, then workers (swarm) |
 | `/feature continue <feature>` | Picks a wayfinder map or a sliced build up where it stopped, in the mode it was started in (end with `auto` or `plan` to switch) | Opus, then workers |
 | `/fix <bug>` | Bug to committed fix: finds the cause, then asks once: **automate** (writes a test that fails because of the bug, fixes it through /deliver, one report at the end) or **plan only** (fix ticket committed, you run /deliver). End with `auto` or `plan` to skip the question | Opus high, then workers |
@@ -66,7 +66,9 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 
 ## 4. Everyday flows
 
-**New feature:** new session, `/feature <idea>`, answer the questions. Then one question: **Automate the rest** (Claude decides the spec, the tickets and whether to build in one go or in slices, goes straight on to /deliver without stopping, builds every ticket and slice, and writes nothing until one final report when it is done, with an undo tag) or **Plan only** (the spec and tickets are committed and you run `/deliver .scratch/<feature>/`). Always the same answer? Set `"feature": {"afterGrill": "auto"}` (or `"plan"`) in `.claude/kit.json` with "I authorize", or end the command with `auto` or `plan`. Test the short "TEST IT YOURSELF" list, then "push it, I authorize" (cloud: "ship it, I authorize"). Vercel deploys from `main`.
+**New feature:** new session, `/feature <idea>`, answer the questions. Then one question: **Automate the rest** (Claude decides the spec, the tickets and whether to build in one go or in slices, goes straight on to /deliver without stopping, builds every ticket and slice, and writes nothing until one final report when it is done, with an undo tag) or **Plan only** (the spec and tickets are committed and you run `/deliver .scratch/<feature>/`). Always the same answer? Set `"feature": {"afterGrill": "auto"}` (or `"until-done"`, `"plan"`) in `.claude/kit.json` with "I authorize", or end the command with `auto`, `until done` or `plan`.
+
+**Until done:** the third answer (or `until done` at the end of `/feature` or an `autogrill:` message). Automate with no run cap: before each ticket it checks your plan usage (`node scripts/swarm.mjs budget`), and at 95% of the 5-hour limit or 90% of the weekly one it finishes what is in flight, commits, says one line (`Paused: ... resumes by itself after the reset (14:05)`) and stops. An hourly resume job (Claude Code's scheduler, this session only) types `/feature continue <feature>` for you; it checks the budget first and carries on once the limit has reset. Leave the session open (CLI or desktop app) for it to resume; otherwise type `/feature continue <feature>` yourself. Where no status line runs it cannot see usage, so it runs until the hard limit and the resume job picks up after the reset (a ticket cut off mid-build is stashed and rebuilt). Numbers in `.claude/kit.json` `untilDone`. Test the short "TEST IT YOURSELF" list, then "push it, I authorize" (cloud: "ship it, I authorize"). Vercel deploys from `main`.
 
 **Hands-off feature:** `autogrill: <idea>` (add a short constraint after a comma: `autogrill: CSV export, admins only`). Claude tags the start (`autogrill/<feature>/<time>`), answers every question with your words first, then the repo, then the recommended answer, builds in swarm mode, and ends with a summary: one line per feature or slice, **CHECK THESE CHOICES** (every risky pick: data, sign-in, payments, paid services, security; each took the safest option), new packages, anything that needs you, and the undo (`git reset --hard <tag>`, which you run). Review the code and the build, then "push it, I authorize". Every pick is in the spec under `Decisions (autogrill)`.
 
@@ -145,7 +147,7 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 | Path | What |
 |---|---|
 | `CLAUDE.md` | Rules, how code is written, router, learned rules |
-| `.claude/kit.json` | Normal or swarm, the agent limit, the autogrill run cap (also for automate), the answer to the question after the grill and after a bug's diagnosis (`feature.afterGrill`, `fix.afterDiagnosis`: ask, auto or plan), extra Homebrew taps and allowed packages, mutation settings (`off`, `max`, `test`, `exclude`) (protected) |
+| `.claude/kit.json` | Normal or swarm, the agent limit, the autogrill run cap (also for automate), the answer to the question after the grill and after a bug's diagnosis (`feature.afterGrill`: ask, auto, until-done or plan; `fix.afterDiagnosis`: ask, auto or plan), where an until-done run pauses (`untilDone`: `stopAt5h` 95, `stopAt7d` 90), extra Homebrew taps and allowed packages, mutation settings (`off`, `max`, `test`, `exclude`) (protected) |
 | `.claude/memory/` | health.md, codemap.md, runs.log, reflect-proposals.md |
 | `.claude/state/` | Local only: unlocks, open sessions, plan usage, saved reports (protected, never committed) |
 | `.scratch/<feature>/` | spec.md and issues/NN-*.md (build tickets). For a big feature instead: map.md, issues/ (decision tickets) and slices.md, with each slice in `.scratch/<feature>--NN-<slug>/`. `.scratch/fixes/<date>-<slug>/` for /fix |
@@ -169,6 +171,7 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 | Usage runs out fast in swarm mode | The usage guard drops to normal by itself where the status line runs. Always normal: `/project-setup update normal`, or `/deliver <folder> normal` for one run |
 | "Session lock: another Claude session is open" | Close the other session on this folder (or wait until it ends), or say "go anyway". A crashed session stops counting after 3 hours |
 | "floor-guard: Commit refused" | The change silences a check or makes a test easier. Claude fixes the code; if it is right on purpose, the commit message gets a `Floor-exception: <rule> <path> - <reason>` line, and the end report and `/report` list it |
+| An until-done run did not resume after the reset | The resume job lives only in the session that started it: the app or session was closed, or this app has no scheduler. Type `/feature continue <feature>`; it picks up where it stopped |
 | "usage unknown" from the usage guard | No status line numbers here (desktop app, cloud, or a plan that does not send them). Swarm still runs; a usage-limit stop switches to normal |
 | "BLOCKED ... before its safety check" | Claude runs `node scripts/dep-check.mjs <eco> <name>` and tries again; nothing to do |
 | dep-check FAIL on a package you want | Install it yourself, or say "I authorize" with the install, or add `"<eco>:<name>"` to `.claude/kit.json` `install.allowPackages` |
