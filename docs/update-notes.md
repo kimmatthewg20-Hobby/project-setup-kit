@@ -76,3 +76,13 @@
    - CLAUDE.md: replace the kit-owned `## How we work` section with the template's (the until-done line).
    - Nothing to migrate: plans without `Until done:` are not until done.
    - Tell Kim in two lines: after the grill there is a third answer, Automate until done (or `until done` at the end of `/feature` or `autogrill:`): no run cap, it pauses cleanly at 95% of the 5-hour or 90% of the weekly limit and resumes by itself after the reset while the session stays open; the status line must run for it to see usage (in the desktop app and cloud it runs to the hard limit, then resumes).
+
+## v6.6 additions (unhobbling pass)
+
+From Anthropic's "Unhobbling agent harnesses" (Dec 2026) and the `/claude-api prompt-audit` and `harness-audit` run on this kit (`docs/audits/2026-12-v6.6-audit.md`).
+
+   - Step 3's install writes the changed `deliver` (one code review of the finished feature instead of one per ticket; each ticket gets a gate on its written criteria and, when risky, the doubt review as before; `<folder>/start-commit` pins the review range across pauses; a `problems.md` log in quiet and until-done runs), `feature` (the final report lists `problems.md`), `worker-body.md` (comments match the code around them; no line cap on the reply; a `Problems:` line), `guard.js` (the .env messages say what to do when nobody is there to ask), KIT-GUIDE and `test-hooks.mjs`. Then re-run `node .claude/tools/apply-models.mjs` so the five worker tiers get the new brief. `node .claude/tools/test-hooks.mjs` must pass.
+   - `.claude/kit.json`: nothing to add. `"review": {"per": "ticket"}` brings back the per-ticket review for a repo that wants it.
+   - CLAUDE.md: replace `## How code is written` (the comments line) and `## How we work` (line 3) with the template's.
+   - Nothing to migrate. A folder half built under an older kit gets its feature review from the first ticket this kit builds (no `start-commit` file yet); say so if it matters.
+   - Tell Kim in two lines: /deliver now reviews the whole feature once at the end instead of every ticket (risky tickets keep the doubt review); each run's `runs.log` lets him compare rounds and blocked tickets with older features, and `"review": {"per": "ticket"}` in `.claude/kit.json` switches back.

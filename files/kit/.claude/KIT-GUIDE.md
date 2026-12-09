@@ -1,4 +1,4 @@
-# Claude Code kit guide (project-setup v6.5)
+# Claude Code kit guide (project-setup v6.6)
 
 What this repo's Claude Code kit does, how to use it, and where its limits are. Ask "what can the kit do?" or run `/project-setup help` to see this guide. Claude answers from this file and checks it against the repo's real state.
 
@@ -7,7 +7,7 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 | Part | What it is |
 |---|---|
 | Way of working | Matt Pocock's flow (grill, spec, tickets, test-first build, two-axis review) with Lauren Tan's finish (proven on the real app, a mistake made twice becomes a check) and Addy Osmani's guards (doubt review, docs over memory, floor guard, small tickets) |
-| Two flows | `/feature`: you answer the grill questions; spec, tickets, build, checks, review and commits run by themselves. `/fix`: you describe the bug; cause, failing test, fix and commit run by themselves |
+| Two flows | `/feature`: you answer the grill questions; spec, tickets, build, checks, commits and one review of the finished feature run by themselves. `/fix`: you describe the bug; cause, failing test, fix and commit run by themselves |
 | Autogrill | Start a message with `autogrill:` and Claude answers the grill itself (your words first, then how the repo already works, then the recommended answer), builds every feature (and every slice of a big map) in swarm mode, and lists the risky picks under CHECK THESE CHOICES. Never pushes |
 | Installs | Packages and tools the work needs install without asking you, from official sources only; a new package is safety-checked first; sudo stays yours |
 | Router | Every message gets the right helper: Claude itself, a Haiku scout that only reads, or a worker tier sized to the task |
@@ -81,7 +81,7 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 ## 5. Models, swarm and cost
 
 - Each task starts on the tier it needs: Sonnet low (mechanical), Sonnet medium (normal and UI), Opus medium (risky or large), Opus high (risky and unclear), Fable (architecture across modules). One tier up only after an unexpected failure. The run log teaches where each ticket type should start.
-- **Swarm mode:** up to 5 tickets (or 5 parts of one big task) at once, each on its own tier and in its own worktree; their work comes home one ticket at a time, checked, reviewed and committed as you. Tickets that touch shared setup (migrations, packages, config) run alone. Faster, but it spends usage faster: 5 workers at once use your plan's limits about 5 times as fast.
+- **Swarm mode:** up to 5 tickets (or 5 parts of one big task) at once, each on its own tier and in its own worktree; their work comes home one ticket at a time, checked and committed as you. Tickets that touch shared setup (migrations, packages, config) run alone. Faster, but it spends usage faster: 5 workers at once use your plan's limits about 5 times as fast.
 - **Usage guard (swarm):** the status line shows your plan usage and saves it; before each batch /deliver reads it and runs 2 at once from 60% of the 5-hour limit, one at a time from 80% (or 90% of the weekly limit). Where no status line runs (the desktop app, IDEs, cloud sessions; the session start notes which app) it cannot see usage, so it runs 2 at once there; in the CLI it keeps the full number until the status line reports. A worker that stops on a usage limit switches the rest of the run to normal. Numbers in `.claude/kit.json` (`usageGuard`).
 - **Doubt review:** tier 3+ and risky tickets get one more Opus review in a fresh context that sees only the diff and the acceptance criteria. It costs one Opus call per risky ticket.
 - Haiku only reads (wide searches, logs). Fable not available: Opus xhigh stands in, remembered in `.claude/models.json`. Overloaded models fall back to Opus, then Sonnet.
@@ -137,7 +137,8 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 | Every session start | Sets you as git author; warns about another Claude session on the same folder; in the cloud also installs packages, git hooks and Playwright |
 | Every message | Router reminder (with the swarm note when it is on); "I authorize" and setup unlocks |
 | Every command and file read Claude does | The guard, including inside wrappers and one-line scripts |
-| Every ticket | Check red before the build, green after, fast checks, mutation testing on the changed lines (survivors killed with tests), app evidence for screens, review; risky ones also the doubt review |
+| Every ticket | Check red before the build, green after, fast checks, mutation testing on the changed lines (survivors killed with tests), app evidence for screens, a gate on written criteria; risky ones also the doubt review |
+| Every feature | One code review of the finished work (`"review": {"per": "ticket"}` in `.claude/kit.json` reviews every ticket instead) |
 | Every commit | Format, lint, typecheck or tests for the stack (Husky in JS/TS repos, `.githooks/` elsewhere), secret scan, learned checks, new-dependency check on Claude's commits, author check (AI lines stripped), floor guard |
 | Every push | Push gate (Claude needs "I authorize"; every pushed commit must be yours), then all checks |
 | Every push on GitHub | CI repeats the checks per stack, plus e2e, `npm audit` or `cargo audit`, and the author check; the ratchet reports |
@@ -147,7 +148,7 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 | Path | What |
 |---|---|
 | `CLAUDE.md` | Rules, how code is written, router, learned rules |
-| `.claude/kit.json` | Normal or swarm, the agent limit, the autogrill run cap (also for automate), the answer to the question after the grill and after a bug's diagnosis (`feature.afterGrill`: ask, auto, until-done or plan; `fix.afterDiagnosis`: ask, auto or plan), where an until-done run pauses (`untilDone`: `stopAt5h` 95, `stopAt7d` 90), extra Homebrew taps and allowed packages, mutation settings (`off`, `max`, `test`, `exclude`) (protected) |
+| `.claude/kit.json` | Normal or swarm, the agent limit, the autogrill run cap (also for automate), the answer to the question after the grill and after a bug's diagnosis (`feature.afterGrill`: ask, auto, until-done or plan; `fix.afterDiagnosis`: ask, auto or plan), where an until-done run pauses (`untilDone`: `stopAt5h` 95, `stopAt7d` 90), extra Homebrew taps and allowed packages, mutation settings (`off`, `max`, `test`, `exclude`), where code review runs (`review.per`: feature, the default, or ticket) (protected) |
 | `.claude/memory/` | health.md, codemap.md, runs.log, reflect-proposals.md |
 | `.claude/state/` | Local only: unlocks, open sessions, plan usage, saved reports (protected, never committed) |
 | `.scratch/<feature>/` | spec.md and issues/NN-*.md (build tickets). For a big feature instead: map.md, issues/ (decision tickets) and slices.md, with each slice in `.scratch/<feature>--NN-<slug>/`. `.scratch/fixes/<date>-<slug>/` for /fix |

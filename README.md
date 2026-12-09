@@ -29,7 +29,7 @@ flowchart TD
   HQ -- automate --> K[Claude decides spec, tickets,<br/>one run or slices, map questions]
   HQ -- plan only --> PO[spec + tickets committed<br/>you run /deliver when ready]
   PO --> L
-  K --> L[/deliver builds every ticket<br/>check red, build, check green, review, commit as Kim/]
+  K --> L[/deliver builds every ticket<br/>check red, build, check green, commit as Kim;<br/>then one review of the whole feature/]
   I --> L
   J --> M[Done in the session, committed as Kim]
   L --> N[End report + TEST IT YOURSELF list]
@@ -159,8 +159,9 @@ Then: **start a new session** (agents, hooks and the status line load at session
    - runs the same check **green**, then all fast checks;
    - **mutation testing** on the lines it changed: small bugs are planted one at a time, and any the tests miss (survivors) get a new test, never a code change;
    - drives the real app (`verify-<app>`) for anything a user touches;
-   - reviews it, plus a fresh-eyes **doubt review** on risky tickets;
+   - checks it against its written criteria, plus a fresh-eyes **doubt review** on risky tickets;
    - **commits as you**.
+   Once every ticket is in, one **code review of the whole feature**; its fixes are committed as `review: …`.
 5. **End report:** what was built, anything blocked, new dependencies, and a short **TEST IT YOURSELF** list.
 
 ### A feature without the interview (autogrill)
@@ -250,7 +251,8 @@ Just ask: "rename the button", "why is this slow", "where is X used". The router
 | Every session start | Notes which app it runs in (CLI, desktop app, IDE, cloud: small swarm batches where no status line runs); sets you as git author; turns `.githooks/` on; warns about a second session; says if this repo's kit is behind; in the cloud, installs packages, crates and the Playwright browser |
 | Every command Claude runs | The guard: blocks force push, deploys, publishing, live database, PRs, secrets, protected files, sudo, `curl \| sh`, other package sources, and a new package before its safety check |
 | Every commit | Format, lint, typecheck or tests for the stack, secret scan, learned checks, new-dependency check (Claude's commits), author check (AI lines stripped), floor guard |
-| Every ticket | Check red then green, fast checks, mutation testing on the changed lines (survivors killed with tests), review, commit |
+| Every ticket | Check red then green, fast checks, mutation testing on the changed lines (survivors killed with tests), a gate on written criteria, commit |
+| Every feature | One code review of the finished work, fixes committed as `review: …` |
 | Every push | Push gate ("I authorize", every commit yours), then all checks |
 | Every push on GitHub | CI per stack, end-to-end tests, `npm audit` or `cargo audit`, author check |
 
@@ -293,3 +295,4 @@ Just ask: "rename the button", "why is this slow", "where is X used". The router
 | v6.2 | Autogrill (Claude answers the grill and the wayfinder map, swarm build, CHECK THESE CHOICES, undo tag, run cap); installs without asking from official sources, new packages safety-checked (`dep-check.mjs`, `install-tool.mjs`); detects CLI, desktop app, IDE or cloud; wayfinder maps build through slice folders (decision tickets are never built) |
 | v6.4 | After the grill (and after /fix's diagnosis) one question: automate (spec, tickets, one run or slices, map questions answered by Claude one at a time, every ticket and slice built, undo tag) or plan only (spec and tickets committed, you run /deliver); `auto`/`plan` on the command or `feature.afterGrill` in `.claude/kit.json` skips it; automate is quiet: no chat until one final report, /deliver's reports go to `report.md`; the mode is kept in the plan for `/feature continue` |
 | v6.5 | Until done: a third answer after the grill (or `until done` at the end of `/feature` or `autogrill:`) runs with no run cap, checks plan usage before each ticket (`swarm.mjs budget`), pauses cleanly at 95% of the 5-hour or 90% of the weekly limit, and an hourly resume job picks it up after the reset; a ticket cut off by a hard limit is stashed and rebuilt |
+| v6.6 | Unhobbling pass (Anthropic's harness guidance, prompt-audit and harness-audit): one code review of the finished feature instead of one per ticket (each ticket keeps its red/green check, mutation testing, a gate on written criteria, and the doubt review when risky; `review.per: ticket` switches back), comments match the code around them, no line cap on worker replies, a `problems.md` log in unattended runs, guard messages that do not wait for an approval nobody can give |

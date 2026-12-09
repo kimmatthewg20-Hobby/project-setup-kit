@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Swarm (project-setup v6.5). /deliver builds up to 5 tickets at once, each worker in its own git worktree.
+// Swarm (project-setup v6.6). /deliver builds up to 5 tickets at once, each worker in its own git worktree.
 //   node scripts/swarm.mjs prep                       run by a worker inside its worktree: links node_modules from the
 //                                                      main folder (no second install), so typecheck and unit tests run
 //   node scripts/swarm.mjs collect <worktree> [--check <file>]...

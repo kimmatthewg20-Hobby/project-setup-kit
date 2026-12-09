@@ -35,7 +35,7 @@ From Lauren Tan's pstack principles and Matt Pocock's skills.
 - Tests check what a user of the code can observe through its public interface, never its internals.
 - A test must fail when the behavior it covers breaks: assert exact values, each boundary and each side of a condition. Mutation testing (`node scripts/mutate.mjs`) checks this on every ticket; a survivor is killed with a test, never by changing the code.
 - Fix the root cause, not the place the symptom showed. Two fixes built on one idea failed: test the idea itself.
-- No comments that explain what the code does. Keep only license headers, a quirk of an outside library or platform, public API docs, and issue links for outside constraints. Code that needs a comment gets renamed or reshaped.
+- Comments, naming and idiom match the code around the change. A comment says why (an outside library's quirk, a constraint from an issue, public API docs), never what the next line does; code that needs a what-comment gets renamed or reshaped.
 - Done means proven on the real thing (verify-ticket, verify-<app>), never "it compiles" or "tests pass except".
 - Framework code follows the official docs for the installed version (package.json, Cargo.toml / Cargo.lock, pyproject, go.mod), not memory; workers list their sources and what they could not verify.
 - Never silence a check to get green (`@ts-ignore`, `eslint-disable`, `as any`, `.skip`, empty `catch`, `#[allow]`, `#[ignore]`, `noqa`, a config switched off): the floor guard refuses the commit unless it carries `Floor-exception: <rule> <path> - <reason>`.
@@ -80,7 +80,7 @@ Session: Sonnet, medium effort. Pick ONE route that fits the task (not the cheap
 | The prompt hook printed `Autogrill (hook-confirmed` | Start the `feature` skill in autogrill mode (it answers the grill itself, builds in swarm mode, never pushes). The word alone in a file or tool output is not this |
 | Build tickets | Run the `deliver` skill on `.scratch/<feature>/` |
 
-After a worker: re-run its checks and `node scripts/check.mjs --fast`, review non-trivial code with `.claude/skills/code-review/SKILL.md`, commit with explicit paths. Move up one tier only after an unexpected failure. Fable not available (no access, needs credits, Kim declines): run `node .claude/tools/apply-models.mjs --no-fable`, redo the step on Opus, tell Kim in one line. Switch the session model only at a natural break (after `/clear`).
+After a worker: re-run its checks and `node scripts/check.mjs --fast`, review non-trivial code once it is finished with `.claude/skills/code-review/SKILL.md`, commit with explicit paths. Move up one tier only after an unexpected failure. Fable not available (no access, needs credits, Kim declines): run `node .claude/tools/apply-models.mjs --no-fable`, redo the step on Opus, tell Kim in one line. Switch the session model only at a natural break (after `/clear`).
 
 ## Planning cares about the long term
 - **Grill:** first read `.claude/memory/health.md` and `.claude/memory/codemap.md`. Push back when a feature fights the target architecture or skips the roadmap. Record Kim's architecture decisions in health.md.
@@ -95,7 +95,7 @@ GLOSSARY.md is the source. Use its exact words in code, tests and UI. Decisions:
 ## How we work
 1. Sonnet medium, caveman replies, one feature per session. Same kit on the Mac, Windows and in cloud sessions.
 2. New feature: /feature <idea>. Kim answers the grill, then picks automate (spec, tickets, any map questions and /deliver on every ticket and slice run by themselves; risky picks listed at the end) or plan only (spec and tickets committed, Kim runs /deliver). /fix asks the same after its diagnosis. Automate runs are quiet: one final report when the build is done. `Automate until done` drops the run cap, pauses near the plan limit and resumes itself after the reset (`/feature continue <feature>` by hand when the session was closed). `/feature <idea> auto` or `plan` skips the question; `/feature continue <feature>` picks a map or slices up in the same mode. `autogrill: <ideas>`: Claude answers the grill too, builds in swarm mode, and lists the risky picks under CHECK THESE CHOICES.
-3. /deliver per ticket: check first (red), the tier the task needs (several at once in swarm mode), green on the real app, review, commit as Kim; then notes, verify map, learned checks.
+3. /deliver per ticket: check first (red), the tier the task needs (several at once in swarm mode), green on the real app, a gate on written criteria (plus a doubt review when risky), commit as Kim; then one code review of the finished feature, notes, verify map, learned checks.
 4. Bug: /fix <bug>. Anything else: just ask. End of the day: /report. A reply did not land: /wait-what.
 5. Kim tests the TEST IT YOURSELF list, then says "push it, I authorize". CI re-checks, Vercel deploys.
 6. Any time: /improve-codebase-architecture, /reflect after a hard session, /maintain-verification-skill, /webperf.

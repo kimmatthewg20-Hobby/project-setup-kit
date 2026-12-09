@@ -129,6 +129,6 @@ One message, after the last feature or slice, whether the build finished or stop
 1. One line per feature or slice: done or blocked, tickets, commit range, its `report.md`. Blocked tickets: the reason, word for word.
 2. **CHECK THESE CHOICES:** every `RISKY` pick, as `<feature>: <question> → <pick> (why it is the safe one; change it in <spec path> #<n>)`. Then the count of other picks and where they are (`Decisions (autogrill)` in each spec). Auto with no pick of Claude's: say so in one line.
 3. New packages this run: `node scripts/dep-check.mjs --list` lines since the start tag time (name, verdict, why). Then, from the reports, only what lowered a bar or needs a look: every `Floor-exception`, UNVERIFIED doc items, mutants left with their reasons, usage-guard drops, new learned checks.
-4. Anything that needs Kim (a `needs Kim` task, a package that failed its check, a blocked slice).
+4. Anything that needs Kim (a `needs Kim` task, a package that failed its check, a blocked slice, review findings left open), then every line of the run's `problems.md` files (what was broken in the task or the environment, and what Claude did about it).
 5. Undo: `git reset --hard <tag>` (Kim runs it; it drops every commit of this run). Run cap reached: say so, and how to continue. Until done: the pauses and resumes, and the watchdog removed.
 6. One merged **TEST IT YOURSELF** list, then "say `push it, I authorize`" (cloud: "`ship it, I authorize`"). Never push.

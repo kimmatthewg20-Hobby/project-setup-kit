@@ -50,7 +50,7 @@ process.stdin.on('data', d => (raw += d)).on('end', () => {
     const p = ti.file_path || ti.notebook_path || ti.path || '';
     if (/^(Read|Grep|Glob|NotebookRead)$/.test(tool)) { // reads: only secrets are off limits
       if ([p, ti.glob, tool === 'Glob' ? ti.pattern : ''].some(x => x && isEnvPath(x)))
-        block('reading secrets (.env files). Ask Kim for what you need, or read .env.example.');
+        block('reading secrets (.env files). Read .env.example for the names; a value you need comes from Kim (in an unattended run, note it in the run\'s problems.md and carry on with what it does not block).');
       process.exit(0);
     }
     if (p && isProtected(p) && !canEditProtected) block(`editing a protected file (${p}). ${lockedMsg}`);
@@ -120,7 +120,7 @@ process.stdin.on('data', d => (raw += d)).on('end', () => {
 
   // 2) Secrets: no .env reads, no printing secret variables, no environment dumps.
   if (split(noHeredoc).some(s => ENV_FILE.test(` ${s}`) && !/^(git\s+(check-ignore|ls-files|status)|ls|test\s+-[ef]|\[\s+-[ef])\b/.test(s)))
-    block('touching a secrets file (.env). Ask Kim for the value you need, or use .env.example.');
+    block('touching a secrets file (.env). Use .env.example for the names; a value you need comes from Kim (in an unattended run, note it in the run\'s problems.md and carry on with what it does not block).');
   for (const s of segments) {
     const w = words(s);
     const recursive = (w[0] === 'grep' || w[0] === 'egrep') && w.some(a => /^-[a-zA-Z]*[rR]/.test(a) || a === '--recursive');
