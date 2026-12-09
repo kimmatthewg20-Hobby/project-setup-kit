@@ -94,7 +94,7 @@ GLOSSARY.md is the source. Use its exact words in code, tests and UI. Decisions:
 
 ## How we work
 1. Sonnet medium, caveman replies, one feature per session. Same kit on the Mac, Windows and in cloud sessions.
-2. New feature: /feature <idea>. Kim answers the grill, then picks automate (spec, tickets, any map questions and /deliver on every ticket and slice run by themselves; risky picks listed at the end) or plan only (spec and tickets committed, Kim runs /deliver). `/feature <idea> auto` or `plan` skips the question; `/feature continue <feature>` picks a map or slices up in the same mode. `autogrill: <ideas>`: Claude answers the grill too, builds in swarm mode, and lists the risky picks under CHECK THESE CHOICES.
+2. New feature: /feature <idea>. Kim answers the grill, then picks automate (spec, tickets, any map questions and /deliver on every ticket and slice run by themselves; risky picks listed at the end) or plan only (spec and tickets committed, Kim runs /deliver). /fix asks the same after its diagnosis. Automate runs are quiet: one final report when the build is done. `/feature <idea> auto` or `plan` skips the question; `/feature continue <feature>` picks a map or slices up in the same mode. `autogrill: <ideas>`: Claude answers the grill too, builds in swarm mode, and lists the risky picks under CHECK THESE CHOICES.
 3. /deliver per ticket: check first (red), the tier the task needs (several at once in swarm mode), green on the real app, review, commit as Kim; then notes, verify map, learned checks.
 4. Bug: /fix <bug>. Anything else: just ask. End of the day: /report. A reply did not land: /wait-what.
 5. Kim tests the TEST IT YOURSELF list, then says "push it, I authorize". CI re-checks, Vercel deploys.

@@ -30,7 +30,7 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 | `/feature <idea>` | The whole flow: you answer the grill, then pick **automate** (spec, tickets, any map questions and /deliver on every ticket run by themselves) or **plan only** (spec and tickets committed, you run /deliver). End with `auto` or `plan` to skip the question; add `swarm` or `normal` to override the build mode once | Opus, then workers |
 | `autogrill: <idea>, <idea>` (or `/feature autogrill <idea>`) | The same, but Claude answers the grill; several ideas build one after another; `autogrill continue <feature>` finishes a map | Opus, then workers (swarm) |
 | `/feature continue <feature>` | Picks a wayfinder map or a sliced build up where it stopped, in the mode it was started in (end with `auto` or `plan` to switch) | Opus, then workers |
-| `/fix <bug>` | Bug to committed fix: finds the cause, writes a test that fails because of the bug, fixes it through /deliver | Opus high, then workers |
+| `/fix <bug>` | Bug to committed fix: finds the cause, then asks once: **automate** (writes a test that fails because of the bug, fixes it through /deliver, one report at the end) or **plan only** (fix ticket committed, you run /deliver). End with `auto` or `plan` to skip the question | Opus high, then workers |
 | `/report` (`/report week`) | One page: shipped, blocked, debt, commits waiting for your push. Read-only | Sonnet low |
 | `/webperf` | Speed audit of your pages; numbers only when measured (Lighthouse on a local production build, or a report you give) | Sonnet |
 | `/grill-with-docs` | Only the interview, when you want to think before building | Opus |
@@ -66,13 +66,13 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 
 ## 4. Everyday flows
 
-**New feature:** new session, `/feature <idea>`, answer the questions. Then one question: **Automate the rest** (Claude decides the spec, the tickets and whether to build in one go or in slices, then builds every ticket to the end report, with an undo tag) or **Plan only** (the spec and tickets are committed and you run `/deliver .scratch/<feature>/`). Always the same answer? Set `"feature": {"afterGrill": "auto"}` (or `"plan"`) in `.claude/kit.json` with "I authorize", or end the command with `auto` or `plan`. Test the short "TEST IT YOURSELF" list, then "push it, I authorize" (cloud: "ship it, I authorize"). Vercel deploys from `main`.
+**New feature:** new session, `/feature <idea>`, answer the questions. Then one question: **Automate the rest** (Claude decides the spec, the tickets and whether to build in one go or in slices, goes straight on to /deliver without stopping, builds every ticket and slice, and writes nothing until one final report when it is done, with an undo tag) or **Plan only** (the spec and tickets are committed and you run `/deliver .scratch/<feature>/`). Always the same answer? Set `"feature": {"afterGrill": "auto"}` (or `"plan"`) in `.claude/kit.json` with "I authorize", or end the command with `auto` or `plan`. Test the short "TEST IT YOURSELF" list, then "push it, I authorize" (cloud: "ship it, I authorize"). Vercel deploys from `main`.
 
 **Hands-off feature:** `autogrill: <idea>` (add a short constraint after a comma: `autogrill: CSV export, admins only`). Claude tags the start (`autogrill/<feature>/<time>`), answers every question with your words first, then the repo, then the recommended answer, builds in swarm mode, and ends with a summary: one line per feature or slice, **CHECK THESE CHOICES** (every risky pick: data, sign-in, payments, paid services, security; each took the safest option), new packages, anything that needs you, and the undo (`git reset --hard <tag>`, which you run). Review the code and the build, then "push it, I authorize". Every pick is in the spec under `Decisions (autogrill)`.
 
 **Huge work:** too big for one /deliver run and every question answered: the build is cut straight into slices. Open questions left: /feature charts a wayfinder map in `.scratch/<feature>/map.md` first (decision tickets, not build tickets). **Plan only:** one decision per session with you (`/feature continue <feature>`), then one slice planned per run for you to build. **Automate or autogrill:** Claude answers every decision ticket in this run, one at a time, each in a fresh Opus context, then builds every slice in order, each in its own folder (`.scratch/<feature>--01-<slug>/`), stopping at a blocked one or the run cap. Progress and the mode live in `slices.md`, so a context cleanup, a new session or a usage-limit stop picks up where it left off.
 
-**Bug:** `/fix <what happens, what should happen, where>`. It reproduces the bug, proves it with a failing test, fixes the cause, and commits. Bug and feature at once: `/fix` first, then `/feature`.
+**Bug:** `/fix <what happens, what should happen, where>`. It reproduces the bug and finds the cause, then asks once: automate (proves it with a failing test, fixes the cause, commits, one report at the end) or plan only. `"fix": {"afterDiagnosis": "auto"}` in `.claude/kit.json` skips the question. Bug and feature at once: `/fix` first, then `/feature`.
 
 **Small change or question:** just ask. **Several independent jobs in one message (swarm mode):** they run at the same time. **End of the day:** `/report`. **Another machine:** push on one ("I authorize"), `git pull` on the other.
 
@@ -145,7 +145,7 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 | Path | What |
 |---|---|
 | `CLAUDE.md` | Rules, how code is written, router, learned rules |
-| `.claude/kit.json` | Normal or swarm, the agent limit, the autogrill run cap (also for automate), the answer to the question after the grill (`feature.afterGrill`: ask, auto or plan), extra Homebrew taps and allowed packages, mutation settings (`off`, `max`, `test`, `exclude`) (protected) |
+| `.claude/kit.json` | Normal or swarm, the agent limit, the autogrill run cap (also for automate), the answer to the question after the grill and after a bug's diagnosis (`feature.afterGrill`, `fix.afterDiagnosis`: ask, auto or plan), extra Homebrew taps and allowed packages, mutation settings (`off`, `max`, `test`, `exclude`) (protected) |
 | `.claude/memory/` | health.md, codemap.md, runs.log, reflect-proposals.md |
 | `.claude/state/` | Local only: unlocks, open sessions, plan usage, saved reports (protected, never committed) |
 | `.scratch/<feature>/` | spec.md and issues/NN-*.md (build tickets). For a big feature instead: map.md, issues/ (decision tickets) and slices.md, with each slice in `.scratch/<feature>--NN-<slug>/`. `.scratch/fixes/<date>-<slug>/` for /fix |

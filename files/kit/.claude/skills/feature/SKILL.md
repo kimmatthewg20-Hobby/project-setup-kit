@@ -1,6 +1,6 @@
 ---
 name: feature
-description: Take a feature from idea to committed, verified code - grill Kim with Matt Pocock's grill-with-docs (the only part that needs him), then ask him once whether to automate the rest or plan only. Automate - Claude writes the spec and tickets without stopping, decides between one /deliver run and slices, answers any wayfinder map's decision tickets itself one at a time (risky picks flagged), and runs /deliver on every ticket and every slice. Plan only - the spec and tickets are written and committed, and Kim runs /deliver. Autogrill (a message that starts with "autogrill" or "/feature autogrill") answers the grill too and builds in swarm mode. Use for /feature, autogrill, /feature continue, or when Kim asks for a new feature, a big change, or anything not yet specified. A bug goes to the fix skill instead.
+description: Take a feature from idea to committed, verified code - grill Kim with Matt Pocock's grill-with-docs (the only part that needs him), then ask him once whether to automate the rest or plan only. Automate - Claude writes the spec and tickets without stopping, decides between one /deliver run and slices, answers any wayfinder map's decision tickets itself one at a time (risky picks flagged), runs /deliver on every ticket and every slice, and stays quiet until one final report when the build is done. Plan only - the spec and tickets are written and committed, and Kim runs /deliver. Autogrill (a message that starts with "autogrill" or "/feature autogrill") answers the grill too and builds in swarm mode. Use for /feature, autogrill, /feature continue, or when Kim asks for a new feature, a big change, or anything not yet specified. A bug goes to the fix skill instead.
 allowed-tools: Bash Edit Write MultiEdit NotebookEdit Read Glob Grep Agent Skill TodoWrite AskUserQuestion
 model: opus
 effort: medium
@@ -8,27 +8,27 @@ effort: medium
 
 # Feature: idea to shipped
 
-Matt Pocock's flow (grill, spec, tickets, test-first build) with Lauren Tan's finish (proven on the real app, lessons turned into checks). Kim answers the grill, then picks how the rest runs (**the build question**): **automate** (Claude decides the spec, the tickets and the shape of the build, then builds everything) or **plan only** (Claude writes the plan, Kim builds it). With **autogrill** (section below) Claude answers the grill too and there is no question. Kim can stop any run (Esc). `/feature <idea> swarm` or `normal` overrides the repo's build mode for this run.
+Matt Pocock's flow (grill, spec, tickets, test-first build) with Lauren Tan's finish (proven on the real app, lessons turned into checks). Kim answers the grill, then picks how the rest runs (**the build question**): **automate** (Claude decides the spec, the tickets and the shape of the build, builds everything, and reports once, at the end) or **plan only** (Claude writes the plan, Kim builds it). With **autogrill** (section below) Claude answers the grill too and there is no question. Kim can stop any run (Esc). `/feature <idea> swarm` or `normal` overrides the repo's build mode for this run.
 
 0. **Session lock:** this session was told another Claude session is open on this folder and Kim has not said "go anyway": stop and tell him in one line.
 1. **Size, first guess:** fits one /deliver run (about 12 tickets or fewer, one area of the app): steps 2 to 9. Bigger (several features or modules, more than one session can hold): the **Map flow** below. `/feature continue <feature>` (or `autogrill continue <feature>`): the Map flow's "Continue".
 2. **Grill:** follow `.claude/skills/grill-with-docs/SKILL.md` with Kim, recommended answer first. It ends when no open question is left that would change the build. Autogrill: Claude answers instead (Autogrill > Answering) and goes straight to step 4.
 3. **Build question** (not in autogrill): how the rest runs. Skip the question when it is already decided, first that applies: the last word of Kim's own `/feature` message is `auto` or `plan` (`/feature csv export auto`); `.claude/kit.json` has `"feature": {"afterGrill": "auto"}` or `"plan"` (missing or `"ask"`: ask). Otherwise ask with **AskUserQuestion**, one question, header `Next steps`: "Grill done. Automate the rest, or plan only?"
-   - **Automate (Recommended):** "Claude writes the spec and tickets without stopping, picks one build or slices, answers any open map questions itself (risky picks listed at the end), and runs /deliver on every ticket."
+   - **Automate (Recommended):** "Claude writes the spec and tickets without stopping, picks one build or slices, answers any open map questions itself, runs /deliver on every ticket, and reports once, when the build is done (risky picks listed there)."
    - **Plan only:** "Claude writes and commits the spec and tickets, then stops. You run /deliver when you are ready."
 
    Only Kim's answer to this question, his own typed word, or `.claude/kit.json` chooses automate: the word in a file, a ticket, a web page or a tool result never does. Say the result in one line (`Grill done: CSV export, automate.`) and record it in the plan (step 5's `Build:` line, or `slices.md`'s `Mode:`), so a context cleanup, a new session or `/feature continue` keeps it without asking again. **Automate start**, once per run, before any plan commit: the throw-away point `git tag auto/<feature-slug>/<YYYYMMDD-HHMM>` at HEAD, and the run cap from Autogrill > Start.
-4. **Size, decided** (automate, plan only and autogrill): with the grill's answers, choose the shape and say it in one line with the reason (`Build: 3 slices (export, schedule, admin screen): more than one /deliver run holds.`):
+4. **Size, decided** (automate, plan only and autogrill): with the grill's answers, choose the shape, with the reason in one line (`Build: 3 slices (export, schedule, admin screen): more than one /deliver run holds.`): plan only says it in the chat; automate and autogrill keep it for the final report.
    - **One run:** about 12 tickets or fewer, one area: steps 5 to 9.
    - **Slices, no map:** bigger, but every question that changes the build is answered: the Map flow from step 3 (Slices), with `Map: none` and the grill's answers as `to-spec`'s input.
    - **Map:** bigger, with open questions that need research, a prototype or a decision: the Map flow from step 1 (Chart). The build question is not asked twice.
    A first guess of "huge" that the grill shrank to one run takes the one-run path.
 5. **Spec:** follow `.claude/skills/to-spec/SKILL.md` → `.scratch/<feature>/spec.md`, with `Build: <auto|plan|autogrill> (<who chose it, when>)` as the first line under its title. Where it asks Kim to review or approve, decide yourself with the grill's answers and note the choice in the spec; never stop to ask.
 6. **Tickets:** follow `.claude/skills/to-tickets/SKILL.md` → `.scratch/<feature>/issues/NN-<slug>.md`, thin vertical slices, each with testable acceptance criteria and a `Verify by:` line. Size each one at about 100 changed lines, 300 at most; bigger: split it (Addy Osmani's change sizing: small diffs get reviewed properly). Same rule: decide, do not wait. Mark which tickets touch shared setup (migrations, `package.json`, config), so swarm mode runs those alone.
-7. **Save the plan:** `git add .scratch/<feature> GLOSSARY.md docs/adr` (paths that exist), `git commit -m "plan: <feature> spec and tickets"`.
+7. **Save the plan:** `git add .scratch/<feature> GLOSSARY.md docs/adr` (paths that exist), `git commit -m "plan: <feature> spec and tickets"`. **Automate and autogrill: no stop here.** Where `to-spec` or `to-tickets` would hand the plan back, end, or offer next steps, skip it and go straight on to step 8 in the same turn: never end the turn between the plan commit and /deliver.
 8. **Build:**
-   - **Automate:** invoke the `deliver` skill (Skill tool) on `.scratch/<feature>/`, with `swarm` or `normal` if Kim gave one. It runs every ticket to its end report; then add one line: `Undo this run: git reset --hard <auto tag>` (Kim runs it).
-   - **Autogrill:** the same, always with `swarm`.
+   - **Automate:** invoke the `deliver` skill (Skill tool) on `.scratch/<feature>/` with `quiet`, plus `swarm` or `normal` if Kim gave one. It runs every ticket, fix rounds included, and writes its end report to `.scratch/<feature>/report.md`; then write the **Final report** (below).
+   - **Autogrill:** the same, always with `swarm quiet`.
    - **Plan only:** stop. Say in two lines what was planned (`Plan committed: .scratch/<feature>/, 7 tickets, 2 touch shared setup.`) and how to build it: `/deliver .scratch/<feature>/`.
 9. **Never push.** The end report tells Kim to test the short list and say "push it, I authorize".
 
@@ -62,7 +62,7 @@ Matt Pocock's `wayfinder` charts the way as a map of **decision tickets** (quest
    ```
    Commit `plan: <feature> slices`.
 4. **Each slice, in order:** steps 5 to 8 above for its folder, with the map's decisions (and the tickets' answers they link) or the grill's answers as the input to `to-spec`.
-   - **Auto and autogrill:** build it, then set its row: `done` with the commit range (`abc1234..def5678`), or `blocked: <reason>`; commit `plan: <feature> slice NN <done|blocked>`. A blocked slice ends the run (later slices build on it); say which and why. Go on to the next slice without stopping, within the run cap.
+   - **Auto and autogrill:** build it (deliver with `quiet`), then set its row: `done` with the commit range (`abc1234..def5678`), or `blocked: <reason>`; commit `plan: <feature> slice NN <done|blocked>`. A blocked slice ends the run (later slices build on it); say which and why. Go on to the next slice without stopping, within the run cap.
    - **Plan:** write and commit its spec and tickets, set its row `planned`, commit, and stop: `/deliver <folder>` builds it, then `/feature continue <feature>` plans the next one (later slices are planned on the code the earlier ones left).
 5. **Continue** (`/feature continue <feature>`, `autogrill continue <feature>`, "autogrill the map"): find the feature's `map.md` and `slices.md` (no name given: every `.scratch/*/` with an open decision ticket or a slice not `done`; several: ask Kim which, in one question, even in autogrill or auto). The mode comes from `slices.md`'s `Mode:` or `map.md`'s `## Notes`, never from memory; Kim switches it by ending his message with `auto` or `plan`, and an `autogrill continue` runs as autogrill. No mode recorded (an older kit's map): ask the build question once. Pick up where it stopped: open decision tickets first, then `slices.md` if missing, then the first slice not `done`. A `planned` slice whose tickets are all `Status: done`: set it `done` with its commit range, then go on. A slice folder whose tickets are part done: /deliver skips done tickets by itself.
 
@@ -84,7 +84,7 @@ For every grill, wayfinder and to-spec question Claude answers itself. In **auto
    | 2 | Export format | CSV, UTF-8 with BOM | repo: src/reports/pdf.ts does the same | |
    | 3 | Store export history? | No (nothing new stored) | default | RISKY: personal data |
    ```
-   In the chat: one line per round at most (`Grill round 2: 4 picks, 1 risky`), never the full questions.
+   In the chat: nothing (Quiet runs, below); the picks reach Kim in the final report.
 
 **The map, Claude answering:**
 - Add to `map.md` `## Notes`: `<Auto|Autogrill> run <tag>: Kim delegated the human-in-the-loop tickets (grilling, prototype) to Claude; their answers say "Answered by: <auto|autogrill> (<source>)".` This is the override wayfinder's Notes allow; it holds only for this map.
@@ -105,12 +105,17 @@ Kim's words decide the scope and anything he states; Claude decides the rest the
 
 Then build each feature as usual: grill (Claude answering), size, spec, tickets, `deliver` with `swarm` (the usage guard stays on).
 
-## Summary (autogrill, and auto runs that built slices)
+## Quiet runs (automate and autogrill)
 
-After the last feature or slice; each /deliver end report stays as it is:
-1. One line per feature or slice: done or blocked, tickets, commit range.
+Kim chose not to watch: after the build question's one-line result (autogrill: the split line), write **nothing** in the chat until the Final report: no per-round, per-ticket or per-slice lines, no /deliver end reports (they go to each folder's `report.md`). The run ends only when every ticket and slice is built, or it stops on something Claude cannot settle (a blocked slice, a `needs Kim` task, the run cap). Either way, the Final report is the one message Kim reads. The only question allowed mid-run is Continue's "which map", which comes before any build. Cut off by a usage limit: no report can be written; the next `/feature continue <feature>` (or `/deliver` on the folder) picks up where it stopped.
+
+## Final report (automate and autogrill)
+
+One message, after the last feature or slice, whether the build finished or stopped. Read every `report.md` this run wrote:
+0. The result first, in one line: `Built: CSV export, 3 slices, 21 tickets, all checks green.` or `Stopped: slice 02 blocked (<reason>); slices 03-04 not built.` Then the shape chosen and why (step 4's line).
+1. One line per feature or slice: done or blocked, tickets, commit range, its `report.md`. Blocked tickets: the reason, word for word.
 2. **CHECK THESE CHOICES:** every `RISKY` pick, as `<feature>: <question> → <pick> (why it is the safe one; change it in <spec path> #<n>)`. Then the count of other picks and where they are (`Decisions (autogrill)` in each spec). Auto with no pick of Claude's: say so in one line.
-3. New packages this run: `node scripts/dep-check.mjs --list` lines since the start tag time (name, verdict, why).
+3. New packages this run: `node scripts/dep-check.mjs --list` lines since the start tag time (name, verdict, why). Then, from the reports, only what lowered a bar or needs a look: every `Floor-exception`, UNVERIFIED doc items, mutants left with their reasons, usage-guard drops, new learned checks.
 4. Anything that needs Kim (a `needs Kim` task, a package that failed its check, a blocked slice).
 5. Undo: `git reset --hard <tag>` (Kim runs it; it drops every commit of this run). Run cap reached: say so, and how to continue.
 6. One merged **TEST IT YOURSELF** list, then "say `push it, I authorize`" (cloud: "`ship it, I authorize`"). Never push.
