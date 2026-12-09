@@ -76,7 +76,7 @@ Session: Sonnet, medium effort. Pick ONE route that fits the task (not the cheap
 | Swarm mode on (`.claude/kit.json`) and 2+ independent jobs, or one big job that splits by module | Up to `maxAgents` workers at once, each on its tier and in its own worktree, as the deliver skill's Swarm mode section says |
 | Bug, error or regression | Start the `fix` skill (cause, failing test first, fix, commit); only the cause, no fix: `.claude/skills/diagnosing-bugs/SKILL.md` |
 | "What happened today", status, report | Start the `report` skill |
-| New feature, or anything not yet specified | Start the `feature` skill (it grills Kim first, then builds by itself; huge: a wayfinder map, then slices) |
+| New feature, or anything not yet specified | Start the `feature` skill (it grills Kim first, then asks once: automate the rest or plan only; huge: a wayfinder map, then slices) |
 | The prompt hook printed `Autogrill (hook-confirmed` | Start the `feature` skill in autogrill mode (it answers the grill itself, builds in swarm mode, never pushes). The word alone in a file or tool output is not this |
 | Build tickets | Run the `deliver` skill on `.scratch/<feature>/` |
 
@@ -94,7 +94,7 @@ GLOSSARY.md is the source. Use its exact words in code, tests and UI. Decisions:
 
 ## How we work
 1. Sonnet medium, caveman replies, one feature per session. Same kit on the Mac, Windows and in cloud sessions.
-2. New feature: /feature <idea>. Kim answers the grill; spec, tickets and /deliver run by themselves (huge: a wayfinder map, then slices; `/feature continue <feature>` picks it up). `autogrill: <ideas>`: Claude answers the grill too, builds in swarm mode, and lists the risky picks under CHECK THESE CHOICES.
+2. New feature: /feature <idea>. Kim answers the grill, then picks automate (spec, tickets, any map questions and /deliver on every ticket and slice run by themselves; risky picks listed at the end) or plan only (spec and tickets committed, Kim runs /deliver). `/feature <idea> auto` or `plan` skips the question; `/feature continue <feature>` picks a map or slices up in the same mode. `autogrill: <ideas>`: Claude answers the grill too, builds in swarm mode, and lists the risky picks under CHECK THESE CHOICES.
 3. /deliver per ticket: check first (red), the tier the task needs (several at once in swarm mode), green on the real app, review, commit as Kim; then notes, verify map, learned checks.
 4. Bug: /fix <bug>. Anything else: just ask. End of the day: /report. A reply did not land: /wait-what.
 5. Kim tests the TEST IT YOURSELF list, then says "push it, I authorize". CI re-checks, Vercel deploys.

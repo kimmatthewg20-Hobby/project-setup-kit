@@ -16,7 +16,7 @@ Matt Pocock's loop (check first, small steps, test-first build, two-axis review)
 
 Input: a ticket (`.scratch/<feature>/issues/NN-<slug>.md`) or a feature folder (`.scratch/<feature>/`, a map slice `.scratch/<feature>--NN-<slug>/`, or `.scratch/fixes/<date>-<slug>/` from /fix): then every ticket not `Status: done`, in number order, skipping any whose "Blocked by" tickets are not done. Note the starting commit (`git rev-parse HEAD`) for the end steps. A ticket marked done with no commit starting `<NN>:` (`git log --oneline --grep "^<NN>:"`) stopped before its commit: rerun its check and commit it.
 
-**Not a map:** a folder with a `map.md` is a wayfinder map: its `issues/` are decision tickets (questions), not build tickets. Build nothing there: build its slices (the folders in its `slices.md`), or tell Kim to run `/feature continue <feature>`.
+**Not a map:** a folder with a `map.md` is a wayfinder map: its `issues/` are decision tickets (questions), not build tickets. Build nothing there: build its slices (the folders in its `slices.md`), or tell Kim to run `/feature continue <feature>`. A folder with a `slices.md` and no `map.md` (a sliced build with no map) works the same way: its slices are the folders to build.
 
 ## Start
 

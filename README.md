@@ -25,7 +25,10 @@ flowchart TD
   AG --> K
   G -- bug --> I[/fix what is broken/]
   G -- small change or question --> J[Just ask]
-  H --> K[spec + tickets written and committed by themselves]
+  H --> HQ{After the grill:<br/>automate or plan only?}
+  HQ -- automate --> K[Claude decides spec, tickets,<br/>one run or slices, map questions]
+  HQ -- plan only --> PO[spec + tickets committed<br/>you run /deliver when ready]
+  PO --> L
   K --> L[/deliver builds every ticket<br/>check red, build, check green, review, commit as Kim/]
   I --> L
   J --> M[Done in the session, committed as Kim]
@@ -143,9 +146,13 @@ Then: **start a new session** (agents, hooks and the status line load at session
 /feature export the beneficiary list to CSV
 ```
 
-1. **Grill:** Claude asks you questions until the feature is clear. This is the only part that needs you.
-2. **Spec and tickets** are written in `.scratch/<feature>/` and committed by themselves. Big features get a wayfinder map first (decision tickets in `.scratch/<feature>/map.md`), then `slices.md` and one folder per slice (`.scratch/<feature>--01-<slug>/`). `/feature continue <feature>` picks a map up where it stopped.
-3. **`/deliver`** starts by itself and runs every ticket:
+1. **Grill:** Claude asks you questions until the feature is clear.
+2. **One question:** *Automate the rest* or *Plan only*. This and the grill are the only parts that need you.
+   - **Automate:** Claude writes the spec and tickets without stopping and decides the shape of the build: one `/deliver` run, slices (bigger, but every question answered), or a wayfinder map first (open questions left). It answers the map's decision tickets itself, one at a time, each in a fresh context (risky picks take the safest option and are listed under **CHECK THESE CHOICES**), then builds every ticket and every slice. It tags the start (`auto/<feature>/<time>`) so you can undo the run.
+   - **Plan only:** the spec and tickets are written and committed, then it stops. You run `/deliver .scratch/<feature>/`. A map goes one decision per session with you, then one slice planned per run.
+   - Skip the question: `/feature <idea> auto` or `/feature <idea> plan`, or set `"feature": {"afterGrill": "auto"}` in `.claude/kit.json` (with "I authorize").
+3. **Spec and tickets** are written in `.scratch/<feature>/` and committed. Big features get `slices.md` and one folder per slice (`.scratch/<feature>--01-<slug>/`), with a wayfinder map first when questions are open (`.scratch/<feature>/map.md`). `/feature continue <feature>` picks a map or slices up where they stopped, in the same mode.
+4. **`/deliver`** (automate: starts by itself) runs every ticket:
    - writes the ticket's check first and runs it **red**;
    - builds it on the model the task needs (Sonnet low up to Fable);
    - runs the same check **green**, then all fast checks;
@@ -153,7 +160,7 @@ Then: **start a new session** (agents, hooks and the status line load at session
    - drives the real app (`verify-<app>`) for anything a user touches;
    - reviews it, plus a fresh-eyes **doubt review** on risky tickets;
    - **commits as you**.
-4. **End report:** what was built, anything blocked, new dependencies, and a short **TEST IT YOURSELF** list.
+5. **End report:** what was built, anything blocked, new dependencies, and a short **TEST IT YOURSELF** list.
 
 ### A feature without the interview (autogrill)
 
@@ -202,7 +209,7 @@ Just ask: "rename the button", "why is this slow", "where is X used". The router
 | Command | Use |
 |---|---|
 | `/deliver .scratch/<feature>/` | Build (or resume) a feature's open tickets; add `swarm` or `normal` to override once |
-| `/feature continue <feature>` | Next decision ticket or next slice of a wayfinder map |
+| `/feature continue <feature>` | Next decision ticket or next slice of a wayfinder map or a sliced build, in the mode it started in (add `auto` or `plan` to switch) |
 | `/report` | One page: what shipped, what is blocked, how the debt moved |
 | `/webperf` | Speed audit with honest numbers only |
 | `/improve-codebase-architecture` | Find deeper refactors |
@@ -226,6 +233,7 @@ Just ask: "rename the button", "why is this slow", "where is X used". The router
 |---|---|---|
 | `I authorize` | One push (never a force push), or edits to protected kit files | 30 minutes, this session only |
 | `/project-setup ...` | Kit files and git identity during setup or update | 2 hours, this session only |
+| "Automate" after the grill (or `/feature <idea> auto`) | Claude decides spec, tickets and map questions and builds every ticket and slice; never pushes | This feature, up to the run cap |
 | `autogrill: <ideas>` (at the start of your message) | Claude answers the grill and the map itself and builds in swarm mode; never pushes | This run, up to the run cap |
 | `go anyway` | Work while a second Claude session is open on the same folder | This session |
 | `Floor-exception: <rule> <path> - <reason>` (in a commit message) | One silenced check that is right on purpose | That commit |
@@ -280,3 +288,4 @@ Just ask: "rename the button", "why is this slow", "where is X used". The router
 | v6.1 | Hook launcher finds Node (nvm, fnm, Volta, Dock); no Node = guard blocks every tool with a fix message |
 | v6.3 | Mutation testing (Matt Pocock): `scripts/mutate.mjs` mutates only the changed lines (Stryker for JS/TS, cargo-mutants for Rust, a built-in engine for Python, Go, Kotlin and Java), /deliver kills survivors with tests on every ticket, `/mutation-testing` skill, score in the end report, run log and `/report` |
 | v6.2 | Autogrill (Claude answers the grill and the wayfinder map, swarm build, CHECK THESE CHOICES, undo tag, run cap); installs without asking from official sources, new packages safety-checked (`dep-check.mjs`, `install-tool.mjs`); detects CLI, desktop app, IDE or cloud; wayfinder maps build through slice folders (decision tickets are never built) |
+| v6.4 | After the grill, /feature asks once: automate (spec, tickets, one run or slices, map questions answered by Claude one at a time, every ticket and slice built, undo tag) or plan only (spec and tickets committed, you run /deliver); `auto`/`plan` on the command or `feature.afterGrill` in `.claude/kit.json` skips it; the mode is kept in the plan for `/feature continue` |

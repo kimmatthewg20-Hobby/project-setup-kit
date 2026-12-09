@@ -60,3 +60,11 @@
    - Cloud environment with a Rust repo: tell Kim the setup script can add `cargo install cargo-mutants --locked` (Setup step 17).
    - Nothing to migrate: runs.log lines get a `mutation` column from now on; older lines stay as they are.
    - Tell Kim in two lines: every ticket with logic is now mutation-tested on the lines it changed, and the tests missing a bug get a new test (score in the end report and `/report`; never a gate; `"mutation": {"off": true}` in `.claude/kit.json` turns it off); `/mutation-testing --base main` or `/mutation-testing <files>` hardens existing code.
+
+## v6.4 additions (automate or plan only, after the grill)
+
+   - Step 3's install writes the changed `feature` skill (the build question after the grill, automate and plan-only modes, slices with no map, mode kept in the plan), `deliver` (a `slices.md` with no `map.md` is built through its slice folders) and KIT-GUIDE. Re-run `node .claude/tools/apply-models.mjs` (still `models set on 27 skills`); `node .claude/tools/test-hooks.mjs` must pass (no hook changed).
+   - `.claude/kit.json`: add `"feature": {"afterGrill": "ask"}` if missing (keep everything else).
+   - CLAUDE.md: replace the kit-owned `## Router` and `## How we work` sections with the template's (the feature row and flow line now name the build question).
+   - **Maps and slices from older kits:** a `slices.md` header with `Autogrill: yes` means `Mode: autogrill`, `Autogrill: no` means `Mode: plan` (the old one-slice-per-run behaviour). Rewrite the header line to the new form (`Map: map.md · Mode: <...> · Start tag: <...>`) and commit it as `plan: <feature> slices`. Nothing else moves.
+   - Tell Kim in two lines: after the grill, /feature now asks once: automate (spec, tickets, any map questions answered by Claude one at a time, /deliver on every ticket and slice, undo tag, risky picks listed) or plan only (spec and tickets committed, he runs /deliver); `/feature <idea> auto` or `plan` skips the question, and `"feature": {"afterGrill": "auto"}` in `.claude/kit.json` makes it the default.
