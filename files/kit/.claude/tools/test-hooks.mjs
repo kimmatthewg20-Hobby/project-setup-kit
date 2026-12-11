@@ -1,4 +1,4 @@
-// project-setup v6.6: prove the guard, prompt, session and status line hooks. Runs in a throwaway copy, so it never touches this
+// project-setup v6.7: prove the guard, prompt, session and status line hooks. Runs in a throwaway copy, so it never touches this
 // session's real unlock (.claude/state/auth/). Setup, Update and Check run it; it must print "all N passed".
 //   node .claude/tools/test-hooks.mjs            run every case
 //   node .claude/tools/test-hooks.mjs --verbose  also list passing cases
@@ -209,7 +209,7 @@ prompt('s13', 'run the tests and fix the export');
   'gh pr list', 'vercel logs', 'git fetch origin', 'cd apps/web && npm test', '(cd apps/web && npm run lint)', 'grep -n "x" README.md',
   'node scripts/swarm.mjs prep', 'node scripts/swarm.mjs collect .claude/worktrees/agent-a1 --check e2e/export/03-csv.spec.ts', 'node scripts/swarm.mjs list',
   'git worktree list', 'git apply --check .trash/swarm/agent-a1.patch', 'node scripts/learned-checks.mjs --list',
-  'node scripts/swarm.mjs usage', 'node scripts/swarm.mjs budget', 'git stash push -u -m "deliver: interrupted 04"', 'node scripts/swarm.mjs drop .claude/worktrees/agent-a1', 'node scripts/report.mjs', 'node scripts/report.mjs --days 7 --save', 'node scripts/floor-guard.mjs --worktree',
+  'node scripts/swarm.mjs usage', 'node scripts/swarm.mjs budget', 'node scripts/swarm.mjs checkpoint 04', 'node scripts/swarm.mjs checkpoint 04 --dir .claude/worktrees/agent-a1', 'node scripts/swarm.mjs checkpoints', 'node scripts/swarm.mjs checkpoint-drop 04', 'git stash push -u -m "deliver: interrupted 04"', 'node scripts/swarm.mjs drop .claude/worktrees/agent-a1', 'node scripts/report.mjs', 'node scripts/report.mjs --days 7 --save', 'node scripts/floor-guard.mjs --worktree',
   'cargo test', 'cargo test --test cli export_csv', 'cargo clippy --workspace --all-targets -- -D warnings', 'cargo fmt --all', 'cargo build --release',
   'cargo publish --dry-run', 'cargo run -- --help', 'go test ./...', 'python3 -m pytest -q', 'ruff check .',
   'node scripts/check.mjs --only format,lint', 'node scripts/check.mjs --list', 'cat .githooks/pre-commit', 'ls .githooks',
@@ -368,17 +368,60 @@ if (existsSync('scripts/swarm.mjs')) {
   expect('usage guard: no numbers in the CLI keeps maxAgents', /-> batch 5\b/.test(usageFor('cli')), true);
   expect('usage guard: no numbers in the desktop app runs 2', /-> batch 2\b/.test(usageFor('desktop')), true);
   expect('usage guard: no numbers in the cloud runs 2', /-> batch 2\b/.test(usageFor('cloud')), true);
-  // Until done (v6.5): the budget stops a run cleanly near the plan limit and says when it resets.
-  const budgetFor = (five, week, resets) => { writeFileSync(join(dir, '.claude/state/usage.json'), JSON.stringify({ at: Date.now(), fiveHour: five, sevenDay: week, fiveHourResets: resets, sevenDayResets: resets }));
-    return String(spawnSync('node', ['scripts/swarm.mjs', 'budget'], { cwd: dir, encoding: 'utf8' }).stdout); };
+  // Until done (v6.5, v6.7): the budget stops a run cleanly before the plan limit, says when it resets and gives the one-shot
+  // resume time; it learns what a ticket costs and stops when the next one would not fit.
+  const budgetRun = () => String(spawnSync('node', ['scripts/swarm.mjs', 'budget'], { cwd: dir, encoding: 'utf8' }).stdout);
+  const budgetFor = (five, week, resets, { at = Date.now(), fresh = true } = {}) => {
+    if (fresh) rmSync(join(dir, '.claude/state/budget.json'), { force: true });
+    writeFileSync(join(dir, '.claude/state/usage.json'), JSON.stringify({ at, fiveHour: five, sevenDay: week, fiveHourResets: resets, sevenDayResets: resets }));
+    return budgetRun(); };
   const soon = Math.floor(Date.now() / 1000) + 90 * 60;
+  const cron = /^swarm: (resume-at|safety-net): (\d+) (\d+) (\d+) (\d+) \* \(/m;
   expect('budget: low usage goes on', /^swarm: budget: go \(5h 40%/.test(budgetFor(40, 20, soon)), true);
-  expect('budget: 5-hour at 95% stops', /^swarm: budget: stop .*5-hour at 95%\+\) resets \d\d:\d\d \(in 1h 30m\)/.test(budgetFor(96, 20, soon)), true);
+  expect('budget: go gives a one-shot safety net after the 5-hour reset', cron.test(budgetFor(40, 20, soon)) && /safety-net: .*one-shot/.test(budgetFor(40, 20, soon)), true);
+  expect('budget: 5-hour at 85% stops', /^swarm: budget: stop .*5-hour at 85%\+\) resets \d\d:\d\d \(in 1h 30m\)/.test(budgetFor(86, 20, soon)), true);
+  expect('budget: stop gives the one-shot resume time', (() => { const m = budgetFor(86, 20, soon).match(cron); if (!m || m[1] !== 'resume-at') return false;
+    const want = new Date(Math.ceil((soon * 1000 + 5 * 60000) / 60000) * 60000); if (want.getMinutes() % 30 === 0) want.setMinutes(want.getMinutes() + 2);
+    return `${m[2]} ${m[3]} ${m[4]} ${m[5]}` === `${want.getMinutes()} ${want.getHours()} ${want.getDate()} ${want.getMonth() + 1}`; })(), true);
+  expect('budget: the resume never lands on :00 or :30', (() => { const top = new Date(); top.setHours(top.getHours() + 2, 55, 0, 0); // reset at :55 -> :00 + 2
+    const m = budgetFor(90, 20, Math.floor(top.getTime() / 1000)).match(cron); return !!m && Number(m[2]) % 30 !== 0; })(), true);
   expect('budget: weekly at 90% stops', /^swarm: budget: stop .*weekly at 90%\+/.test(budgetFor(10, 91, soon)), true);
+  expect('budget: weekly limit waits for the weekly reset', (() => { const wk = Math.floor(Date.now() / 1000) + 4 * 86400;
+    writeFileSync(join(dir, '.claude/state/usage.json'), JSON.stringify({ at: Date.now(), fiveHour: 90, sevenDay: 95, fiveHourResets: soon, sevenDayResets: wk }));
+    rmSync(join(dir, '.claude/state/budget.json'), { force: true });
+    const m = budgetRun().match(cron); return !!m && Number(m[4]) === new Date(wk * 1000 + 5 * 60000).getDate(); })(), true);
+  expect('budget: weekly safety net from 75%', /safety-net-weekly: /.test(budgetFor(10, 80, soon)), true);
+  expect('budget: no weekly net below 75%', /safety-net-weekly/.test(budgetFor(10, 50, soon)), false);
   expect('budget: ISO reset time is read', /resets \d\d:\d\d/.test(budgetFor(99, 5, new Date(Date.now() + 3600e3).toISOString())), true);
   expect('budget: kit.json thresholds win', (() => { writeFileSync(join(dir, '.claude/kit.json'), JSON.stringify({ untilDone: { stopAt5h: 50 } })); const o = budgetFor(60, 5, soon); rmSync(join(dir, '.claude/kit.json'), { force: true }); return /^swarm: budget: stop .*5-hour at 50%/.test(o); })(), true);
+  expect('budget: learns a ticket cost and stops when the next would not fit', (() => { budgetFor(40, 20, soon); budgetFor(62, 22, soon, { fresh: false });
+    const o = budgetFor(80, 24, soon, { fresh: false }); return /^swarm: budget: stop .*next ticket \(~22%\) would pass/.test(o); })(), true);
+  expect('budget: a new window does not count as a ticket cost', (() => { budgetFor(80, 20, soon); return /^swarm: budget: go \(5h 5% · 7d 20%\)$/m.test(budgetFor(5, 20, soon + 5 * 3600, { fresh: false })); })(), true);
+  expect('budget: stale numbers in the CLI stop and check again', (() => { writeFileSync(join(dir, '.claude/state/surface.json'), JSON.stringify({ surface: 'cli' }));
+    const o = budgetFor(40, 20, soon, { at: Date.now() - 40 * 60000 }); return /^swarm: budget: stop \(usage unknown/.test(o) && /^swarm: resume-at: .*one-shot/m.test(o); })(), true);
+  expect('budget: stale numbers in the desktop app go on (hourly net)', (() => { writeFileSync(join(dir, '.claude/state/surface.json'), JSON.stringify({ surface: 'desktop' }));
+    const o = budgetFor(40, 20, soon, { at: Date.now() - 40 * 60000 }); return /^swarm: budget: go \(usage unknown/.test(o) && /^swarm: safety-net: hourly/m.test(o); })(), true);
   rmSync(join(dir, '.claude/state/usage.json'), { force: true });
-  expect('budget: no numbers goes on', /^swarm: budget: go \(usage unknown/.test(String(spawnSync('node', ['scripts/swarm.mjs', 'budget'], { cwd: dir, encoding: 'utf8' }).stdout)), true);
+  writeFileSync(join(dir, '.claude/state/surface.json'), JSON.stringify({ surface: 'cli' }));
+  expect('budget: no numbers ever (plan sends none) goes on', /^swarm: budget: go \(usage unknown/.test(budgetRun()), true);
+  // Checkpoints (v6.7): every change saved off-branch, files, index and HEAD untouched.
+  const c = mkdtempSync(join(tmpdir(), 'checkpoint-test-'));
+  const cg = (...a) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'core.hooksPath=/dev/null', ...a], { cwd: c, encoding: 'utf8' });
+  mkdirSync(join(c, 'scripts'), { recursive: true }); cpSync('scripts/swarm.mjs', join(c, 'scripts/swarm.mjs'));
+  cg('init', '-q'); cg('config', 'user.email', 't@t'); cg('config', 'user.name', 't');
+  writeFileSync(join(c, 'a.txt'), 'one\n'); writeFileSync(join(c, '.gitignore'), 'out/\n'); cg('add', '-A'); cg('commit', '-qm', 'base');
+  const cp = (...a) => String(spawnSync('node', ['scripts/swarm.mjs', ...a], { cwd: c, encoding: 'utf8' }).stdout);
+  expect('checkpoint: nothing to save on a clean tree', /nothing to save/.test(cp('checkpoint', '04')), true);
+  writeFileSync(join(c, 'a.txt'), 'two\n'); writeFileSync(join(c, 'new.txt'), 'half written\n'); mkdirSync(join(c, 'out')); writeFileSync(join(c, 'out/x'), 'ignored\n');
+  cg('add', 'a.txt'); const head = cg('rev-parse', 'HEAD').stdout, staged = cg('diff', '--cached', '--name-only').stdout;
+  expect('checkpoint: saves', /checkpoint 04 saved/.test(cp('checkpoint', '04')), true);
+  expect('checkpoint: holds tracked and untracked changes, not ignored files', cg('ls-tree', '-r', '--name-only', 'refs/kit/wip/04').stdout.split('\n').filter(Boolean).sort().join(','), '.gitignore,a.txt,new.txt,scripts/swarm.mjs');
+  expect('checkpoint: HEAD, index and files untouched', `${cg('rev-parse', 'HEAD').stdout === head}|${cg('diff', '--cached', '--name-only').stdout === staged}|${readFileSync(join(c, 'new.txt'), 'utf8')}`, 'true|true|half written\n');
+  expect('checkpoint: on no branch', cg('branch', '--contains', 'refs/kit/wip/04').stdout.trim(), '');
+  expect('checkpoint: listed', /^04 /m.test(cp('checkpoints')), true);
+  cp('checkpoint-drop', '04');
+  expect('checkpoint: dropped', /no checkpoints/.test(cp('checkpoints')), true);
+  rmSync(c, { recursive: true, force: true });
 }
 
 // O) Mutation testing (v6.3): scripts/mutate.mjs mutates only the changed lines, finds what a weak test misses, and always

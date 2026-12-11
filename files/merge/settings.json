@@ -6,7 +6,7 @@
   "fallbackModel": ["opus", "sonnet"],
   "attribution": { "commit": "", "pr": "", "sessionUrl": false },
   "includeCoAuthoredBy": false,
-  "statusLine": { "type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" statusline.js" },
+  "statusLine": { "type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" statusline.js", "refreshInterval": 60 },
   "permissions": {
     "defaultMode": "acceptEdits",
     "allow": [

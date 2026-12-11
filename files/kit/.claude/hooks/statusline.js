@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Status line (project-setup v6.0). Shows model, mode and plan usage, and saves the usage numbers to
 // .claude/state/usage.json so /deliver's swarm usage guard can read them (scripts/swarm.mjs usage).
-// Claude Code sends the numbers only on Pro and Max plans, after the first reply of a session. Where no status line
-// runs (some desktop and cloud sessions) the file goes stale and the guard falls back to worker usage errors.
+// Claude Code sends the numbers only on Pro, Max and Ultra plans, after the first reply of a session. The kit's settings
+// re-run this every 60 s (refreshInterval), so the file stays fresh while the session waits on workers; a run sees the
+// numbers of the last reply, so usage the workers spent since then shows up at the next one. Where no status line runs
+// (desktop app, IDE, cloud) the file goes stale and the guards fall back (swarm.mjs usage and budget).
 const fs = require('fs');
 const path = require('path');
 let raw = '';

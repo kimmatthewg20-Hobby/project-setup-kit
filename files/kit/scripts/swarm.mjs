@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Swarm (project-setup v6.6). /deliver builds up to 5 tickets at once, each worker in its own git worktree.
+// Swarm (project-setup v6.7). /deliver builds up to 5 tickets at once, each worker in its own git worktree.
 //   node scripts/swarm.mjs prep                       run by a worker inside its worktree: links node_modules from the
 //                                                      main folder (no second install), so typecheck and unit tests run
 //   node scripts/swarm.mjs collect <worktree> [--check <file>]...
@@ -16,12 +16,23 @@
 //                                                      soon), the small batch anywhere else (desktop app, IDE, cloud:
 //                                                      .claude/state/surface.json, written by session.js)
 //   node scripts/swarm.mjs budget                     until-done runs, before each ticket or batch: "budget: go" or
-//                                                      "budget: stop" when the 5-hour use is at 95%+ or the weekly at 90%+
-//                                                      (.claude/kit.json "untilDone": {"stopAt5h", "stopAt7d"}), with the
-//                                                      reset time. No fresh numbers: go (a hard limit stop is resumed later).
+//                                                      "budget: stop" when the 5-hour use is at 85%+ or the weekly at 90%+
+//                                                      (.claude/kit.json "untilDone": {"stopAt5h", "stopAt7d"}), or when the
+//                                                      next ticket would pass the limit (the biggest rise between checks in
+//                                                      .claude/state/budget.json), with the reset time. A second line gives
+//                                                      the one-shot CronCreate schedule: "resume-at:" on stop (the weekly
+//                                                      reset when the weekly limit binds), "safety-net:" on go (5 minutes
+//                                                      after the 5-hour reset; "safety-net-weekly:" too from 75% weekly), or
+//                                                      "hourly" when no reset time is known. Stale numbers in the CLI: stop
+//                                                      and check again in 30 min; no status line here: go (hourly net).
+//   node scripts/swarm.mjs checkpoint <label> [--dir <worktree>]
+//                                                      save every change as refs/kit/wip/<label> (off every branch; files,
+//                                                      index and HEAD untouched, never pushed)
+//   node scripts/swarm.mjs checkpoints                list them · checkpoint-drop <label>: delete one
 //   node scripts/swarm.mjs list                       worktrees left over (after a crash)
 //   node scripts/swarm.mjs drop <worktree>            remove one without collecting it
-import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, symlinkSync, copyFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { join, resolve, basename } from 'node:path';
 
@@ -73,22 +84,85 @@ if (cmd === 'usage') {
 
 if (cmd === 'budget') {
   const readJson = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return {}; } };
-  const g = { stopAt5h: 95, stopAt7d: 90, ...(readJson('.claude/kit.json').untilDone || {}) };
-  const u = readJson('.claude/state/usage.json');
-  if (!(typeof u.at === 'number' && Date.now() - u.at < 15 * 60 * 1000))
-    stop('budget: go (usage unknown: no status line numbers from the last 15 minutes). A hard usage-limit stop is resumed by the watchdog after the reset.', 0);
-  const when = r => { // resets_at: epoch seconds, epoch ms or an ISO string
-    const t = typeof r === 'number' ? (r < 1e12 ? r * 1000 : r) : Date.parse(r);
-    if (!isFinite(t)) return 'reset time unknown';
-    const d = new Date(t), mins = Math.max(0, Math.round((t - Date.now()) / 60000)), pad = n => String(n).padStart(2, '0');
-    const left = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
-    const day = d.toDateString() === new Date().toDateString() ? '' : `${d.toDateString().slice(0, 10)} `;
-    return `resets ${day}${pad(d.getHours())}:${pad(d.getMinutes())} (in ${left})`;
-  };
+  const g = { stopAt5h: 85, stopAt7d: 90, weeklyNetAt: 75, ...(readJson('.claude/kit.json').untilDone || {}) };
+  const u = readJson('.claude/state/usage.json'), now = Date.now();
+  const surface = readJson('.claude/state/surface.json').surface || 'unknown';
+  const ms = r => { const t = typeof r === 'number' ? (r < 1e12 ? r * 1000 : r) : Date.parse(r); return isFinite(t) ? t : NaN; }; // epoch s, epoch ms or ISO
+  const pad = n => String(n).padStart(2, '0');
+  const clock = t => { const d = new Date(t); return `${d.toDateString() === new Date(now).toDateString() ? '' : `${d.toDateString().slice(0, 10)} `}${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const when = t => { if (!isFinite(t)) return 'reset time unknown'; const m = Math.max(0, Math.round((t - now) / 60000));
+    return `resets ${clock(t)} (in ${m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`})`; };
+  // A one-shot CronCreate schedule (local time, what CronCreate reads): 5 minutes after t, never on :00 or :30 (one-shots
+  // there can fire up to 90 s early, before the reset).
+  const cronAt = t => { const d = new Date(Math.ceil((t + 5 * 60000) / 60000) * 60000); if (d.getMinutes() % 30 === 0) d.setMinutes(d.getMinutes() + 2);
+    return `${d.getMinutes()} ${d.getHours()} ${d.getDate()} ${d.getMonth() + 1} * (${clock(d.getTime())}, one-shot)`; };
+  const say = (...lines) => { for (const l of lines) console.log(`swarm: ${l}`); process.exit(0); };
+  if (!(typeof u.at === 'number' && now - u.at < 15 * 60 * 1000)) {
+    // The status line ran in this app before and went quiet: do not build blind. Its next run (any reply, or refreshInterval)
+    // makes the numbers fresh, so check again in about half an hour.
+    if (surface === 'cli' && typeof u.at === 'number')
+      say(`budget: stop (usage unknown: the status line's numbers are ${Math.round((now - u.at) / 60000)} min old). Check again in 30 min.`, `resume-at: ${cronAt(now + 25 * 60000)}`);
+    // No status line here (desktop app, IDE, cloud) or a plan that sends no numbers: nothing to go by.
+    say('budget: go (usage unknown: no status line numbers here). A hard usage-limit stop is picked up by the hourly safety net.', 'safety-net: hourly');
+  }
   const five = u.fiveHour, week = u.sevenDay, seen = `5h ${five ?? '?'}% · 7d ${week ?? '?'}%`;
-  if (typeof week === 'number' && week >= g.stopAt7d) stop(`budget: stop (${seen}; weekly at ${g.stopAt7d}%+) ${when(u.sevenDayResets)}`, 0);
-  if (typeof five === 'number' && five >= g.stopAt5h) stop(`budget: stop (${seen}; 5-hour at ${g.stopAt5h}%+) ${when(u.fiveHourResets)}`, 0);
-  stop(`budget: go (${seen})`, 0);
+  const r5 = ms(u.fiveHourResets), r7 = ms(u.sevenDayResets);
+  // What one ticket costs: the rise between two budget checks in the same window, the biggest of the last 5.
+  const b = readJson('.claude/state/budget.json'), last = b.last || {};
+  const steps5 = Array.isArray(b.steps5h) ? b.steps5h : [], steps7 = Array.isArray(b.steps7d) ? b.steps7d : [];
+  if (typeof five === 'number' && typeof last.five === 'number' && last.r5 === u.fiveHourResets && five >= last.five) steps5.push(five - last.five);
+  if (typeof week === 'number' && typeof last.week === 'number' && last.r7 === u.sevenDayResets && week >= last.week) steps7.push(week - last.week);
+  const s5 = steps5.slice(-5), s7 = steps7.slice(-5), next5 = Math.max(0, ...s5), next7 = Math.max(0, ...s7);
+  try { writeFileSync('.claude/state/budget.json', JSON.stringify({ last: { at: now, five, week, r5: u.fiveHourResets, r7: u.sevenDayResets }, steps5h: s5, steps7d: s7 })); } catch {}
+  const why7 = typeof week !== 'number' ? '' : week >= g.stopAt7d ? `weekly at ${g.stopAt7d}%+` : week + next7 >= 100 ? `weekly: the next ticket (~${next7}%) would pass the limit` : '';
+  const why5 = typeof five !== 'number' ? '' : five >= g.stopAt5h ? `5-hour at ${g.stopAt5h}%+` : five + next5 >= 100 ? `5-hour: the next ticket (~${next5}%) would pass the limit` : '';
+  if (why7 || why5) { // the weekly limit outlasts the 5-hour one: wait for the limit that binds
+    const t = why7 ? r7 : r5;
+    say(`budget: stop (${seen}; ${[why7, why5].filter(Boolean).join(', ')}) ${when(t)}`, `resume-at: ${isFinite(t) ? cronAt(t) : 'hourly (reset time unknown)'}`);
+  }
+  // Go. The safety net is the resume after a hard stop the budget did not see coming (one ticket cost more than measured).
+  const nets = [`safety-net: ${isFinite(r5) ? cronAt(r5) : 'hourly'}`];
+  if (typeof week === 'number' && week >= g.weeklyNetAt && isFinite(r7)) nets.push(`safety-net-weekly: ${cronAt(r7)}`);
+  say(`budget: go (${seen}${next5 ? `; ~${next5}% a ticket` : ''})`, ...nets);
+}
+
+if (cmd === 'checkpoint') {
+  // Saves every change (tracked and untracked; .gitignore and node_modules left out) as a commit on refs/kit/wip/<label>,
+  // off every branch: HEAD, the index and the files stay as they are, and nothing pushes it. A usage limit that cuts a
+  // build off mid-ticket loses nothing; the ref is shared, so a worktree's checkpoint outlives the worktree.
+  const label = String(rest[0] || '').replace(/[^A-Za-z0-9._-]/g, '-');
+  if (!label || label.startsWith('-')) stop('usage: node scripts/swarm.mjs checkpoint <label> [--dir <worktree>]', 2);
+  const di = rest.indexOf('--dir'), cwd = di >= 0 && rest[di + 1] ? rest[di + 1] : '.';
+  const tmp = join(tmpdir(), `kit-wip-${process.pid}.index`), idx = resolve(cwd, git(['rev-parse', '--git-path', 'index'], cwd).trim());
+  if (existsSync(idx)) copyFileSync(idx, tmp);
+  const gi = args => execFileSync('git', args, { cwd, env: { ...process.env, GIT_INDEX_FILE: tmp }, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+  let msg, code = 0;
+  try {
+    gi(['add', '-A', '--', '.', ...NO_NODE_MODULES]);
+    const tree = gi(['write-tree']).trim(), head = git(['rev-parse', 'HEAD'], cwd).trim();
+    if (tree === git(['rev-parse', 'HEAD^{tree}'], cwd).trim()) msg = `checkpoint ${label}: nothing to save (no changes since the last commit)`;
+    else {
+      const sha = gi(['commit-tree', tree, '-p', head, '-m', `wip ${label}`]).trim();
+      git(['update-ref', `refs/kit/wip/${label}`, sha], cwd);
+      msg = `checkpoint ${label} saved (${sha.slice(0, 7)}). See it: git diff HEAD refs/kit/wip/${label} · take a file back: git checkout refs/kit/wip/${label} -- <file>`;
+    }
+  } catch (e) { msg = `checkpoint ${label} failed: ${String(e.stderr || e.message).trim().split('\n')[0]}`; code = 1; }
+  finally { rmSync(tmp, { force: true }); }
+  stop(msg, code);
+}
+
+if (cmd === 'checkpoints') {
+  const out = git(['for-each-ref', 'refs/kit/wip', '--format=%(refname:lstrip=3)  %(objectname:short)  %(committerdate:relative)']).trim();
+  console.log(out || 'swarm: no checkpoints');
+  process.exit(0);
+}
+
+if (cmd === 'checkpoint-drop') {
+  const label = String(rest[0] || '').replace(/[^A-Za-z0-9._-]/g, '-');
+  if (!label || label.startsWith('-')) stop('usage: node scripts/swarm.mjs checkpoint-drop <label>', 2);
+  spawnSync('git', ['update-ref', '-d', `refs/kit/wip/${label}`], { stdio: 'ignore' });
+  console.log(`swarm: checkpoint ${label} dropped`);
+  process.exit(0);
 }
 
 if (cmd === 'list') {
@@ -142,4 +216,4 @@ if (cmd === 'collect') {
   process.exit(0);
 }
 
-stop('usage: node scripts/swarm.mjs prep | collect <worktree> [--check <file>]... | usage | budget | list | drop <worktree>', 2);
+stop('usage: node scripts/swarm.mjs prep | collect <worktree> [--check <file>]... | usage | budget | checkpoint <label> [--dir <worktree>] | checkpoints | checkpoint-drop <label> | list | drop <worktree>', 2);

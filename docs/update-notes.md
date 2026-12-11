@@ -86,3 +86,15 @@ From Anthropic's "Unhobbling agent harnesses" (Dec 2026) and the `/claude-api pr
    - CLAUDE.md: replace `## How code is written` (the comments line) and `## How we work` (line 3) with the template's.
    - Nothing to migrate. A folder half built under an older kit gets its feature review from the first ticket this kit builds (no `start-commit` file yet); say so if it matters.
    - Tell Kim in two lines: /deliver now reviews the whole feature once at the end instead of every ticket (risky tickets keep the doubt review); each run's `runs.log` lets him compare rounds and blocked tickets with older features, and `"review": {"per": "ticket"}` in `.claude/kit.json` switches back.
+
+## v6.7 additions (until done that stops in time and resumes once)
+
+Why: an until-done run (MAP V-1, Dec 10) built blind ("usage unknown": the status line had gone quiet while workers ran), was cut off mid-ticket by the 5-hour and then the weekly limit, and its hourly resume job fired into the limit again and again (a recurring job cannot even be cancelled while the limit blocks Claude).
+
+   - Step 3's install writes the changed `swarm.mjs` (`budget`: stops at 85% of the 5-hour limit, or when the next ticket would not fit, from what the last tickets cost (`.claude/state/budget.json`); waits for the weekly reset when the weekly limit binds; prints the one-shot resume time (`resume-at:`, `safety-net:`, `safety-net-weekly:`); stale numbers in the CLI stop and check again in 30 minutes; new `checkpoint`, `checkpoints` and `checkpoint-drop` commands), `statusline.js` (comment only), `feature` (one-shot resume jobs instead of the hourly watchdog), `deliver` (checkpoints at each ticket step; a ticket cut off mid-build is finished from its checkpoint), KIT-GUIDE and `test-hooks.mjs`. `node .claude/tools/test-hooks.mjs` must pass.
+   - Settings (step 19): add `"refreshInterval": 60` to the kit's `statusLine` in `.claude/settings.json`, as in `KIT/files/merge/settings.json` (keep its command).
+   - `.claude/kit.json`: `untilDone.stopAt5h` 95 (the old default) becomes 85; any other value is Kim's own pick, keep it. Add `"weeklyNetAt": 75` to `untilDone` if missing.
+   - CLAUDE.md: replace the kit-owned `## How we work` section with the template's (the until-done line).
+   - Running until-done runs: an hourly job from an older kit (`CronList`, prompt `/feature continue <feature>` or `/deliver <folder> until done`) is replaced at the run's next budget check (Until done step 4). Nothing else to migrate; a ticket cut off before this update has no checkpoint, so it is stashed and rebuilt as before.
+   - Tell Kim in two lines: until done now stops before the limit (85% of the 5-hour, or when the next ticket would not fit) and resumes once, a few minutes after the reset of the limit that stopped it (the weekly reset when that is the one), instead of trying every hour; every ticket step is saved as a checkpoint, so a ticket a limit cuts off is finished, not redone. It sees usage only where the status line runs (the CLI); in the desktop app it still runs to the hard limit and resumes hourly.
+
