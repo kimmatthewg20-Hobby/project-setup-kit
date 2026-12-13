@@ -41,7 +41,7 @@ const map = {
   wayfinder: fableOr('fable', 'medium'),
   'diagnosing-bugs': ['opus', 'high'],
   'to-spec': ['sonnet', 'medium'], 'to-tickets': ['sonnet', 'medium'], implement: ['sonnet', 'medium'],
-  tdd: ['sonnet', 'medium'], 'code-review': ['sonnet', 'medium'], 'setup-matt-pocock-skills': ['sonnet', 'medium'],
+  tdd: ['sonnet', 'medium'], 'kit-review': ['sonnet', 'medium'], 'setup-matt-pocock-skills': ['sonnet', 'medium'],
   research: ['sonnet', 'low'], prototype: ['sonnet', 'low'], deliver: ['sonnet', 'medium'], 'verify-ticket': ['sonnet', 'medium'],
   'wait-what': ['sonnet', 'low'], 'writing-for-agents': ['sonnet', 'medium'], 'create-verification-skill': ['opus', 'medium'],
   'maintain-verification-skill': ['sonnet', 'medium'], reflect: ['sonnet', 'medium'], feature: ['opus', 'medium'],

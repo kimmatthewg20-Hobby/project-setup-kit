@@ -1,4 +1,4 @@
-// project-setup v6.7: prove the guard, prompt, session and status line hooks. Runs in a throwaway copy, so it never touches this
+// project-setup v6.8: prove the guard, prompt, session and status line hooks. Runs in a throwaway copy, so it never touches this
 // session's real unlock (.claude/state/auth/). Setup, Update and Check run it; it must print "all N passed".
 //   node .claude/tools/test-hooks.mjs            run every case
 //   node .claude/tools/test-hooks.mjs --verbose  also list passing cases
@@ -100,14 +100,15 @@ for (const f of ['.claude/hooks/guard.js', '.claude/settings.json', '.claude/set
   '.claude/identity.json', 'quality-baseline.json', 'scripts/quality-ratchet.mjs', 'scripts/secret-scan.mjs',
   'scripts/commit-identity.mjs', 'scripts/check.mjs', 'scripts/trash.mjs', 'scripts/swarm.mjs', '.claude/kit.json',
   'scripts/learned-checks.mjs', 'scripts/learned-checks.json', '.husky/pre-commit', '.githooks/pre-push', 'scripts/floor-guard.mjs', 'scripts/report.mjs',
-  'scripts/mutate.mjs', '.claude/hooks/statusline.js', '.claude/state/sessions/s1.json', '.claude/state/usage.json']) expect(`Write blocked: ${f}`, write('s1', f), 2);
+  'scripts/mutate.mjs', '.claude/hooks/statusline.js', '.claude/state/sessions/s1.json', '.claude/state/usage.json', 'REVIEW.md']) expect(`Write blocked: ${f}`, write('s1', f), 2);
 expect('Write allowed: src/app/page.tsx', write('s1', 'src/app/page.tsx'), 0);
 expect('Write allowed: .claude/memory/health.md', write('s1', '.claude/memory/health.md'), 0);
 expect('Write allowed: CLAUDE.md', write('s1', 'CLAUDE.md'), 0);
+expect('Write allowed: docs/REVIEW-notes.md', write('s1', 'docs/REVIEW-notes.md'), 0);
 [
   'echo x > .claude/hooks/guard.js', 'echo x >> quality-baseline.json', "echo x >'.claude/settings.json'", 'echo x &> .husky/pre-push',
   'rm .claude/hooks/guard.js', 'chmod -x .claude/hooks/guard.js', 'tee .husky/pre-commit < /tmp/x', 'cp /tmp/x .claude/hooks/guard.js',
-  'mv .claude/hooks/guard.js /tmp/', 'sed -i "s/a/b/" scripts/quality-ratchet.mjs', 'echo x > scripts/mutate.mjs', 'git checkout -- quality-baseline.json',
+  'mv .claude/hooks/guard.js /tmp/', 'sed -i "s/a/b/" scripts/quality-ratchet.mjs', 'echo x > scripts/mutate.mjs', 'echo x >> REVIEW.md', "sed -i 's/5/50/' REVIEW.md", 'git checkout -- quality-baseline.json',
   'git rm .husky/pre-commit', `node -e "require('fs').writeFileSync('.claude/settings.json','{}')"`, 'truncate -s0 scripts/secret-scan.mjs',
   "cat > .husky/pre-commit <<'EOF'\nnpm test\nEOF",
 ].forEach(c => deny('s1', c));

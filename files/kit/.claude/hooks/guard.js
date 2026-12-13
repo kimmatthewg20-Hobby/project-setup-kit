@@ -2,7 +2,7 @@
 // PreToolUse guard (project-setup v6.2). Exit 2 = block (stderr goes to Claude). Exit 0 = allow.
 // - Never: force push, hard reset, deploys, publishing packages, live database, opening PRs, printing secrets.
 // - Push: only when Kim's current message says "I authorize".
-// - Protected toolkit files: only with "I authorize" or during a /project-setup run.
+// - Protected toolkit files (and REVIEW.md, the review rules): only with "I authorize" or during a /project-setup run.
 // - Git identity: may only be set to Kim's own (.claude/identity.json), except during a /project-setup run.
 // - Installs: Claude installs what the build needs without asking, from official sources only: never sudo, never a
 //   downloaded script piped into a shell (scripts/install-tool.mjs runs the official ones), Homebrew core (plus taps Kim
@@ -40,7 +40,8 @@ process.stdin.on('data', d => (raw += d)).on('end', () => {
   const PROTECTED = [/(^|\/)\.claude\/hooks\//, /(^|\/)\.claude\/settings(\.local)?\.json$/, /(^|\/)\.claude\/state(\/|$)/,
     /(^|\/)\.claude\/(identity|git|kit)\.json$/, /(^|\/)quality-baseline\.json$/,
     /(^|\/)scripts\/(quality-ratchet|commit-identity|secret-scan|check|trash|swarm|learned-checks|push-gate|floor-guard|report|dep-check|install-tool|mutate)\.mjs$/,
-    /(^|\/)scripts\/learned-checks\.json$/, /(^|\/)\.husky(\/|$)/, /(^|\/)\.githooks(\/|$)/];
+    /(^|\/)scripts\/learned-checks\.json$/, /(^|\/)\.husky(\/|$)/, /(^|\/)\.githooks(\/|$)/,
+    /(^|\/)REVIEW\.md$/]; // review rules: kit-review reads them from the start commit; a run must not loosen them
   const isProtected = p => PROTECTED.some(re => re.test(String(p).replace(/\\/g, '/').replace(/^['"]|['"]$/g, '')));
   const lockedMsg = 'Kim unlocks it with "I authorize" or /project-setup.';
   const ENV_FILE = /(^|[\s'"=:(,\/])\.env(?!\.example\b)(\.[\w*.-]*|\*)?(?=$|[\s'"),;|&])/;

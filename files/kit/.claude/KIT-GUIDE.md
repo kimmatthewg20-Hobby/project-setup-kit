@@ -1,4 +1,4 @@
-# Claude Code kit guide (project-setup v6.7)
+# Claude Code kit guide (project-setup v6.8)
 
 What this repo's Claude Code kit does, how to use it, and where its limits are. Ask "what can the kit do?" or run `/project-setup help` to see this guide. Claude answers from this file and checks it against the repo's real state.
 
@@ -6,7 +6,7 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 
 | Part | What it is |
 |---|---|
-| Way of working | Matt Pocock's flow (grill, spec, tickets, test-first build, two-axis review) with Lauren Tan's finish (proven on the real app, a mistake made twice becomes a check) and Addy Osmani's guards (doubt review, docs over memory, floor guard, small tickets) |
+| Way of working | Matt Pocock's flow (grill, spec, tickets, test-first build, two-axis review inside a bug-hunt review) with Lauren Tan's finish (proven on the real app, a mistake made twice becomes a check) and Addy Osmani's guards (doubt review, docs over memory, floor guard, small tickets) |
 | Two flows | `/feature`: you answer the grill questions; spec, tickets, build, checks, commits and one review of the finished feature run by themselves. `/fix`: you describe the bug; cause, failing test, fix and commit run by themselves |
 | Autogrill | Start a message with `autogrill:` and Claude answers the grill itself (your words first, then how the repo already works, then the recommended answer), builds every feature (and every slice of a big map) in swarm mode, and lists the risky picks under CHECK THESE CHOICES. Never pushes |
 | Installs | Packages and tools the work needs install without asking you, from official sources only; a new package is safety-checked first; sudo stays yours |
@@ -46,7 +46,9 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 | `/improve-codebase-architecture` | Looks for deeper, simpler structure | Opus |
 | `/wait-what` | Re-explains the last reply in plain words | Sonnet |
 | `/research`, `/prototype` | Quick research or a throwaway prototype | Sonnet |
-| `/tdd`, `/code-review`, `/implement` | Used inside /deliver; `/implement` suits one small change you are watching | Sonnet |
+| `/kit-review <range> [deep]` | The kit's review on any commit range (e.g. `main~5..HEAD`): bug finders in parallel, your Standards and Spec axes, a fresh-context check that keeps only findings with file:line proof, ranked Important, Nit, Pre-existing. Read-only. /deliver runs it on every finished feature | Sonnet (finders Opus at deep) |
+| `/code-review` | Claude Code's own review (Anthropic's), free again since v6.8: `/code-review high --fix` for a quick bug hunt. It reads the same `REVIEW.md` | session |
+| `/tdd`, `/implement` | Used inside /deliver; `/implement` suits one small change you are watching | Sonnet |
 | `/project-setup check` | Health check of the kit (read-only) | session |
 | `/project-setup update` | Updates skills and kit files; `update swarm` or `update normal` switches the mode | session |
 | `/project-setup cloud-env` | Prints the paste-ready cloud environment variables | session |
@@ -84,6 +86,7 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 - **Swarm mode:** up to 5 tickets (or 5 parts of one big task) at once, each on its own tier and in its own worktree; their work comes home one ticket at a time, checked and committed as you. Tickets that touch shared setup (migrations, packages, config) run alone. Faster, but it spends usage faster: 5 workers at once use your plan's limits about 5 times as fast.
 - **Usage guard (swarm):** the status line shows your plan usage and saves it; before each batch /deliver reads it and runs 2 at once from 60% of the 5-hour limit, one at a time from 80% (or 90% of the weekly limit). Where no status line runs (the desktop app, IDEs, cloud sessions; the session start notes which app) it cannot see usage, so it runs 2 at once there; in the CLI it keeps the full number until the status line reports. A worker that stops on a usage limit switches the rest of the run to normal. Numbers in `.claude/kit.json` (`usageGuard`).
 - **Doubt review:** tier 3+ and risky tickets get one more Opus review in a fresh context that sees only the diff and the acceptance criteria. It costs one Opus call per risky ticket.
+- **Feature review (`kit-review`):** once per feature, 4 agents at standard (2 bug finders on Sonnet, Standards, Spec) or 5 at deep (3 finders on Opus; deep when any ticket was tier 3+ or risky), plus one Opus verifier call. Its rules are `REVIEW.md` and CLAUDE.md as they were when the feature started; edit `REVIEW.md` (nit cap, paths to skip, always-check list) to tune it.
 - Haiku only reads (wide searches, logs). Fable not available: Opus xhigh stands in, remembered in `.claude/models.json`. Overloaded models fall back to Opus, then Sonnet.
 
 ## 6. What it CAN do
@@ -138,7 +141,7 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 | Every message | Router reminder (with the swarm note when it is on); "I authorize" and setup unlocks |
 | Every command and file read Claude does | The guard, including inside wrappers and one-line scripts |
 | Every ticket | Check red before the build, green after, fast checks, mutation testing on the changed lines (survivors killed with tests), app evidence for screens, a gate on written criteria; risky ones also the doubt review |
-| Every feature | One code review of the finished work (`"review": {"per": "ticket"}` in `.claude/kit.json` reviews every ticket instead) |
+| Every feature | One bug-hunt review of the finished work (`kit-review`): only verified findings; each Important gets a red test and a fix round, Nits and Pre-existing bugs go on the Debt list (`"review": {"per": "ticket"}` in `.claude/kit.json` reviews every ticket instead) |
 | Every commit | Format, lint, typecheck or tests for the stack (Husky in JS/TS repos, `.githooks/` elsewhere), secret scan, learned checks, new-dependency check on Claude's commits, author check (AI lines stripped), floor guard |
 | Every push | Push gate (Claude needs "I authorize"; every pushed commit must be yours), then all checks |
 | Every push on GitHub | CI repeats the checks per stack, plus e2e, `npm audit` or `cargo audit`, and the author check; the ratchet reports |
@@ -148,11 +151,12 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 | Path | What |
 |---|---|
 | `CLAUDE.md` | Rules, how code is written, router, learned rules |
+| `REVIEW.md` | Review rules only: what Important means here, the nit cap (5), what not to report, what to always check, the evidence rule. Read from the feature's start commit; protected (you edit it, or say "I authorize") |
 | `.claude/kit.json` | Normal or swarm, the agent limit, the autogrill run cap (also for automate), the answer to the question after the grill and after a bug's diagnosis (`feature.afterGrill`: ask, auto, until-done or plan; `fix.afterDiagnosis`: ask, auto or plan), where an until-done run pauses (`untilDone`: `stopAt5h` 85, `stopAt7d` 90, `weeklyNetAt` 75), extra Homebrew taps and allowed packages, mutation settings (`off`, `max`, `test`, `exclude`), where code review runs (`review.per`: feature, the default, or ticket) (protected) |
 | `.claude/memory/` | health.md, codemap.md, runs.log, reflect-proposals.md |
 | `.claude/state/` | Local only: unlocks, open sessions, plan usage, saved reports (protected, never committed) |
 | `.scratch/<feature>/` | spec.md and issues/NN-*.md (build tickets). For a big feature instead: map.md, issues/ (decision tickets) and slices.md, with each slice in `.scratch/<feature>--NN-<slug>/`. `.scratch/fixes/<date>-<slug>/` for /fix |
-| `.claude/skills/` | Matt Pocock's skills, `feature`, `fix`, `deliver`, `verify-ticket`, `mutation-testing`, `report`, `webperf`, Lauren Tan's verification skills and `reflect`, and `verify-<app>` |
+| `.claude/skills/` | Matt Pocock's skills, `feature`, `fix`, `deliver`, `kit-review`, `verify-ticket`, `mutation-testing`, `report`, `webperf`, Lauren Tan's verification skills and `reflect`, and `verify-<app>` |
 | `.claude/agents/` | 5 worker tiers, the `Explore` scout and the `doubter` |
 | `.claude/hooks/` | guard.js, prompt.js, session.js, statusline.js (protected) |
 | `scripts/` | check, mutate, trash, swarm, push-gate, learned-checks, floor-guard, report, dep-check, install-tool, quality-ratchet, secret-scan, commit-identity (protected) |

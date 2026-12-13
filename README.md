@@ -161,7 +161,7 @@ Then: **start a new session** (agents, hooks and the status line load at session
    - drives the real app (`verify-<app>`) for anything a user touches;
    - checks it against its written criteria, plus a fresh-eyes **doubt review** on risky tickets;
    - **commits as you**.
-   Once every ticket is in, one **code review of the whole feature**; its fixes are committed as `review: …`.
+   Once every ticket is in, one **bug-hunt review of the whole feature** (`kit-review`): bug finders in parallel plus the Standards and Spec axes, a fresh-context check that keeps only findings with proof, a red test for each Important one; its fixes are committed as `review: …`, Nits and old bugs go on the Debt list. Its rules are `REVIEW.md` at the repo root.
 5. **End report:** what was built, anything blocked, new dependencies, and a short **TEST IT YOURSELF** list.
 
 ### A feature without the interview (autogrill)
@@ -214,6 +214,8 @@ Just ask: "rename the button", "why is this slow", "where is X used". The router
 | `/feature continue <feature>` | Next decision ticket or next slice of a wayfinder map or a sliced build, in the mode it started in (add `auto` or `plan` to switch) |
 | `/report` | One page: what shipped, what is blocked, how the debt moved |
 | `/webperf` | Speed audit with honest numbers only |
+| `/kit-review <range> [deep]` | The kit's bug-hunt review on any commit range; read-only |
+| `/code-review` | Claude Code's own review (Anthropic's); `/code-review high --fix` for a quick bug hunt. Reads the same `REVIEW.md` |
 | `/improve-codebase-architecture` | Find deeper refactors |
 | `/reflect` | After a hard session: lessons become checks |
 | `/mutation-testing` | Do the tests really test? Mutates a branch (`--base main`) or files you name, kills the survivors with tests, commits only tests |
@@ -252,7 +254,7 @@ Just ask: "rename the button", "why is this slow", "where is X used". The router
 | Every command Claude runs | The guard: blocks force push, deploys, publishing, live database, PRs, secrets, protected files, sudo, `curl \| sh`, other package sources, and a new package before its safety check |
 | Every commit | Format, lint, typecheck or tests for the stack, secret scan, learned checks, new-dependency check (Claude's commits), author check (AI lines stripped), floor guard |
 | Every ticket | Check red then green, fast checks, mutation testing on the changed lines (survivors killed with tests), a gate on written criteria, commit |
-| Every feature | One code review of the finished work, fixes committed as `review: …` |
+| Every feature | One bug-hunt review of the finished work (`kit-review`, rules from `REVIEW.md`), fixes committed as `review: …` |
 | Every push | Push gate ("I authorize", every commit yours), then all checks |
 | Every push on GitHub | CI per stack, end-to-end tests, `npm audit` or `cargo audit`, author check |
 
@@ -296,4 +298,5 @@ Just ask: "rename the button", "why is this slow", "where is X used". The router
 | v6.4 | After the grill (and after /fix's diagnosis) one question: automate (spec, tickets, one run or slices, map questions answered by Claude one at a time, every ticket and slice built, undo tag) or plan only (spec and tickets committed, you run /deliver); `auto`/`plan` on the command or `feature.afterGrill` in `.claude/kit.json` skips it; automate is quiet: no chat until one final report, /deliver's reports go to `report.md`; the mode is kept in the plan for `/feature continue` |
 | v6.5 | Until done: a third answer after the grill (or `until done` at the end of `/feature` or `autogrill:`) runs with no run cap, checks plan usage before each ticket (`swarm.mjs budget`), pauses cleanly at 95% of the 5-hour or 90% of the weekly limit, and an hourly resume job picks it up after the reset; a ticket cut off by a hard limit is stashed and rebuilt |
 | v6.7 | Smarter until done: status line refreshes every 60 s so usage stays fresh while workers run; stale numbers in the CLI stop instead of building blind; stops at 85% of the 5-hour limit or when the next ticket would not fit (learned per-ticket cost); one one-shot resume just after the reset of the limit that binds (weekly or 5-hour) instead of an hourly job, plus a one-shot safety net; every ticket step saved as an off-branch checkpoint, and a ticket cut off mid-build is finished from its checkpoint instead of rebuilt |
+| v6.8 | Bug-hunt review: new `kit-review` skill replaces Matt Pocock's `code-review` in /deliver (2 bug finders at standard, 3 at deep, plus the Standards, Spec and long-term axes; the `doubter` verifies every would-be Important with file:line proof; a red test per Important; ranked Important, Nit, Pre-existing). Claude Code's built-in `/code-review` is no longer hidden. `REVIEW.md` review rules at the repo root, read from the start commit and protected by the guard |
 | v6.6 | Unhobbling pass (Anthropic's harness guidance, prompt-audit and harness-audit): one code review of the finished feature instead of one per ticket (each ticket keeps its red/green check, mutation testing, a gate on written criteria, and the doubt review when risky; `review.per: ticket` switches back), comments match the code around them, no line cap on worker replies, a `problems.md` log in unattended runs, guard messages that do not wait for an approval nobody can give |
