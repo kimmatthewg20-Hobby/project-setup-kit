@@ -1,13 +1,17 @@
 #!/usr/bin/env node
-// Push gate (project-setup v5.1), first line of .husky/pre-push. Git runs it however a push was typed, so it is the hard lock:
-// 1) A push started by Claude Code (CLAUDECODE=1 in its commands) needs Kim's "I authorize" from the last 30 minutes
-//    (.claude/state/auth/<session>.json, written only by the prompt hook from Kim's own message). Exception, only if Kim turned it on:
-//    a cloud session pushing its own claude/... branch as a backup (.claude/git.json {"cloudBackupPush": true}).
+// Push gate (project-setup v6.9), first line of .husky/pre-push. Git runs it however a push was typed, so it is the hard lock:
+// 1) A push started by Claude Code needs Kim's "I authorize" from the last 30 minutes: a signed unlock that only the prompt
+//    hook writes, from Kim's own message, outside the repo (.claude/hooks/unlock.js; a file in the repo or a copied or edited
+//    one does not count). "Started by Claude": CLAUDECODE=1 or CLAUDE_CODE_ENTRYPOINT in the environment, OR a Claude Code
+//    process among the push's parent processes, so a script that drops the variables is still caught.
+//    Exception, only if Kim turned it on: a cloud session pushing its own claude/... branch as a backup (.claude/git.json
+//    {"cloudBackupPush": true}).
 // 2) Every commit being pushed is authored AND committed by Kim (.claude/identity.json) and carries no AI attribution line,
 //    so GitHub lists Kim as the only contributor. This applies to Kim's own pushes too.
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
+import { createRequire } from 'node:module';
 
 const readJson = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return {}; } };
 const fail = msg => { console.error(`Push gate: ${msg}`); process.exit(1); };
@@ -16,13 +20,32 @@ try { stdin = readFileSync(0, 'utf8'); } catch {}
 const refs = stdin.split('\n').filter(Boolean).map(l => l.split(' ')); // <local ref> <local sha> <remote ref> <remote sha>
 const ZERO = /^0+$/;
 
-if (process.env.CLAUDECODE === '1') {
-  const auths = [readJson('.claude/state/auth.json')];
-  try { for (const f of readdirSync('.claude/state/auth')) auths.push(readJson(join('.claude/state/auth', f))); } catch {}
-  const authorized = auths.some(a => typeof a.authorizeAt === 'number' && Date.now() - a.authorizeAt < 30 * 60 * 1000);
+// A Claude Code process (the CLI binary, the npm package, or the desktop app that runs it) among this push's parents.
+const claudeParent = () => {
+  if (process.platform === 'win32') return false;
+  let pid = process.ppid;
+  for (let i = 0; i < 40 && pid > 1; i++) {
+    let line = '';
+    try { line = execFileSync('ps', ['-o', 'ppid=', '-o', 'args=', '-p', String(pid)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); }
+    catch { return false; }
+    const m = line.match(/^(\d+)\s+(.*)$/);
+    if (!m) return false;
+    const argv = m[2].split(/\s+/).slice(0, 2).map(a => a.split('/').pop());
+    if (argv.some(a => /^claude(-code)?$/i.test(a)) || /@anthropic-ai\/claude-code\b/.test(m[2])) return true;
+    pid = Number(m[1]);
+  }
+  return false;
+};
+const fromClaude = process.env.CLAUDECODE === '1' || !!process.env.CLAUDE_CODE_ENTRYPOINT || claudeParent();
+
+if (fromClaude) {
+  let unlock = null;
+  try { unlock = createRequire(import.meta.url)(join(process.cwd(), '.claude/hooks/unlock.js')); } catch {}
+  if (!unlock) fail('.claude/hooks/unlock.js is missing, so no "I authorize" can be checked. Kim: run /project-setup update, or push yourself.');
+  const authorized = unlock.readAll(process.cwd()).some(a => typeof a.authorizeAt === 'number' && Date.now() - a.authorizeAt < 30 * 60 * 1000);
   const backup = process.env.CLAUDE_CODE_REMOTE === 'true' && readJson('.claude/git.json').cloudBackupPush === true
     && refs.length > 0 && refs.every(([, , remoteRef]) => /^refs\/heads\/claude\/[\w.\/-]+$/.test(remoteRef || ''));
-  if (!authorized && !backup) fail('Claude may push only after Kim says "I authorize" (in the last 30 minutes). Kim can always push himself.');
+  if (!authorized && !backup) fail('Claude may push only after Kim says "I authorize" (in the last 30 minutes). Kim can always push himself, from his own terminal.');
 }
 
 const id = readJson('.claude/identity.json');

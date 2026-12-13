@@ -10,7 +10,8 @@
   "permissions": {
     "defaultMode": "acceptEdits",
     "allow": [
-      "Bash(git *)", "Bash(npm *)", "Bash(npx *)", "Bash(node *)", "Bash(pnpm *)", "Bash(yarn *)",
+      "Bash(git *)", "Bash(npm *)", "Bash(npx *)", "Bash(node scripts/*)", "Bash(node .claude/tools/*)",
+      "Bash(node .claude/skills/verify-*)", "Bash(node -e *)", "Bash(node --version)", "Bash(pnpm *)", "Bash(yarn *)",
       "Bash(supabase *)", "Bash(mkdir *)", "Bash(chmod +x *)", "Bash(printf *)", "Bash(echo *)",
       "Bash(cargo *)", "Bash(rustup component *)", "Bash(go *)", "Bash(gofmt *)", "Bash(python3 -m pytest *)", "Bash(pytest *)",
       "Bash(ruff *)", "Bash(mypy *)", "Bash(uv *)", "Bash(uvx *)", "Bash(bun *)", "Bash(bunx *)",

@@ -16,7 +16,7 @@ Read the session (and `.claude/memory/runs.log` for the feature). Look for: Kim'
 1. **Structure or types** (one owner per piece of state, a branded type, a removed old way) when the fix is small: becomes a ticket for the next feature if it is not.
 2. **A check that fails the build:** the linter's own rule, or `node scripts/learned-checks.mjs --add ...`, or a test. Apply now (`node scripts/check.mjs --fast` must pass) and commit as `chore: learned check <id>`.
 3. **A rule line** under `## Learned rules` in CLAUDE.md, naming its check (`... (learned/<id>)`), or prose only for a pure judgment call. Apply now.
-4. **Skill text** (a step a skill should have taken): never apply directly. Append the proposal to `.claude/memory/reflect-proposals.md` (skill, problem, exact change) and tell Kim; he answers "apply reflect" to apply it. Matt Pocock's skills are updated upstream: propose those as a local rule instead.
+4. **Skill text** (a step a skill should have taken): never apply directly. Append the proposal to `.claude/memory/reflect-proposals.md` (skill, problem, exact change) and tell Kim; he answers "apply reflect, I authorize" to apply it (skills are protected files). Matt Pocock's skills are updated upstream: propose those as a local rule instead.
 
 ## 3. Report
 Accepted (lesson, where it went, how it is enforced), rejected (why), and proposals waiting for Kim. Never push, never open a PR.

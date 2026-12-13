@@ -1,15 +1,17 @@
 #!/usr/bin/env node
-// PreToolUse guard (project-setup v6.2). Exit 2 = block (stderr goes to Claude). Exit 0 = allow.
+// PreToolUse guard (project-setup v6.9). Exit 2 = block (stderr goes to Claude). Exit 0 = allow.
 // - Never: force push, hard reset, deploys, publishing packages, live database, opening PRs, printing secrets.
 // - Push: only when Kim's current message says "I authorize".
-// - Protected toolkit files (and REVIEW.md, the review rules): only with "I authorize" or during a /project-setup run.
+// - Protected toolkit files (and REVIEW.md, CLAUDE.md outside Learned rules, kit skills, agents, CI): only with "I authorize"
+//   or during a /project-setup run. Unlocks are signed and kept outside the repo (unlock.js), so a script cannot fake one.
 // - Git identity: may only be set to Kim's own (.claude/identity.json), except during a /project-setup run.
 // - Installs: Claude installs what the build needs without asking, from official sources only: never sudo, never a
 //   downloaded script piped into a shell (scripts/install-tool.mjs runs the official ones), Homebrew core (plus taps Kim
 //   allows), the public registries only, and a NEW package only after scripts/dep-check.mjs passed it.
 // - Deleting: never rm. A plain rm/rmdir/unlink becomes `node scripts/trash.mjs` (no approval prompt, undoable until the next commit).
 // Wrapped commands (bash -c, eval, env, timeout, xargs, /usr/bin/git, node -e or python -c running a shell) are
-// checked inside too. The guard reads command text only; git's own hooks (push gate, identity, secret scan) are the hard locks.
+// checked inside too, and so is the code an interpreter runs (heredoc, -e string, script file). git's own hooks (push gate,
+// identity, secret scan) are the hard locks.
 // Reads are never blocked except secrets. Run `node .claude/tools/test-hooks.mjs` after any change to this file.
 const fs = require('fs');
 const path = require('path');
@@ -23,36 +25,87 @@ process.stdin.on('data', d => (raw += d)).on('end', () => {
   const block = what => { console.error(`BLOCKED by project guard: ${what}`); process.exit(2); };
   const readJson = f => { try { return JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')); } catch { return {}; } };
 
-  // Unlocks written by prompt.js (Kim's own messages only), one file per session.
-  const sid = String(input.session_id || '').replace(/[^\w-]/g, '_') || 'none';
-  let auth = readJson(`.claude/state/auth/${sid}.json`);
-  if (!auth.session) { // hooks before v5.1 kept one shared file
-    auth = readJson('.claude/state/auth.json');
-    if (auth.at && auth.edit && !auth.setupAt) auth = { session: auth.session, setupAt: auth.at }; // v3.0 format
-  }
-  const sameSession = auth.session === input.session_id;
+  // Unlocks: signed by prompt.js (Kim's own messages only) and kept outside the repo (unlock.js). A file a command writes
+  // unlocks nothing: without the key its signature is wrong.
+  const unlock = require('./unlock.js');
+  const auth = unlock.read(root, String(input.session_id || ''), { allowEnv: true });
+  const sameSession = !!auth.session;
   const within = (t, min) => typeof t === 'number' && Date.now() - t < min * 60 * 1000;
   const canPush = sameSession && within(auth.authorizeAt, 30);
   const canSetup = sameSession && within(auth.setupAt, 120);
   const canEditProtected = canPush || canSetup;
   const id = readJson('.claude/identity.json');
 
-  const PROTECTED = [/(^|\/)\.claude\/hooks\//, /(^|\/)\.claude\/settings(\.local)?\.json$/, /(^|\/)\.claude\/state(\/|$)/,
-    /(^|\/)\.claude\/(identity|git|kit)\.json$/, /(^|\/)quality-baseline\.json$/,
-    /(^|\/)scripts\/(quality-ratchet|commit-identity|secret-scan|check|trash|swarm|learned-checks|push-gate|floor-guard|report|dep-check|install-tool|mutate)\.mjs$/,
-    /(^|\/)scripts\/learned-checks\.json$/, /(^|\/)\.husky(\/|$)/, /(^|\/)\.githooks(\/|$)/,
-    /(^|\/)REVIEW\.md$/]; // review rules: kit-review reads them from the start commit; a run must not loosen them
-  const isProtected = p => PROTECTED.some(re => re.test(String(p).replace(/\\/g, '/').replace(/^['"]|['"]$/g, '')));
+  // v6.9: also the rule and review files a run could loosen (CLAUDE.md outside `## Learned rules`, kit skills, agents,
+  // tools, the guide, CI, skills-lock.json). A web app's own verify-<app> skill stays writable (the kit skills write it).
+  // Case-insensitive: macOS disks are, so review.md is REVIEW.md there.
+  const PROTECTED = [/(^|\/)\.claude\/hooks\//i, /(^|\/)\.claude\/settings(\.local)?\.json$/i, /(^|\/)\.claude\/state(\/|$)/i,
+    /(^|\/)\.claude\/(identity|git|kit)\.json$/i, /(^|\/)quality-baseline\.json$/i,
+    /(^|\/)scripts\/(quality-ratchet|commit-identity|secret-scan|check|trash|swarm|learned-checks|push-gate|floor-guard|report|dep-check|install-tool|mutate)\.mjs$/i,
+    /(^|\/)scripts\/learned-checks\.json$/i, /(^|\/)\.husky(\/|$)/i, /(^|\/)\.githooks(\/|$)/i,
+    /(^|\/)REVIEW\.md$/i, // review rules: kit-review reads them from the start commit; a run must not loosen them
+    /^(\.\/)?CLAUDE\.md$/i, /^(\.\/)?skills-lock\.json$/i, /(^|\/)\.claude\/(agents|tools|output-styles)(\/|$)/i,
+    /(^|\/)\.claude\/KIT-GUIDE\.md$/i, /(^|\/)\.github\/workflows(\/|$)/i,
+    /(^|\/)\.claude\/skills(\/(?!verify-(?!ticket(\/|$))[^/]+)|$)/i, /(^|\/)\.claude\/worktrees\/[^/]+\/(CLAUDE\.md|skills-lock\.json)$/i];
+  const rootSlash = path.resolve(root).replace(/\\/g, '/').replace(/\/?$/, '/');
+  const norm = p => {
+    let s = String(p).replace(/\\/g, '/').replace(/^['"]|['"]$/g, '');
+    if (s.toLowerCase().startsWith(rootSlash.toLowerCase())) s = s.slice(rootSlash.length);
+    return s;
+  };
+  const isProtected = p => PROTECTED.some(re => re.test(norm(p)));
+  // The unlock key and the signed unlocks (unlock.js) are off limits to every tool, reading included.
+  const UNLOCK_PATH = /\.config[\\/]+project-setup-kit\b|\bunlock\.key\b|\bKIT_UNLOCK_DIR\b/i;
   const lockedMsg = 'Kim unlocks it with "I authorize" or /project-setup.';
   const ENV_FILE = /(^|[\s'"=:(,\/])\.env(?!\.example\b)(\.[\w*.-]*|\*)?(?=$|[\s'"),;|&])/;
   const isEnvPath = p => /^\.env(?!\.example$)/.test(String(p).replace(/\\/g, '/').split('/').pop());
 
   if (tool !== 'Bash') {
     const p = ti.file_path || ti.notebook_path || ti.path || '';
+    if ([p, ti.glob, ti.pattern].some(x => x && UNLOCK_PATH.test(String(x))))
+      block('the kit\'s unlock key or signed unlocks (~/.config/project-setup-kit). Only the prompt hook uses them.');
     if (/^(Read|Grep|Glob|NotebookRead)$/.test(tool)) { // reads: only secrets are off limits
       if ([p, ti.glob, tool === 'Glob' ? ti.pattern : ''].some(x => x && isEnvPath(x)))
         block('reading secrets (.env files). Read .env.example for the names; a value you need comes from Kim (in an unattended run, note it in the run\'s problems.md and carry on with what it does not block).');
       process.exit(0);
+    }
+    // The file as this edit would leave it (Write, Edit, MultiEdit), or null when that cannot be worked out.
+    const after = () => {
+      if (tool === 'Write') return String(ti.content || '');
+      let text;
+      try { text = fs.readFileSync(path.resolve(root, String(p)), 'utf8'); } catch { return null; }
+      const edits = tool === 'MultiEdit' ? ti.edits || [] : tool === 'Edit' ? [ti] : null;
+      if (!edits) return null;
+      for (const e of edits) {
+        const o = String(e.old_string || ''), n = String(e.new_string || '');
+        if (!o || !text.includes(o)) return null;
+        text = e.replace_all ? text.split(o).join(n) : text.replace(o, () => n);
+      }
+      return text;
+    };
+    const rel = norm(p);
+    // CLAUDE.md: /deliver and /reflect add lines under `## Learned rules`; everything else in it is Kim's (or the kit's).
+    if (/^(\.\/)?CLAUDE\.md$/i.test(rel) && !canEditProtected) {
+      const outside = t => String(t).replace(/^## Learned rules[^\n]*\n[\s\S]*?(?=^## |(?![\s\S]))/m, '## Learned rules\n');
+      let before = null;
+      try { before = fs.readFileSync(path.resolve(root, rel), 'utf8'); } catch {}
+      const next = after();
+      if (before === null || next === null || !/^## Learned rules/m.test(before) || outside(before) !== outside(next))
+        block(`changing CLAUDE.md outside its \`## Learned rules\` section (with the Edit tool, one rule line at a time, is allowed). ${lockedMsg}`);
+      process.exit(0);
+    }
+    // .gitignore: free to edit, but the lines that keep secrets and the kit's local state out of git stay.
+    if (/^(\.\/)?\.gitignore$/i.test(rel) && !canEditProtected) {
+      let before = '';
+      try { before = fs.readFileSync(path.resolve(root, rel), 'utf8'); } catch {}
+      const next = after();
+      const lines = t => new Set(String(t).split(/\r?\n/).map(l => l.trim()));
+      const KEEP = ['.env', '.env.*', '.claude/settings.local.json', '.claude/state/', '.trash/'];
+      const had = lines(before), now = next === null ? null : lines(next);
+      const unignores = now && [...now].some(l => /^!/.test(l) && !had.has(l) && !/^!\.env\.example$/.test(l)
+        && /\.env|\.claude|\.trash|\.pem|\.key|identity/i.test(l));
+      if (now === null || KEEP.some(l => had.has(l) && !now.has(l)) || unignores)
+        block(`removing a .gitignore line that keeps secrets or the kit's local state out of git (${KEEP.join(', ')}). ${lockedMsg}`);
     }
     if (p && isProtected(p) && !canEditProtected) block(`editing a protected file (${p}). ${lockedMsg}`);
     const body = String(ti.content || ti.new_string || ti.new_source || '');
@@ -78,9 +131,56 @@ process.stdin.on('data', d => (raw += d)).on('end', () => {
     do { prev = s; s = s.replace(WRAP, '').replace(/^\\/, '').replace(/^(?:\.?\/)?(?:[\w.-]+\/)*(?=[\w.-]+(\s|$))/, m => (m.includes('/') ? '' : m)); } while (s !== prev);
     return s;
   };
+  // v6.9: the code a command RUNS is checked too, not only the command line: what an interpreter (node, python, sh...) gets
+  // from a heredoc, a -e/-c string or a script file. The kit's own protected scripts are trusted. A heuristic: on Kim's Mac
+  // the sandbox and the signed unlock are the walls; this catches a script that writes a lock, pushes, or hides from the gate.
+  const INTERP = /^(?:node|nodejs|python[\d.]*|ruby|perl|bun|deno|tsx|ts-node|php|(?:ba|z|da|k)?sh)$/;
+  const WRITES = /writeFile|appendFile|rename|rmSync|\brm\(|unlink|copyFile|cpSync|createWriteStream|symlink|truncate|chmod|\.write\(|write_text|write_bytes|shutil\.|os\.(remove|replace|rename|unlink)|open\([^)]*['"][wax]\+?b?['"]|\bmv\b|\bcp\b|\btee\b|>{1,2}/;
+  const codeRisk = (code, where) => {
+    if (UNLOCK_PATH.test(code)) block(`${where} touches the kit's unlock key (~/.config/project-setup-kit). Only the prompt hook uses it.`);
+    if (/\bCLAUDECODE\b/.test(code)) block(`${where} reads or changes CLAUDECODE (the git hooks use it to know a command came from Claude).`);
+    if (!canPush && /\bgit\b/.test(code) && /\bgit\b[\s\S]{0,120}?\bpush\b|['"`]push['"`]/.test(code))
+      block(`${where} runs git push. Kim pushes, or says "I authorize" in his message to let you push this once.`);
+    if (!canEditProtected && WRITES.test(code)) {
+      // A protected path in what a write call gets (also built with path.join or +), or put in a variable or a list.
+      const joined = code.replace(/['"`]\s*(?:,|\+)\s*['"`]/g, '/'); // path.join('.claude', 'state') -> '.claude/state'
+      const CALL = /(?:writeFile|appendFile|rmSync|\brm|unlink|rename|copyFile|cpSync|\bcp|createWriteStream|symlink|truncate|chmod|\bopen|write_text|write_bytes|os\.(?:remove|replace|rename|unlink)|shutil\.\w+|\bPath)(?:Sync)?\s*\(([^;\n]{0,300})/g;
+      const places = [];
+      for (const t of [code, joined]) {
+        for (const m of t.matchAll(CALL)) places.push(m[1]);
+        for (const m of t.matchAll(/(?:=|\[|,)\s*(['"`][^'"`\n]{1,300}['"`])/g)) places.push(m[1]);
+      }
+      for (const text of places) for (const m of text.matchAll(/(['"`])((?:(?!\1)[^\\\n]|\\.){1,300})\1/g)) {
+        const hit = [m[2], ...m[2].split(/[\s,;]+/)].find(x => x && isProtected(x.replace(/^\.\//, '')));
+        if (hit) block(`${where} writes files and names a protected one (${hit}). ${lockedMsg}`);
+      }
+    }
+  };
+  const scriptRisk = cmd => {
+    const segs = cmd.replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2(?=\s|$)/g, '<<HEREDOC').replace(/'[^']*'/g, "''")
+      .replace(/"(?:[^"\\]|\\.)*"/g, '""').split(/\|\||&&|[;|\n`]|\$\(/).map(x => unwrap(x.replace(/^[({\s]+/, '').trim())).filter(Boolean);
+    let ran = false;
+    for (const seg of segs) {
+      const w = seg.split(/\s+/);
+      if (!INTERP.test((w[0] || '').split('/').pop())) continue;
+      ran = true;
+      if (/sh$/.test(w[0].split('/').pop()) && !w.slice(1).some(a => !a.startsWith('-') && !/^<</.test(a))) // sh <<EOF: the body is shell
+        for (const m of cmd.matchAll(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n([\s\S]*?)\n\s*\2(?=\s|$)/g)) checkBash(m[3], 1);
+      const file = w.slice(1).find(a => !a.startsWith('-') && !/^<</.test(a) && /\.(m?js|cjs|ts|mts|py|rb|pl|php|sh)$/i.test(a.replace(/['"]/g, '')));
+      if (!file) continue;
+      const f = file.replace(/^['"]|['"]$/g, '');
+      if (isProtected(f) || /(^|\/)node_modules\//.test(f)) continue; // the kit's own scripts (locked) and installed packages
+      let text = '';
+      try { const abs = path.resolve(root, f); if (fs.statSync(abs).size < 1024 * 1024) text = fs.readFileSync(abs, 'utf8'); } catch {}
+      if (text) { codeRisk(text, `The script ${f}`); if (/\.sh$/i.test(f)) checkBash(text, 1); }
+    }
+    if (ran) codeRisk(cmd, 'This command');
+  };
   const checkBash = (cmd, depth) => {
   if (depth > 3) block('a command nested more than three levels deep. Run it as one plain command.');
   // Heredoc bodies and quoted strings are text, not commands: drop them before matching command rules.
+  if (UNLOCK_PATH.test(cmd)) block('the kit\'s unlock key or signed unlocks (~/.config/project-setup-kit). Only the prompt hook uses them.');
+  if (depth === 0) scriptRisk(cmd);
   const noHeredoc = cmd.replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2(?=\s|$)/g, '<<HEREDOC');
   for (const inner of innerCommands(noHeredoc)) checkBash(inner, depth + 1);
   const bare = noHeredoc.replace(/'[^']*'/g, "''").replace(/"(?:[^"\\]|\\.)*"/g, '""');
@@ -204,6 +304,22 @@ process.stdin.on('data', d => (raw += d)).on('end', () => {
         const target = s.split(/[\s'"`(),]+/).find(isProtected);
         if (target) fail(target);
       }
+    }
+    // .gitignore: appending lines (>>) is fine; overwriting, editing in place, moving or deleting it is not, and neither is
+    // a ! line that would un-ignore something (the Edit tool checks what it changes).
+    const isGitignore = p => /^(\.\/)?\.gitignore$/i.test(norm(p));
+    for (const m of noHeredoc.matchAll(/(?:^|[^<>\d&])(?:&|\d)?(>{1,2})\|?\s*(?!&)(['"]?)([^\s;&|'"<>]+)\2/g))
+      if (isGitignore(m[3]) && (m[1] === '>' || /!/.test(cmd))) fail('.gitignore (append with >> without ! lines, or use the Edit tool)');
+    for (const s of split(noHeredoc)) {
+      const w = words(s.replace(/^(sudo\s+|\S+=\S*\s+)*/, ''));
+      const [c] = w;
+      const args = w.slice(1).filter(a => !a.startsWith('-'));
+      const g = args.find(isGitignore);
+      if (!g) continue;
+      if (/^(rm|unlink|truncate|shred|ln|mv|dd)$/.test(c) || (c === 'tee' && !w.includes('-a'))
+        || ((c === 'sed' || c === 'perl') && w.some(a => /^-[a-zA-Z]*i/.test(a))) || (/^(cp|install|rsync)$/.test(c) && isGitignore(args[args.length - 1]))
+        || (c === 'git' && /^(checkout|restore|rm|mv)$/.test(w[1] || '')) || (c === 'node' && /(^|\/)scripts\/trash\.mjs$/.test(w[1] || '')))
+        fail('.gitignore (append with >> without ! lines, or use the Edit tool)');
     }
   }
 

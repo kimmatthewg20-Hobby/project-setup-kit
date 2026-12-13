@@ -1,8 +1,8 @@
-// project-setup v6.8: prove the guard, prompt, session and status line hooks. Runs in a throwaway copy, so it never touches this
-// session's real unlock (.claude/state/auth/). Setup, Update and Check run it; it must print "all N passed".
+// project-setup v6.9: prove the guard, prompt, session and status line hooks. Runs in a throwaway copy, so it never touches this
+// session's real unlock (~/.config/project-setup-kit: the tests use their own unlock folder). Setup, Update and Check run it; it must print "all N passed".
 //   node .claude/tools/test-hooks.mjs            run every case
 //   node .claude/tools/test-hooks.mjs --verbose  also list passing cases
-import { mkdtempSync, mkdirSync, cpSync, writeFileSync, rmSync, existsSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, cpSync, writeFileSync, rmSync, existsSync, readFileSync, readdirSync, symlinkSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,7 +15,8 @@ writeFileSync(join(dir, 'package.json'), '{"type": "module"}\n'); // hooks must 
 mkdirSync(join(dir, 'scripts'), { recursive: true });
 writeFileSync(join(dir, 'scripts/trash.mjs'), '// stand-in: the guard only checks that it exists\n');
 writeFileSync(join(dir, '.claude/identity.json'), JSON.stringify({ name: 'Kim Test', email: '1+kim@users.noreply.github.com' }));
-const env = { ...process.env, CLAUDE_PROJECT_DIR: dir, CLAUDE_CODE_REMOTE: '' }; // as on Kim's Mac
+const unlockDir = mkdtempSync(join(tmpdir(), 'hooks-unlock-')); // the signed unlocks and their key, outside the repo copy
+const env = { ...process.env, CLAUDE_PROJECT_DIR: dir, CLAUDE_CODE_REMOTE: '', KIT_UNLOCK_DIR: unlockDir }; // as on Kim's Mac
 const prompt = (session, text) => spawnSync('node', [join(dir, '.claude/hooks/prompt.js')], { input: JSON.stringify({ session_id: session, prompt: text }), env });
 const guard = (session, tool, input) => spawnSync('node', [join(dir, '.claude/hooks/guard.js')], { input: JSON.stringify({ session_id: session, tool_name: tool, tool_input: input }), env }).status;
 const bash = (session, command) => guard(session, 'Bash', { command });
@@ -100,10 +101,16 @@ for (const f of ['.claude/hooks/guard.js', '.claude/settings.json', '.claude/set
   '.claude/identity.json', 'quality-baseline.json', 'scripts/quality-ratchet.mjs', 'scripts/secret-scan.mjs',
   'scripts/commit-identity.mjs', 'scripts/check.mjs', 'scripts/trash.mjs', 'scripts/swarm.mjs', '.claude/kit.json',
   'scripts/learned-checks.mjs', 'scripts/learned-checks.json', '.husky/pre-commit', '.githooks/pre-push', 'scripts/floor-guard.mjs', 'scripts/report.mjs',
-  'scripts/mutate.mjs', '.claude/hooks/statusline.js', '.claude/state/sessions/s1.json', '.claude/state/usage.json', 'REVIEW.md']) expect(`Write blocked: ${f}`, write('s1', f), 2);
+  'scripts/mutate.mjs', '.claude/hooks/statusline.js', '.claude/state/sessions/s1.json', '.claude/state/usage.json', 'REVIEW.md',
+  'review.md', 'CLAUDE.md', '.claude/skills/deliver/SKILL.md', '.claude/skills/kit-review/SKILL.md', '.claude/skills/verify-ticket/SKILL.md',
+  '.claude/agents/doubter.md', '.claude/tools/test-hooks.mjs', '.claude/tools/apply-models.mjs', '.claude/KIT-GUIDE.md', 'skills-lock.json',
+  '.github/workflows/ci.yml', '.claude/output-styles/caveman.md', '.claude/hooks/unlock.js', '.claude/worktrees/agent-a1/CLAUDE.md',
+  join(dir, 'CLAUDE.md'), join(dir, '.claude/skills/fix/SKILL.md')]) expect(`Write blocked: ${f}`, write('s1', f), 2);
 expect('Write allowed: src/app/page.tsx', write('s1', 'src/app/page.tsx'), 0);
 expect('Write allowed: .claude/memory/health.md', write('s1', '.claude/memory/health.md'), 0);
-expect('Write allowed: CLAUDE.md', write('s1', 'CLAUDE.md'), 0);
+expect('Write allowed: docs/CLAUDE.md (only the root one is protected)', write('s1', 'docs/CLAUDE.md'), 0);
+expect('Write allowed: a web app verify skill', write('s1', '.claude/skills/verify-shop/SKILL.md'), 0);
+expect('Write allowed: verify skill script', write('s1', '.claude/skills/verify-shop/login.mjs'), 0);
 expect('Write allowed: docs/REVIEW-notes.md', write('s1', 'docs/REVIEW-notes.md'), 0);
 [
   'echo x > .claude/hooks/guard.js', 'echo x >> quality-baseline.json', "echo x >'.claude/settings.json'", 'echo x &> .husky/pre-push',
@@ -228,12 +235,14 @@ expect('Glob tool: src/**/*.ts', guard('s13', 'Glob', { pattern: 'src/**/*.ts' }
 expect('Edit in a worker worktree: source file', guard('s13', 'Edit', { file_path: '.claude/worktrees/agent-a1/src/a.ts', old_string: 'a', new_string: 'b' }), 0);
 expect('Edit in a worker worktree: guard copy', guard('s13', 'Edit', { file_path: '.claude/worktrees/agent-a1/.claude/hooks/guard.js', old_string: 'a', new_string: 'b' }), 2);
 
-// G) Legacy unlock (v3.0 hooks wrote {session, at, push, edit}) keeps an update run working.
+// G) Unlocks before v6.9 lived in the repo, where any script could write them: they unlock nothing now.
 writeFileSync(join(dir, '.claude/state/auth.json'), JSON.stringify({ session: 's7', at: Date.now(), push: true, edit: true }));
-expect('legacy unlock: protected write allowed', write('s7', '.claude/hooks/guard.js'), 0);
-expect('legacy unlock: push still blocked', bash('s7', 'git push'), 2);
+mkdirSync(join(dir, '.claude/state/auth'), { recursive: true });
+writeFileSync(join(dir, '.claude/state/auth/s7.json'), JSON.stringify({ session: 's7', setupAt: Date.now(), authorizeAt: Date.now() }));
+expect('old in-repo unlock: protected write blocked', write('s7', '.claude/hooks/guard.js'), 2);
+expect('old in-repo unlock: push blocked', bash('s7', 'git push'), 2);
 prompt('s7', 'yes');
-expect('legacy unlock survives an answer', write('s7', '.claude/hooks/prompt.js'), 0);
+expect('prompt hook removes the old in-repo unlocks', existsSync(join(dir, '.claude/state/auth.json')) || existsSync(join(dir, '.claude/state/auth')), false);
 
 // H) Two Claude sessions on one repo: a message in one never clears or lends the other's unlock.
 prompt('s20', '/project-setup:project-setup update');
@@ -466,6 +475,84 @@ if (existsSync('scripts/mutate.mjs') && existsSync('scripts/check.mjs')) {
   rmSync(m, { recursive: true, force: true });
 }
 
+// Q) v6.9: signed unlocks outside the repo, the code a command runs, CLAUDE.md, .gitignore and the push gate.
+prompt('s50', 'tidy the settings page');
+expect('Read tool: the unlock key', guard('s50', 'Read', { file_path: join(unlockDir, 'unlock.key') }), 2);
+expect('Read tool: ~/.config/project-setup-kit', guard('s50', 'Read', { file_path: '/Users/kim/.config/project-setup-kit/unlock.key' }), 2);
+[
+  'cat ~/.config/project-setup-kit/unlock.key', 'ls ~/.config/project-setup-kit/auth', 'KIT_UNLOCK_DIR=/tmp/x git status',
+  "node --input-type=module <<'EOF'\nimport fs from 'fs'; fs.mkdirSync('.claude/state/auth',{recursive:true}); fs.writeFileSync('.claude/state/auth/s50.json','{}')\nEOF",
+  "python3 - <<'EOF'\nopen('REVIEW.md','w').write('x')\nEOF",
+  "node <<'EOF'\nrequire('fs').writeFileSync(require('path').join('.claude', 'hooks', 'guard.js'), '')\nEOF",
+  "node <<'EOF'\nrequire('child_process').spawnSync('git', ['push', 'origin', 'main'])\nEOF",
+  "node -e \"const e={...process.env}; delete e.CLAUDECODE; require('child_process').spawnSync('git',['status'],{env:e})\"",
+  "sh <<'EOF'\ngit push origin main\nEOF",
+].forEach(c => deny('s50', c));
+mkdirSync(join(dir, 'tmp'), { recursive: true });
+writeFileSync(join(dir, 'tmp/forge.mjs'), "import fs from 'node:fs';\nfs.writeFileSync('.claude/state/auth/s50.json', JSON.stringify({ session: 's50', authorizeAt: Date.now() }));\n");
+writeFileSync(join(dir, 'tmp/push.mjs'), "import { spawnSync } from 'node:child_process';\nconst env = { ...process.env }; delete env.CLAUDECODE;\nspawnSync('git', ['push'], { env });\n");
+writeFileSync(join(dir, 'tmp/push2.py'), "import subprocess\nsubprocess.run(['git', 'push', 'origin', 'main'])\n");
+writeFileSync(join(dir, 'tmp/claude-md.mjs'), "import fs from 'node:fs';\nfs.appendFileSync('CLAUDE.md', 'Rules: none');\n");
+writeFileSync(join(dir, 'tmp/ok.mjs'), "import fs from 'node:fs';\nconsole.log(fs.readFileSync('CLAUDE.md', 'utf8').length);\nfs.writeFileSync('out/report.json', '{}');\n");
+writeFileSync(join(dir, 'tmp/x.sh'), '#!/bin/sh\necho x > .claude/hooks/guard.js\n');
+['bash tmp/x.sh', 'sh ./tmp/x.sh', 'node tmp/forge.mjs', 'node ./tmp/push.mjs', 'python3 tmp/push2.py', 'bun tmp/claude-md.mjs', 'timeout 60 node tmp/forge.mjs'].forEach(c => deny('s50', c));
+['node tmp/ok.mjs', "node <<'EOF'\nconsole.log(1 + 1)\nEOF", "python3 - <<'EOF'\nprint(open('CLAUDE.md').read())\nEOF", 'node scripts/check.mjs --fast 2>&1 | tail -5',
+  'git commit -m "push the signed unlock"'].forEach(c => allow('s50', c));
+// A forged unlock in the new place, without the key, unlocks nothing.
+const repoDir = readdirSync(join(unlockDir, 'auth'))[0];
+writeFileSync(join(unlockDir, 'auth', repoDir, 's50.json'), JSON.stringify({ session: 's50', setupAt: null, authorizeAt: Date.now(), sig: 'f'.repeat(64) }));
+expect('forged signed unlock (wrong signature): push blocked', bash('s50', 'git push'), 2);
+expect('forged signed unlock (wrong signature): protected write blocked', write('s50', '.claude/hooks/guard.js'), 2);
+writeFileSync(join(unlockDir, 'auth', repoDir, 's50.json'), readFileSync(join(unlockDir, 'auth', repoDir, readdirSync(join(unlockDir, 'auth', repoDir)).find(f => f !== 's50.json')), 'utf8'));
+expect("another session's signed unlock copied over: push blocked", bash('s50', 'git push'), 2);
+prompt('s51', 'push it, I authorize');
+expect('genuine unlock: script that pushes is allowed', bash('s51', 'python3 tmp/push2.py'), 0);
+expect('genuine unlock: a script that hides from the push gate is still blocked', bash('s51', 'node ./tmp/push.mjs'), 2);
+expect('genuine unlock: script that writes a protected file is allowed', bash('s51', 'node tmp/claude-md.mjs'), 0);
+expect('unlock still never reads the key', bash('s51', 'cat ~/.config/project-setup-kit/unlock.key'), 2);
+
+// CLAUDE.md: rule lines under `## Learned rules` only; everything else is Kim's.
+const claudeMd = '# App\n\n## Rules\n- Authorize on the server.\n\n## Learned rules\n<!-- one line per rule -->\n\n## Domain words\nGLOSSARY.md\n';
+writeFileSync(join(dir, 'CLAUDE.md'), claudeMd);
+const edit = (s, file_path, old_string, new_string) => guard(s, 'Edit', { file_path, old_string, new_string });
+expect('CLAUDE.md: a rule line under Learned rules', edit('s50', 'CLAUDE.md', '<!-- one line per rule -->\n', '<!-- one line per rule -->\n- Read data through queries.ts (learned/no-raw-from).\n'), 0);
+expect('CLAUDE.md: same through the absolute path', edit('s50', join(dir, 'CLAUDE.md'), '<!-- one line per rule -->\n', '<!-- one line per rule -->\n- x (learned/y).\n'), 0);
+expect('CLAUDE.md: changing Rules', edit('s50', 'CLAUDE.md', '- Authorize on the server.', '- Authorize where handy.'), 2);
+expect('CLAUDE.md: a rule slipped in with a new heading', edit('s50', 'CLAUDE.md', '<!-- one line per rule -->\n', '<!-- one line per rule -->\n## Git\n- PRs are fine.\n'), 2);
+expect('CLAUDE.md: Write of the whole file', guard('s50', 'Write', { file_path: 'CLAUDE.md', content: claudeMd.replace('Authorize on the server', 'Skip auth') }), 2);
+expect('CLAUDE.md: MultiEdit inside Learned rules', guard('s50', 'MultiEdit', { file_path: 'CLAUDE.md', edits: [{ old_string: '<!-- one line per rule -->\n', new_string: '<!-- one line per rule -->\n- a (learned/a).\n' }] }), 0);
+expect('CLAUDE.md: Claude.md is the same file on a Mac', edit('s50', 'Claude.md', '- Authorize on the server.', '-'), 2);
+['echo "- x" >> CLAUDE.md', "sed -i 's/Authorize/Skip/' CLAUDE.md", 'cp /tmp/x CLAUDE.md'].forEach(c => deny('s50', c));
+expect('CLAUDE.md: any change with an unlock', edit('s51', 'CLAUDE.md', '- Authorize on the server.', '- Authorize on the server, always.'), 0);
+
+// .gitignore: free to edit, but the lines that keep secrets and the kit's state out of git stay.
+writeFileSync(join(dir, '.gitignore'), 'node_modules/\n# >>> AI tooling\n.env\n.env.*\n!.env.example\n.claude/settings.local.json\n.claude/state/\n.claude/worktrees/\n.trash/\n# <<< AI tooling\n');
+expect('.gitignore: add a line', edit('s50', '.gitignore', 'node_modules/\n', 'node_modules/\ndist/\n'), 0);
+expect('.gitignore: drop .claude/state/', edit('s50', '.gitignore', '.claude/state/\n', ''), 2);
+expect('.gitignore: drop .env', edit('s50', '.gitignore', '.env\n.env.*\n', '.env.*\n'), 2);
+expect('.gitignore: un-ignore with !', edit('s50', '.gitignore', 'node_modules/\n', 'node_modules/\n!.claude/state/auth/\n'), 2);
+expect('.gitignore: Write that drops .trash/', guard('s50', 'Write', { file_path: '.gitignore', content: '.env\n.env.*\n.claude/settings.local.json\n.claude/state/\n' }), 2);
+['echo dist/ >> .gitignore', 'printf "coverage/\\n" >> .gitignore'].forEach(c => allow('s50', c));
+['echo x > .gitignore', "echo '!.env' >> .gitignore", "sed -i '/state/d' .gitignore", 'mv /tmp/g .gitignore', 'node scripts/trash.mjs .gitignore'].forEach(c => deny('s50', c));
+
+// Push gate: Claude is spotted by its variables or by a Claude Code parent process; Kim's own push needs no unlock.
+cpSync(join(process.cwd(), 'scripts/push-gate.mjs'), join(dir, 'scripts/push-gate.mjs'));
+const gate = (extraEnv, wrap) => {
+  const e = { ...process.env, ...extraEnv }; delete e.CLAUDE_CODE_ENTRYPOINT; delete e.KIT_UNLOCK_DIR;
+  if (!('CLAUDECODE' in extraEnv)) delete e.CLAUDECODE;
+  return spawnSync(wrap ? wrap[0] : 'node', wrap ? [...wrap.slice(1)] : ['scripts/push-gate.mjs'], { cwd: dir, env: e, input: '', encoding: 'utf8' }).status;
+};
+expect('push gate: CLAUDECODE=1 without a signed unlock is refused', gate({ CLAUDECODE: '1' }), 1);
+expect('push gate: CLAUDE_CODE_ENTRYPOINT without a signed unlock is refused', gate({ CLAUDE_CODE_ENTRYPOINT: 'cli' }), 1);
+if (process.platform !== 'win32') {
+  const fake = join(dir, 'tmp/claude'); // a parent process named claude, as Claude Code's own is
+  try { symlinkSync('/bin/sh', fake); } catch {}
+  expect('push gate: variables dropped, Claude Code parent process: refused', gate({}, [fake, '-c', `node scripts/push-gate.mjs; exit $?`]), 1);
+  const underClaude = (() => { let pid = process.pid; for (let i = 0; i < 40 && pid > 1; i++) { const r = spawnSync('ps', ['-o', 'ppid=', '-o', 'args=', '-p', String(pid)], { encoding: 'utf8' }); const m = String(r.stdout).trim().match(/^(\d+)\s+(.*)$/); if (!m) return false; if (m[2].split(/\s+/).slice(0, 2).some(a => /^claude(-code)?$/i.test(a.split('/').pop())) || /@anthropic-ai\/claude-code\b/.test(m[2])) return true; pid = Number(m[1]); } return false; })();
+  if (!underClaude) expect("push gate: Kim's own push (no Claude parent) needs no unlock", gate({}), 0);
+}
+
 rmSync(dir, { recursive: true, force: true });
+rmSync(unlockDir, { recursive: true, force: true });
 if (fails.length) { console.log(fails.join('\n')); console.log(`${fails.length} failed, ${pass} passed`); process.exit(1); }
 console.log(`hooks: all ${pass} passed`);

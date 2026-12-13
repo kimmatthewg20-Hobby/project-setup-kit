@@ -7,7 +7,7 @@
       "npm install -g *", "npm i -g *", "npm install --global *", "pnpm add -g *", "cargo install *", "pipx install *",
       "uv tool install *", "go install *"],
     "filesystem": {
-      "denyRead": ["~/.ssh", "~/.aws", "~/.config/gh", "~/.netrc", "~/.npmrc", "~/**/.env", "~/**/.env.*"],
+      "denyRead": ["~/.config/project-setup-kit", "~/.ssh", "~/.aws", "~/.config/gh", "~/.netrc", "~/.npmrc", "~/**/.env", "~/**/.env.*"],
       "allowWrite": ["~/.npm", "~/Library/Caches/ms-playwright", "~/.cache/ms-playwright", "~/.cargo/registry", "~/.cargo/git",
         "~/go/pkg/mod", "~/Library/Caches/go-build", "~/.cache/uv", "~/Library/Caches/pip", "~/Library/Caches/Homebrew"]
     },

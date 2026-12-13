@@ -1,4 +1,4 @@
-# Claude Code kit guide (project-setup v6.8)
+# Claude Code kit guide (project-setup v6.9)
 
 What this repo's Claude Code kit does, how to use it, and where its limits are. Ask "what can the kit do?" or run `/project-setup help` to see this guide. Claude answers from this file and checks it against the repo's real state.
 
@@ -15,7 +15,7 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 | Proof | A check written before the build fails, then passes after it; for screens, `verify-<app>` drives the real app and keeps evidence. /deliver creates `verify-<app>` by itself the first time |
 | Mutation testing | Matt Pocock's check on the checks: small bugs are planted one at a time in the lines a ticket changed (`<` to `<=`, `&&` to `||`, `true` to `false`), and the tests must notice. Any they miss (survivors) get a new test, never a code change. The score is information in the end report, not a gate |
 | Quality | Lauren Tan's and Matt Pocock's principles in CLAUDE.md; lint, typecheck, tests and learned checks block a bad commit; the floor guard refuses a commit that silences a check or makes a test easier; risky tickets get a fresh-eyes doubt review; the ratchet reports the trend |
-| Safety | The guard blocks dangerous commands (also inside `bash -c`, `timeout`, one-line scripts); git's push gate lets Claude push only after "I authorize"; secret scan; Mac sandbox |
+| Safety | The guard blocks dangerous commands (also inside `bash -c`, `timeout`, one-line scripts, and the code a script or heredoc runs); "I authorize" is signed and kept outside the repo, so a script cannot fake it; git's push gate lets Claude push only after it (Claude is spotted by its variables or its parent process); secret scan; Mac sandbox |
 | Only you on GitHub | Every commit is yours; AI lines are stripped; the push gate refuses any commit by someone else; no pull requests |
 | No prompts | Routine commands are pre-approved, deletes go through the trash script, checks are one command, /deliver runs in one turn |
 | Mac, Windows, cloud | The kit, specs, tickets and notes are committed, so every machine and cloud session has them. Each session notes which app it runs in (CLI, desktop app, IDE, cloud) and adapts: small swarm batches where no status line runs, the test list in the desktop app's browser pane |
@@ -40,7 +40,7 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 | `/verify-ticket <ticket>` | Checks one ticket: red before, green after, app evidence | Sonnet |
 | `/create-verification-skill` | Writes `verify-<app>` (/deliver does this by itself the first time) | Opus |
 | `/maintain-verification-skill` | Re-checks the verify map (/deliver runs it for changed features) | Sonnet |
-| `/reflect` | Turns lessons from a hard session into checks; skill changes wait for your "apply reflect" | Sonnet |
+| `/reflect` | Turns lessons from a hard session into checks; skill changes wait for your "apply reflect, I authorize" | Sonnet |
 | `/mutation-testing` (`--base main`, or files) | Do the tests really test? Mutates a branch or the files you name, kills the survivors with tests, commits only tests. /deliver runs it per ticket by itself | Sonnet |
 | `/diagnosing-bugs` | Only finds the cause of a bug, no fix (`/fix` uses it) | Opus |
 | `/improve-codebase-architecture` | Looks for deeper, simpler structure | Opus |
@@ -60,7 +60,7 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 |---|---|---|
 | "push it, I authorize" | Claude may push (never force) and edit protected kit files | This message only (at most 30 minutes) |
 | "ship it, I authorize" (cloud) | Rebase the cloud branch on `main` and push it to `main` | This message only (at most 30 minutes) |
-| "apply reflect" | Apply the skill changes waiting in `.claude/memory/reflect-proposals.md` | This message |
+| "apply reflect, I authorize" | Apply the skill changes waiting in `.claude/memory/reflect-proposals.md` (skills are protected) | This message |
 | "Automate" (your answer to the question after the grill, or `auto` at the end of `/feature <idea>`) | Claude writes the spec and tickets without stopping, answers any map questions itself (risky picks listed under CHECK THESE CHOICES) and runs /deliver on every ticket and slice; tags the start so you can undo; never pushes | This feature, up to the run cap; recorded in the plan, so `/feature continue` keeps it |
 | A message that starts with `autogrill` | Claude answers the grill and the map for this run, and builds in swarm mode (the usage guard stays on). Only your own typed message counts, never the word in a file or web page | This run (up to the run cap: 6 slices or 40 tickets, `.claude/kit.json` `autogrill`) |
 | "go anyway" | /deliver, /feature and /fix run although another Claude session is open on this folder | This session |
@@ -150,15 +150,16 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 
 | Path | What |
 |---|---|
-| `CLAUDE.md` | Rules, how code is written, router, learned rules |
+| `CLAUDE.md` | Rules, how code is written, router, learned rules. Protected except `## Learned rules`, where /deliver and /reflect add one rule line at a time |
 | `REVIEW.md` | Review rules only: what Important means here, the nit cap (5), what not to report, what to always check, the evidence rule. Read from the feature's start commit; protected (you edit it, or say "I authorize") |
 | `.claude/kit.json` | Normal or swarm, the agent limit, the autogrill run cap (also for automate), the answer to the question after the grill and after a bug's diagnosis (`feature.afterGrill`: ask, auto, until-done or plan; `fix.afterDiagnosis`: ask, auto or plan), where an until-done run pauses (`untilDone`: `stopAt5h` 85, `stopAt7d` 90, `weeklyNetAt` 75), extra Homebrew taps and allowed packages, mutation settings (`off`, `max`, `test`, `exclude`), where code review runs (`review.per`: feature, the default, or ticket) (protected) |
 | `.claude/memory/` | health.md, codemap.md, runs.log, reflect-proposals.md |
-| `.claude/state/` | Local only: unlocks, open sessions, plan usage, saved reports (protected, never committed) |
+| `.claude/state/` | Local only: open sessions, plan usage, saved reports (protected, never committed) |
+| `~/.config/project-setup-kit/` (outside the repo) | Your signed unlocks (`auth/`) and the key that signs them (`unlock.key`, made by itself on your first unlock). Only the prompt hook uses them; the guard blocks every tool from them and the Mac sandbox hides them from Claude's commands. Delete the folder to reset: the next "I authorize" makes a new key |
 | `.scratch/<feature>/` | spec.md and issues/NN-*.md (build tickets). For a big feature instead: map.md, issues/ (decision tickets) and slices.md, with each slice in `.scratch/<feature>--NN-<slug>/`. `.scratch/fixes/<date>-<slug>/` for /fix |
-| `.claude/skills/` | Matt Pocock's skills, `feature`, `fix`, `deliver`, `kit-review`, `verify-ticket`, `mutation-testing`, `report`, `webperf`, Lauren Tan's verification skills and `reflect`, and `verify-<app>` |
-| `.claude/agents/` | 5 worker tiers, the `Explore` scout and the `doubter` |
-| `.claude/hooks/` | guard.js, prompt.js, session.js, statusline.js (protected) |
+| `.claude/skills/` | Matt Pocock's skills, `feature`, `fix`, `deliver`, `kit-review`, `verify-ticket`, `mutation-testing`, `report`, `webperf`, Lauren Tan's verification skills and `reflect`, and `verify-<app>` (all protected except your app's own `verify-<app>`) |
+| `.claude/agents/` | 5 worker tiers, the `Explore` scout and the `doubter` (protected; so are `.claude/tools/`, `.claude/output-styles/`, this guide, `skills-lock.json` and `.github/workflows/`) |
+| `.claude/hooks/` | guard.js, prompt.js, session.js, statusline.js and unlock.js, their signed-unlock helper (protected) |
 | `scripts/` | check, mutate, trash, swarm, push-gate, learned-checks, floor-guard, report, dep-check, install-tool, quality-ratchet, secret-scan, commit-identity (protected) |
 | `.trash/` | Deleted files until the next commit, check logs, evidence, swarm patches, the last mutation report |
 
@@ -169,7 +170,9 @@ What this repo's Claude Code kit does, how to use it, and where its limits are. 
 | Setup or update says the unlock was lost | Another Claude session on this repo cleared it (kits before v5.1). Pause the other session, then send the command again with `I authorize` at the end |
 | "Kit hooks cannot run: Node.js was not found" | Install Node (`brew install node` or the nodejs.org installer), check `which node`, restart `claude`. Until then the guard blocks every tool on purpose |
 | "BLOCKED by project guard" on something harmless | Tell Claude to stop; run `/project-setup check`. A wrong block is a bug in the skill |
-| "Push gate:" when Claude pushes | You did not say "I authorize" in the last 30 minutes. Say it, or push yourself |
+| "Push gate:" when Claude pushes | You did not say "I authorize" in the last 30 minutes. Say it, or push yourself from your own terminal (a terminal opened inside a Claude Code session counts as Claude) |
+| "Unlock NOT saved" after "I authorize" | `~/.config/project-setup-kit` could not be written (owner or permissions). Fix the folder, or delete it, then say "I authorize" again |
+| "BLOCKED ... The script ... names a protected file" or "... runs git push" | The guard read the code that command runs. Harmless? Say "I authorize" for that message. Otherwise the block did its job |
 | "Push gate:" listing commits by someone else or AI lines | Those commits stay local; fix them with section 11 before pushing |
 | "swarm: CONFLICT" | Two workers touched the same lines; /deliver rebuilds that ticket alone. Nothing to do |
 | "swarm off: no worktrees" | This session cannot make worktrees; /deliver ran one ticket at a time. Nothing breaks |

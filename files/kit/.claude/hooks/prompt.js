@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// UserPromptSubmit hook (project-setup v6.2): runs only on Kim's own messages, never on tool output.
-// Writes .claude/state/auth/<session>.json, which the guard reads. One file per session, so a message in another
-// Claude session on this repo (a second desktop session, a cloud session) never clears this session's unlock:
+// UserPromptSubmit hook (project-setup v6.9): runs only on Kim's own messages, never on tool output.
+// Writes this session's signed unlock (unlock.js: ~/.config/project-setup-kit, outside the repo), which the guard and the push
+// gate check. One file per session, so a message in another Claude session on this repo never clears this session's unlock:
 //   authorizeAt - Kim's CURRENT message says "I authorize": push + protected edits, this message only (cleared by the next one)
 //   setupAt     - Kim started /project-setup: protected edits + identity setup for 2 hours in this session, so his
 //                 answers to setup questions do not cancel it
@@ -20,8 +20,7 @@ process.stdin.on('data', d => (raw += d)).on('end', () => {
   const text = String(input.prompt || input.user_prompt || '');
   const session = input.session_id || '';
   const root = process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd();
-  const dir = path.join(root, '.claude/state/auth');
-  const file = path.join(dir, `${String(session).replace(/[^\w-]/g, '_') || 'none'}.json`);
+  const dir = path.join(root, '.claude/state/auth'); // before v6.9
   const legacyFile = path.join(root, '.claude/state/auth.json');
 
   const authorize = /\bi\s+authori[sz]e\b/i.test(text) && !/\b(not|n't|never)\s+authori[sz]e\b/i.test(text);
@@ -36,22 +35,15 @@ process.stdin.on('data', d => (raw += d)).on('end', () => {
   const autogrill = !!ag && agArgs !== '' && !/^\?/.test(agArgs);
 
   const readJson = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
-  let prev = readJson(file) || {};
-  const legacy = readJson(legacyFile); // hooks before v5.1 kept one shared file: this session takes its own over
-  if (legacy && legacy.session === session) {
-    prev = legacy.at && legacy.edit && !legacy.setupAt ? { setupAt: legacy.at } : legacy; // v3.0 format {session, at, edit}
-    try { fs.rmSync(legacyFile, { force: true }); } catch {}
-  }
+  // v6.9: the unlock is signed and kept outside the repo (unlock.js). Kits before v6.9 kept it in .claude/state/auth/, where a
+  // script could write it; those files unlock nothing now and are removed here.
+  const unlock = require('./unlock.js');
+  const prev = unlock.read(root, session, { allowEnv: true });
   const next = { session, setupAt: setup ? Date.now() : prev.setupAt || null, authorizeAt: authorize ? Date.now() : null };
-  try {
-    fs.mkdirSync(dir, { recursive: true });
-    if (next.setupAt || next.authorizeAt) fs.writeFileSync(file, JSON.stringify(next));
-    else fs.rmSync(file, { force: true });
-    for (const f of fs.readdirSync(dir)) { // other sessions' unlocks expire by time; drop files older than 3 hours
-      const p = path.join(dir, f);
-      if (p !== file && Date.now() - fs.statSync(p).mtimeMs > 3 * 60 * 60 * 1000) fs.rmSync(p, { force: true });
-    }
-  } catch {}
+  let saved = true;
+  try { unlock.write(root, next, { allowEnv: true }); } catch { saved = false; }
+  if ((next.setupAt || next.authorizeAt) && unlock.read(root, session, { allowEnv: true }).session !== session) saved = false;
+  try { fs.rmSync(legacyFile, { force: true }); fs.rmSync(dir, { recursive: true, force: true }); } catch {}
 
   const lock = [];
   try { // session lock (session.js writes the first note; this keeps it fresh)
@@ -76,6 +68,7 @@ process.stdin.on('data', d => (raw += d)).on('end', () => {
   const swarm = kit.swarm === true ? ` Swarm mode: independent jobs run on up to ${kit.maxAgents || 5} workers at once, each in its own worktree (deliver skill > Swarm mode).` : '';
   const lines = [...lock, `Router: pick the route for this prompt from CLAUDE.md > Router (the tier the task needs; big reads go to Explore; a new feature goes to the feature skill, a bug to the fix skill; move up a tier only after an unexpected failure). State it in one line.${swarm}`];
   if (autogrill) lines.push(`Autogrill (hook-confirmed: Kim's own message): run the feature skill in autogrill mode (feature skill > Autogrill) on: ${agArgs.replace(/\s+/g, ' ').slice(0, 400)}. Answer every grill and wayfinder question yourself, build in swarm mode with the usage guard on, never push.`);
+  if ((authorize || setup) && !saved) lines.push(`Unlock NOT saved: ${unlock.baseDir()} could not be written, so pushes and protected edits stay blocked. Tell Kim in one line (check that folder's owner and permissions).`);
   if (authorize) lines.push('Kim authorized git push (no force) and protected-file edits for this message only.');
   if (setup) lines.push('Protected toolkit files are unlocked for this /project-setup run (2 hours, this session). Never push during setup.');
   console.log(lines.join('\n'));
