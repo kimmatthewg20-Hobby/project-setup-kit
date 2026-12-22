@@ -154,17 +154,21 @@ export async function main(argv) {
     const line = log.split('\n').find(l => new RegExp(`^\\S+ ${id}:`).test(l));
     return line ? line.split(' ')[0] : null;
   };
-  const saveCheckpoint = t => {
+  const mine = t => run.current && run.current.id === t.id;
+  const release = t => { if (mine(t)) run.current = null; };
+  // Checkpoints the ticket's work (refs/kit/wip/<NN>), saves run.json and ends with msg.
+  const checkpointed = (t, msg) => {
     const c = checkpoint(t.id);
-    run.current = { id: t.id, phase: t.status, checkpoint: c.sha ? c.ref : (run.current && run.current.id === t.id ? run.current.checkpoint : null) };
-    return c.sha ? ` · checkpoint ${c.ref}` : '';
+    run.current = { id: t.id, phase: t.status, checkpoint: c.sha ? c.ref : (mine(t) ? run.current.checkpoint : null) };
+    save();
+    say(`${msg}${c.sha ? ` · checkpoint ${c.ref}` : ''}`);
   };
   const finish = t => { // the ticket's commit landed: record time and cost, drop its checkpoint
     const now = Date.now();
     if (!t.cost && t.startCost) { const c = sessionCost(root, run.session); if (c) t.cost = { usd: +(c.usd - t.startCost.usd).toFixed(4), tokens: null, minutes: null }; }
     t.minutes = t.minutes ?? (t.startedAt ? Math.round((now - t.startedAt) / 60000) : null);
     spawnSync('git', ['update-ref', '-d', `refs/kit/wip/${t.id}`], { stdio: 'ignore' });
-    if (run.current && run.current.id === t.id) run.current = null;
+    release(t);
   };
 
   if (cmd === 'next') {
@@ -187,9 +191,7 @@ export async function main(argv) {
     t.status = 'red';
     t.startedAt ||= Date.now();
     t.startCost ||= sessionCost(root, run.session);
-    const cp = saveCheckpoint(t);
-    save();
-    say(`${t.id} red${t.checkHash ? ` (check ${t.checkFile} locked at ${t.checkHash.slice(0, 7)})` : ''}${cp}`);
+    checkpointed(t, `${t.id} red${t.checkHash ? ` (check ${t.checkFile} locked at ${t.checkHash.slice(0, 7)})` : ''}`);
   }
 
   if (cmd === 'green') {
@@ -199,18 +201,14 @@ export async function main(argv) {
       if (now !== t.checkHash) say(`refused: ${t.checkFile} changed since red (locked ${t.checkHash.slice(0, 7)}, now ${now.slice(0, 7) || 'missing'}). A check is never edited to pass: run resume to restore it, then fix the code.`, 1);
     }
     t.status = 'green';
-    const cp = saveCheckpoint(t);
-    save();
-    say(`${t.id} green${cp}`);
+    checkpointed(t, `${t.id} green`);
   }
 
   if (cmd === 'fail') {
     const t = ticket(), why = a.values['--why'] || '';
     if (a.has('--rate-limit')) {
       run.mode = 'normal';
-      const cp = saveCheckpoint(t);
-      save();
-      say(`${t.id} back to build: a usage limit stopped its worker (no round counted). The run is in normal mode now, one ticket at a time${cp}`);
+      checkpointed(t, `${t.id} back to build: a usage limit stopped its worker (no round counted). The run is in normal mode now, one ticket at a time`);
     }
     const cap = cfg().loops.fixRounds;
     t.rounds = (t.rounds || 0) + 1;
@@ -218,14 +216,12 @@ export async function main(argv) {
       t.status = 'blocked';
       t.why = `${cap} fix rounds failed${why ? `: ${why}` : ''}`;
       writeStatus(root, t, `blocked (${t.why})`);
-      if (run.current && run.current.id === t.id) run.current = null;
+      release(t);
       save();
       say(`${t.id} BLOCKED after ${cap} fix rounds (its work is kept in refs/kit/wip/${t.id}). Put its files back, then: run next`);
     }
     t.status = 'red';
-    const cp = saveCheckpoint(t);
-    save();
-    say(`${t.id} fix round ${t.rounds} of ${cap}${why ? ` (${why})` : ''}${cp}`);
+    checkpointed(t, `${t.id} fix round ${t.rounds} of ${cap}${why ? ` (${why})` : ''}`);
   }
 
   if (cmd === 'done') {
@@ -249,7 +245,7 @@ export async function main(argv) {
     if (!why) say('usage: run blocked <NN> --why "<reason>"', 2);
     Object.assign(t, { status: 'blocked', why });
     writeStatus(root, t, `blocked (${why})`);
-    if (run.current && run.current.id === t.id) run.current = null;
+    release(t);
     save();
     say(`${t.id} blocked: ${why}`);
   }
