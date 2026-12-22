@@ -17,91 +17,26 @@
 // A full run with no format, lint, typecheck or test step FAILS: green with nothing checked is not green.
 // Set "checks": {"allowNone": true} only for a repo with no code (docs, config).
 // Prints one line per step; a failing step shows its last lines. Full logs: .trash/logs/<step>.log (gitignored; kept after commits, each run overwrites them).
-import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { existsSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { exit } from '../lib.mjs';
+import { exit, readJson, readText, parseArgs } from '../lib.mjs';
+import { STACKS } from '../stacks.mjs';
 
 export async function main(argv) {
-
-  const flag = f => argv.includes(f);
-  const listArg = f => (flag(f) ? String(argv[argv.indexOf(f) + 1] || '').split(',').filter(Boolean) : []);
-  const only = listArg('--only');
-  const skip = listArg('--skip');
-  const specs = flag('--e2e') ? argv.slice(argv.indexOf('--e2e') + 1).filter((a, i, all) => !a.startsWith('--') && !['--only', '--skip'].includes(all[i - 1])) : [];
-  const readJson = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return {}; } };
-  const read = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
+  const args = parseArgs(argv, { lists: ['--only', '--skip'] });
+  const flag = f => args.has(f);
+  const only = args.values['--only'] || [];
+  const skip = args.values['--skip'] || [];
+  const specs = flag('--e2e') ? args._ : [];
   const onPath = c => !spawnSync(c, ['--version'], { stdio: 'ignore' }).error;
   const custom = readJson('.claude/kit.json').checks || {};
   const words = v => (Array.isArray(v) ? v.map(String) : String(v).trim().split(/\s+/).filter(Boolean));
 
-  // --- What this repo has, per stack. Each step: [name, command, from]. A command of null with a message = a step that fails
-  // (a tool the stack needs is missing), so a missing tool is never read as a pass.
-  const stacks = [];
-
-  if (existsSync('package.json')) {
-    const pkg = readJson('package.json');
-    const scripts = pkg.scripts || {};
-    const pm = existsSync('pnpm-lock.yaml') ? 'pnpm' : existsSync('yarn.lock') ? 'yarn' : 'npm';
-    const run = name => [pm, 'run', name];
-    const s = { id: 'node', steps: [] };
-    if (scripts.format) s.fix = run('format');
-    else if (existsSync('biome.json') || existsSync('biome.jsonc')) s.fix = ['npx', '--no-install', 'biome', 'check', '--write', '.'];
-    else if (pkg.devDependencies?.prettier || pkg.dependencies?.prettier) s.fix = ['npx', '--no-install', 'prettier', '--write', '.'];
-    for (const n of ['lint', 'typecheck', 'test', 'build']) if (scripts[n]) s.steps.push([n, run(n), `package.json "${n}" script`]);
-    stacks.push(s);
-  }
-
-  // Rust: the root crate or workspace, else a Tauri app's src-tauri/ crate.
-  const cargoManifest = existsSync('Cargo.toml') ? 'Cargo.toml' : existsSync('src-tauri/Cargo.toml') ? 'src-tauri/Cargo.toml' : null;
-  if (cargoManifest) {
-    const s = { id: 'rust', steps: [] };
-    const mp = ['--manifest-path', cargoManifest];
-    if (!onPath('cargo')) s.steps.push(['test', null, 'cargo not found: install Rust with rustup (https://rustup.rs)']);
-    else {
-      const hasClippy = !spawnSync('cargo', ['clippy', '--version'], { stdio: 'ignore' }).status;
-      const hasFmt = !spawnSync('cargo', ['fmt', '--version'], { stdio: 'ignore' }).status;
-      s.fix = hasFmt ? ['cargo', 'fmt', '--all', ...mp] : null;
-      s.steps.push(['format', hasFmt ? ['cargo', 'fmt', '--all', ...mp, '--', '--check'] : null, hasFmt ? cargoManifest : 'rustfmt missing: rustup component add rustfmt']);
-      s.steps.push(['lint', hasClippy ? ['cargo', 'clippy', ...mp, '--workspace', '--all-targets', '--', '-D', 'warnings'] : null,
-        hasClippy ? `${cargoManifest} (clippy, warnings are errors)` : 'clippy missing: rustup component add clippy']);
-      s.steps.push(['test', ['cargo', 'test', ...mp, '--workspace'], cargoManifest]);
-      s.steps.push(['build', ['cargo', 'build', ...mp, '--workspace'], cargoManifest]);
-    }
-    stacks.push(s);
-  }
-
-  if (existsSync('pyproject.toml') || existsSync('requirements.txt') || existsSync('setup.py')) {
-    const s = { id: 'python', steps: [] };
-    const pyproject = read('pyproject.toml');
-    const prefix = existsSync('uv.lock') ? ['uv', 'run'] : existsSync('poetry.lock') ? ['poetry', 'run'] : [];
-    const tool = (bin, configured) => configured && (prefix.length || onPath(bin));
-    const deps = pyproject + read('requirements.txt') + read('requirements-dev.txt');
-    const ruff = tool('ruff', /\[tool\.ruff/.test(pyproject) || existsSync('ruff.toml') || existsSync('.ruff.toml') || /\bruff\b/.test(deps));
-    if (ruff) {
-      s.fix = [...prefix, 'ruff', 'format', '.'];
-      s.steps.push(['format', [...prefix, 'ruff', 'format', '--check', '.'], 'ruff']);
-      s.steps.push(['lint', [...prefix, 'ruff', 'check', '.'], 'ruff']);
-    }
-    if (tool('mypy', /\[tool\.mypy/.test(pyproject) || existsSync('mypy.ini'))) s.steps.push(['typecheck', [...prefix, 'mypy', '.'], 'mypy']);
-    else if (tool('pyright', /\[tool\.pyright/.test(pyproject) || existsSync('pyrightconfig.json'))) s.steps.push(['typecheck', [...prefix, 'pyright'], 'pyright']);
-    const hasTests = existsSync('tests') || existsSync('test') || /\[tool\.pytest/.test(pyproject) || existsSync('pytest.ini')
-      || readdirSync('.').some(f => /^test_.*\.py$|_test\.py$/.test(f));
-    if (hasTests) s.steps.push(['test', prefix.length ? [...prefix, 'pytest'] : ['python3', '-m', 'pytest'], 'pytest']);
-    stacks.push(s);
-  }
-
-  if (existsSync('go.mod')) {
-    const s = { id: 'go', steps: [] };
-    if (!onPath('go')) s.steps.push(['test', null, 'go not found: install Go (https://go.dev/dl)']);
-    else {
-      s.fix = ['gofmt', '-w', '.'];
-      s.steps.push(['format', ['gofmt', '-l', '.'], 'gofmt (lists unformatted files)', 'emptyOutput']);
-      s.steps.push(['lint', ['go', 'vet', './...'], 'go vet']);
-      s.steps.push(['test', ['go', 'test', './...'], 'go test']);
-      s.steps.push(['build', ['go', 'build', './...'], 'go build']);
-    }
-    stacks.push(s);
-  }
+  // --- What this repo has, per stack (stacks.mjs). Each step: [name, command, from]. A command of null with a message = a
+  // step that fails (a tool the stack needs is missing), so a missing tool is never read as a pass.
+  const has = f => existsSync(f);
+  const ctx = { has, read: readText, readJson, onPath, works: (c, a) => !spawnSync(c, a, { stdio: 'ignore' }).status, files: () => readdirSync('.') };
+  const stacks = STACKS.filter(s => s.detect(has)).map(s => ({ id: s.id, ...s.checks(ctx) }));
 
   // One stack: plain step names (lint, test). Two or more (e.g. a Tauri app): the first keeps plain names, the others get a
   // suffix (test:rust), and "--only test" runs all of them.
@@ -127,7 +62,7 @@ export async function main(argv) {
   all.push({ name: 'learned', base: 'learned', cmd: ['node', '.claude/kit/kit.mjs', 'learned'], from: 'kit' });
   all.push({ name: 'floor', base: 'floor', cmd: ['node', '.claude/kit/kit.mjs', 'floor', '--worktree'], from: 'kit (report only here)' });
   const wantE2e = flag('--e2e') || only.includes('e2e');
-  const playwright = ['playwright.config.ts', 'playwright.config.js', 'playwright.config.mjs'].some(existsSync);
+  const playwright = ['playwright.config.ts', 'playwright.config.js', 'playwright.config.mjs'].some(has);
   if (wantE2e) {
     if (custom.e2e) all.push({ name: 'e2e', base: 'e2e', cmd: [...words(custom.e2e), ...specs], from: '.claude/kit.json checks.e2e' });
     else if (playwright) {

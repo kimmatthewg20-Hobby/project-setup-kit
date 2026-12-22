@@ -1,11 +1,9 @@
 // Secret scan (project-setup v3): pre-commit check on staged files. Blocks keys, tokens and .env files.
 // AI notes (.claude/, .scratch/) are committed in cloud mode, so they are scanned like code.
 // A line that is a known false alarm can end with the comment: secret-scan: allow
-import { execFileSync } from 'node:child_process';
-import { exit } from '../lib.mjs';
+import { exit, git } from '../lib.mjs';
 
 export async function main(argv) {
-
   const RULES = [
     [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'private key'],
     [/\bsk-(ant-|proj-|live-)?[A-Za-z0-9_-]{20,}/, 'API secret key (sk-...)'],
@@ -20,13 +18,12 @@ export async function main(argv) {
   ];
   const BLOCKED_FILE = /(^|\/)\.env(\.(?!example$)[\w.-]+)?$|\.(pem|key|p12|pfx)$|(^|\/)id_(rsa|ed25519)$/;
 
-  const staged = execFileSync('git', ['diff', '--cached', '--name-only', '--diff-filter=ACMR'], { encoding: 'utf8' })
-    .split('\n').filter(Boolean);
+  const staged = git(['diff', '--cached', '--name-only', '--diff-filter=ACMR'], { throws: true }).split('\n').filter(Boolean);
   const problems = [];
   for (const file of staged) {
     if (BLOCKED_FILE.test(file)) { problems.push(`${file}: secret file must never be committed`); continue; }
-    let text = '';
-    try { text = execFileSync('git', ['show', `:${file}`], { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 }); } catch { continue; }
+    const text = git(['show', `:${file}`]);
+    if (text === null) continue;
     if (text.includes('\u0000')) continue; // binary
     text.split('\n').forEach((line, i) => {
       if (/secret-scan: allow/.test(line)) return;

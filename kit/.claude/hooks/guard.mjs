@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import * as unlock from './unlock.mjs';
+import { KIT_PREFIXES } from '../kit/lib.mjs';
 let raw = '';
 process.stdin.on('data', d => (raw += d)).on('end', () => {
   let input = {};
@@ -40,10 +41,12 @@ process.stdin.on('data', d => (raw += d)).on('end', () => {
   // v6.9: also the rule and review files a run could loosen (CLAUDE.md outside `## Learned rules`, kit skills, agents,
   // tools, the guide, CI, skills-lock.json). A web app's own verify-<app> skill stays writable (the kit skills write it).
   // Case-insensitive: macOS disks are, so review.md is REVIEW.md there.
-  const PROTECTED = [/(^|\/)\.claude\/hooks\//i, /(^|\/)\.claude\/settings(\.local)?\.json$/i, /(^|\/)\.claude\/state(\/|$)/i,
-    /(^|\/)\.claude\/(identity|git|kit|learned-checks)\.json$/i, /(^|\/)\.claude\/kit(\/|$)/i, /(^|\/)\.husky(\/|$)/i, /(^|\/)\.githooks(\/|$)/i,
+  // The kit's own folders (KIT_PREFIXES in lib.mjs); skills separately below, since a web app's verify-<app> skill stays open.
+  const kitDirs = KIT_PREFIXES.filter(p => p !== '.claude/skills/').map(p => new RegExp(`(^|/)${p.slice(0, -1).replace(/\./g, '\\.')}(/|$)`, 'i'));
+  const PROTECTED = [...kitDirs, /(^|\/)\.claude\/settings(\.local)?\.json$/i, /(^|\/)\.claude\/state(\/|$)/i,
+    /(^|\/)\.claude\/(identity|git|kit|learned-checks)\.json$/i, /(^|\/)\.husky(\/|$)/i, /(^|\/)\.githooks(\/|$)/i,
     /(^|\/)REVIEW\.md$/i, // review rules: kit-review reads them from the start commit; a run must not loosen them
-    /^(\.\/)?CLAUDE\.md$/i, /^(\.\/)?skills-lock\.json$/i, /(^|\/)\.claude\/(agents|tools|output-styles)(\/|$)/i,
+    /^(\.\/)?CLAUDE\.md$/i, /^(\.\/)?skills-lock\.json$/i,
     /(^|\/)\.claude\/KIT-GUIDE\.md$/i, /(^|\/)\.github\/workflows(\/|$)/i,
     /(^|\/)\.claude\/skills(\/(?!verify-(?!ticket(\/|$))[^/]+)|$)/i, /(^|\/)\.claude\/worktrees\/[^/]+\/(CLAUDE\.md|skills-lock\.json)$/i];
   const rootSlash = path.resolve(root).replace(/\\/g, '/').replace(/\/?$/, '/');

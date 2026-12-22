@@ -2,23 +2,13 @@
 //   node .claude/kit/kit.mjs identity <msg-file>     commit-msg hook: strip AI attribution lines, check the author
 //   node .claude/kit/kit.mjs identity --range A..B   CI: check every commit in a range
 // Kim's identity comes from .claude/identity.json ({"name","email"}); without it only the attribution lines are checked.
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
-import { exit } from '../lib.mjs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { exit, git as runGit, readJson, AI_LINE, hasAiLine } from '../lib.mjs';
 
 export async function main(argv) {
-
-  const AI_LINE = [
-    /^\s*co-authored-by:.*(anthropic\.com|\bclaude\b)/i,
-    /^\s*claude-session:/i,
-    /generated with \[?claude code/i,
-    /^\s*https:\/\/claude\.ai\/code\/session_\S*\s*$/i,
-  ];
-  const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
-  let id = null;
-  if (existsSync('.claude/identity.json')) {
-    try { id = JSON.parse(readFileSync('.claude/identity.json', 'utf8')); } catch {}
-  }
+  const git = (...args) => runGit(args, { throws: true }).trim();
+  const kim = readJson('.claude/identity.json', null);
+  const id = kim && kim.email ? kim : null;
   const emailOf = ident => (ident.match(/<([^>]*)>/) || [])[1] || '';
   const fail = lines => { console.error(['Commit identity check failed:', ...lines.map(l => `  - ${l}`)].join('\n')); exit(1); };
 
@@ -30,7 +20,7 @@ export async function main(argv) {
     for (const sha of shas) {
       const [email, ...body] = git('show', '-s', '--format=%ae%n%B', sha).split('\n');
       if (id && email.toLowerCase() !== id.email.toLowerCase()) problems.push(`${sha.slice(0, 7)} author is ${email}, expected ${id.email}`);
-      if (body.some(l => AI_LINE.some(re => re.test(l)))) problems.push(`${sha.slice(0, 7)} has an AI attribution line`);
+      if (hasAiLine(body.join('\n'))) problems.push(`${sha.slice(0, 7)} has an AI attribution line`);
     }
     if (problems.length) fail(problems);
     console.log(`commit identity ok (${shas.length} commits)`);

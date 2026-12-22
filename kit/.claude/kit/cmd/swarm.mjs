@@ -32,14 +32,14 @@
 //   node .claude/kit/kit.mjs swarm drop <worktree>            remove one without collecting it
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, symlinkSync, copyFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { join, resolve, basename } from 'node:path';
-import { exit } from '../lib.mjs';
+import { exit, git as runGit, readJson, parseArgs } from '../lib.mjs';
 
 export async function main(argv) {
-
   const [cmd, ...rest] = argv;
-  const git = (args, cwd = '.') => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+  const git = (args, cwd = '.') => runGit(args, { cwd, throws: true });
+  const opts = parseArgs(rest, { values: ['--dir'], multi: ['--check'] });
   const stop = (msg, code = 1) => { console.log(`swarm: ${msg}`); exit(code); };
   const worktrees = () => git(['worktree', 'list', '--porcelain']).split('\n\n').filter(Boolean).map(b => ({
     path: (b.match(/^worktree (.+)$/m) || [])[1], branch: ((b.match(/^branch (.+)$/m) || [])[1] || '').replace(/^refs\/heads\//, ''),
@@ -68,7 +68,6 @@ export async function main(argv) {
   }
 
   if (cmd === 'usage') {
-    const readJson = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return {}; } };
     const kit = readJson('.claude/kit.json');
     const max = Math.min(Math.max(Number(kit.maxAgents) || 5, 1), 5);
     const g = { normalAt5h: 80, normalAt7d: 90, smallAt5h: 60, smallBatch: 2, ...(kit.usageGuard || {}) };
@@ -85,7 +84,6 @@ export async function main(argv) {
   }
 
   if (cmd === 'budget') {
-    const readJson = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return {}; } };
     const g = { stopAt5h: 85, stopAt7d: 90, weeklyNetAt: 75, ...(readJson('.claude/kit.json').untilDone || {}) };
     const u = readJson('.claude/state/usage.json'), now = Date.now();
     const surface = readJson('.claude/state/surface.json').surface || 'unknown';
@@ -134,10 +132,10 @@ export async function main(argv) {
     // build off mid-ticket loses nothing; the ref is shared, so a worktree's checkpoint outlives the worktree.
     const label = String(rest[0] || '').replace(/[^A-Za-z0-9._-]/g, '-');
     if (!label || label.startsWith('-')) stop('usage: node .claude/kit/kit.mjs swarm checkpoint <label> [--dir <worktree>]', 2);
-    const di = rest.indexOf('--dir'), cwd = di >= 0 && rest[di + 1] ? rest[di + 1] : '.';
+    const cwd = opts.values['--dir'] || '.';
     const tmp = join(tmpdir(), `kit-wip-${process.pid}.index`), idx = resolve(cwd, git(['rev-parse', '--git-path', 'index'], cwd).trim());
     if (existsSync(idx)) copyFileSync(idx, tmp);
-    const gi = args => execFileSync('git', args, { cwd, env: { ...process.env, GIT_INDEX_FILE: tmp }, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+    const gi = args => runGit(args, { cwd, env: { ...process.env, GIT_INDEX_FILE: tmp }, throws: true });
     let msg, code = 0;
     try {
       gi(['add', '-A', '--', '.', ...NO_NODE_MODULES]);
@@ -194,7 +192,7 @@ export async function main(argv) {
 
   if (cmd === 'collect') {
     const w = findWorktree(rest[0]);
-    const checks = rest.flatMap((a, i) => (rest[i - 1] === '--check' ? [a] : []));
+    const checks = opts.values['--check'] || [];
     const base = git(['merge-base', 'HEAD', git(['rev-parse', 'HEAD'], w.path).trim()]).trim();
     git(['add', '-A', '--', '.', ...NO_NODE_MODULES], w.path);
     const changed = git(['diff', '--cached', '--name-only', base, '--', '.', ...NO_NODE_MODULES], w.path).split('\n').filter(Boolean);
@@ -211,7 +209,7 @@ export async function main(argv) {
     writeFileSync(file, patch);
     const ok = spawnSync('git', ['apply', '--check', file], { encoding: 'utf8' });
     if (ok.status !== 0) stop(`CONFLICT: ${basename(w.path)} does not apply on the main folder (nothing changed). Patch kept at ${file}, worktree kept. Build this ticket again alone.\n${String(ok.stderr).trim().split('\n').slice(0, 8).join('\n')}`);
-    execFileSync('git', ['apply', file]);
+    git(['apply', file]);
     remove(w);
     console.log(`swarm: brought home ${keep.length} file(s) from ${basename(w.path)}: ${keep.join(', ')}`);
     for (const n of notes) console.log(`swarm: NOTE ${n}`);

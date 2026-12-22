@@ -8,19 +8,19 @@
 //   node .claude/kit/kit.mjs deps --list         what was checked (for the /deliver end report)
 // FAIL = do not use it: pick a well-known package, or Kim adds it to .claude/kit.json "install": {"allowPackages": ["npm:x"]}.
 // Network: curl (it follows the sandbox proxy). Offline = UNCHECKED, which counts as not passed.
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { writeFileSync, mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { exit } from '../lib.mjs';
+import { exit, readJson, git as runGit, parseArgs, isClaude } from '../lib.mjs';
+import { STACKS, depsFor } from '../stacks.mjs';
 
 export async function main(argv) {
-
   const STATE = '.claude/state/deps-ok.json';
   const DAY = 24 * 60 * 60 * 1000;
   const UA = 'project-setup-kit dep-check';
-  const readJson = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return {}; } };
   const kit = readJson('.claude/kit.json');
   const allowed = new Set(((kit.install || {}).allowPackages || []).map(String));
-  const why = argv.includes('--why') ? String(argv[argv.indexOf('--why') + 1] || '') : '';
+  const args = parseArgs(argv, { values: ['--why'] });
+  const why = String(args.values['--why'] || '');
 
   // Well-known names: a new package one letter away from one of these is treated as a typo or a squat.
   const POPULAR = {
@@ -138,50 +138,9 @@ export async function main(argv) {
     return bad;
   };
 
-  // New dependency names in a staged manifest, compared with HEAD.
-  const git = args => spawnSync('git', args, { encoding: 'utf8' });
-  const show = (rev, f) => { const r = git(['show', `${rev}:${f}`]); return r.status === 0 ? r.stdout : ''; };
-  const depsOf = (file, text) => {
-    if (!text) return [];
-    const base = file.split('/').pop();
-    if (base === 'package.json') {
-      let j = {}; try { j = JSON.parse(text); } catch { return []; }
-      return ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'].flatMap(k => Object.keys(j[k] || {})).map(n => ['npm', n]);
-    }
-    if (base === 'Cargo.toml') {
-      const out = []; let inDeps = false;
-      for (const line of text.split('\n')) {
-        const h = line.match(/^\s*\[([^\]]+)\]/);
-        if (h) {
-          const t = h[1].trim(), dot = t.match(/^(?:.*\.)?(?:dev-|build-)?dependencies\.([\w-]+)$/);
-          if (dot) { out.push(['cargo', dot[1]]); inDeps = false; } else inDeps = /(^|\.)(dev-|build-)?dependencies$/.test(t);
-          continue;
-        }
-        const m = inDeps && line.match(/^\s*([\w-]+)\s*=/);
-        if (m) { const p = line.match(/package\s*=\s*"([\w-]+)"/); out.push(['cargo', p ? p[1] : m[1]]); }
-      }
-      return out;
-    }
-    if (base === 'go.mod') {
-      return [...text.matchAll(/^\s*(?:require\s+)?([\w.-]+\.[\w.\/~-]+)\s+v[\w.+-]+/gm)].filter(m => !/^(module|go|toolchain)\b/.test(m[1])).map(m => ['go', m[1]]);
-    }
-    if (/^requirements.*\.txt$/.test(base)) {
-      return text.split('\n').map(l => l.replace(/#.*/, '').trim()).filter(l => l && !l.startsWith('-')).map(l => l.match(/^[A-Za-z0-9._-]+/)).filter(Boolean).map(m => ['pypi', m[0]]);
-    }
-    if (base === 'pyproject.toml') { // dependency arrays and [tool.poetry.*dependencies] keys
-      const out = []; let table = '';
-      for (const line of text.split('\n')) {
-        const h = line.match(/^\s*\[([^\]]+)\]/);
-        if (h) { table = h[1].trim(); continue; }
-        if (/poetry\.(group\.[\w-]+\.)?(dev-)?dependencies$/.test(table)) { const m = line.match(/^\s*([A-Za-z0-9._-]+)\s*=/); if (m && m[1] !== 'python') out.push(['pypi', m[1]]); }
-      }
-      for (const arr of text.matchAll(/(?:^|\n)\s*(?:dependencies|[\w-]+)\s*=\s*\[([\s\S]*?)\]/g))
-        if (/dependencies|optional-dependencies|dependency-groups/.test(text.slice(Math.max(0, arr.index - 400), arr.index + 20)))
-          for (const q of arr[1].matchAll(/["']([A-Za-z0-9][A-Za-z0-9._-]*)/g)) out.push(['pypi', q[1]]);
-      return out;
-    }
-    return [];
-  };
+  // New dependency names in a staged manifest, compared with HEAD. Manifests and their parsers: stacks.mjs.
+  const show = (rev, f) => runGit(['show', `${rev}:${f}`]) || '';
+  const depsOf = (file, text) => { const d = depsFor(file); return d ? d.parse(text).map(n => [d.eco, n]) : []; };
 
   if (argv[0] === '--list') {
     const rows = Object.entries(state).sort((a, b) => b[1].at - a[1].at);
@@ -190,9 +149,9 @@ export async function main(argv) {
   }
 
   if (argv[0] === '--staged') {
-    if (process.env.CLAUDECODE !== '1') exit(0); // Kim's own commits: his choice
-    const files = git(['diff', '--cached', '--name-only', '--diff-filter=AM']).stdout.split('\n')
-      .filter(f => /(^|\/)(package\.json|Cargo\.toml|go\.mod|pyproject\.toml|requirements[^/]*\.txt)$/.test(f) && !/node_modules\//.test(f));
+    if (!isClaude()) exit(0); // Kim's own commits: his choice (Claude: its variables or a Claude Code parent process)
+    const files = (runGit(['diff', '--cached', '--name-only', '--diff-filter=AM']) || '').split('\n')
+      .filter(f => f && depsFor(f) && !/node_modules\//.test(f));
     const added = new Map();
     for (const f of files) {
       const before = new Set(depsOf(f, show('HEAD', f)).map(([e, n]) => `${e}:${n}`));
@@ -209,11 +168,12 @@ export async function main(argv) {
   }
 
   const eco = argv[0];
-  if (!/^(npm|cargo|pypi|go)$/.test(eco || '')) {
+  const ECOS = STACKS.map(x => x.deps.eco);
+  if (!ECOS.includes(eco)) {
     console.log('usage: node .claude/kit/kit.mjs deps <npm|cargo|pypi|go> <name>... [--why "<reason>"] | --staged | --list');
     exit(2);
   }
-  const names = argv.slice(1).filter((a, i, all) => !a.startsWith('--') && all[i] !== '--why' && (i === 0 || all[i - 1] !== '--why'));
+  const names = args._.slice(1);
   if (!names.length) { console.log('dep-check: name at least one package'); exit(2); }
   exit(run(eco, names, false) ? 1 : 0);
   return 0;

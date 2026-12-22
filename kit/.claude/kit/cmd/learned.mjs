@@ -9,11 +9,9 @@
 // removing or loosening a rule takes Kim ("I authorize"). Prefer the linter's own rule or a test when one fits;
 // this is for the patterns they cannot express.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
-import { exit } from '../lib.mjs';
+import { exit, git } from '../lib.mjs';
 
 export async function main(argv) {
-
   const FILE = '.claude/learned-checks.json';
   const args = argv;
   const data = existsSync(FILE) ? JSON.parse(readFileSync(FILE, 'utf8')) : { rules: [] };
@@ -21,7 +19,7 @@ export async function main(argv) {
   const globRe = g => new RegExp(`^${g.replace(/[.+^$()|[\]\\]/g, '\\$&').replace(/\{([^}]*)\}/g, (_, a) => `(?:${a.split(',').join('|')})`)
     .replace(/\*\*\//g, '\u0000').replace(/\*\*/g, '.*').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]').replace(/\u0000/g, '(?:.*/)?')}$`);
   let all;
-  const repoFiles = () => all ??= execFileSync('git', ['ls-files', '-co', '--exclude-standard'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  const repoFiles = () => all ??= git(['ls-files', '-co', '--exclude-standard'], { throws: true })
     .split('\n').filter(f => f && existsSync(f));
   const hitsOf = rule => {
     const res = rule.files.map(globRe), re = new RegExp(rule.pattern, (rule.flags || '').replace('g', '')), unless = rule.unless && new RegExp(rule.unless);

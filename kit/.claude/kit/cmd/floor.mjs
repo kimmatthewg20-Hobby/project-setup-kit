@@ -7,21 +7,18 @@
 // Allowed exceptions are printed loudly, stay in git history, and show up in /deliver's end report and the daily report.
 // Exit 0 = clean (or every finding has an exception), 1 = floor violation, 2 = could not run (never read as clean).
 // Regex-shallow on purpose: it catches the shortcuts agents take, not a person hiding a change.
+// Rules per stack live in stacks.mjs (FLOOR); this file walks the diff and applies them.
 import { readFileSync, existsSync } from 'node:fs';
-// Rules cover TypeScript/JavaScript, Rust, Python and Go.
-import { execFileSync } from 'node:child_process';
-import { exit } from '../lib.mjs';
+import { exit, git as runGit, repoRoot, parseArgs, isTestFile, KIT_PREFIXES } from '../lib.mjs';
+import { FLOOR, CODE_FILE } from '../stacks.mjs';
 
 export async function main(argv) {
-
-  const worktree = argv.includes('--worktree');
-  const msgFile = argv.find(a => !a.startsWith('--'));
+  const args = parseArgs(argv);
+  const worktree = args.has('--worktree');
+  const msgFile = args._[0];
   const bail = msg => { console.error(`floor-guard: ${msg}`); exit(2); };
-  const git = (args, { diffExit = false } = {}) => {
-    try { return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }); }
-    catch (e) { return diffExit && e.status === 1 && typeof e.stdout === 'string' ? e.stdout : null; }
-  };
-  const top = git(['rev-parse', '--show-toplevel'])?.trim();
+  const git = (a, { diffExit = false } = {}) => runGit(a, { okCodes: diffExit ? [0, 1] : [0] });
+  const top = repoRoot();
   if (!top) bail('not inside a git work tree');
   process.chdir(top);
 
@@ -64,26 +61,21 @@ export async function main(argv) {
     else if (line.startsWith('-')) removed.push({ file, text: line.slice(1) });
   }
 
-  const SKIP = /(^|\/)(\.claude|\.scratch|\.trash|docs|node_modules|target)\/|\.(md|mdx|txt|lock|snap)$|(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.lock|go\.sum|CHANGELOG[^/]*)$|(^|\/)\.(husky|githooks)\//; // .claude/ holds the kit's files: the guard protects them
-  const CODE = /\.(m?[jt]sx?|c[jt]s|py|go|rs|rb|java|kts?|swift|php|cs|vue|svelte|astro|sql|sh)$/;
-  const CONFIG = /(^|\/)(tsconfig[^/]*\.json|jsconfig\.json|\.?eslint[^/]*|biome\.jsonc?|\.oxlintrc[^/]*|(vitest|vite|jest|playwright)\.config\.[^/]+|package\.json|Cargo\.toml|\.?clippy\.toml|\.?rustfmt\.toml|\.cargo\/config(\.toml)?|pyproject\.toml|setup\.cfg|mypy\.ini|\.?ruff\.toml|pytest\.ini|tox\.ini|pyrightconfig\.json|\.golangci\.ya?ml|\.claude\/kit\.json)$/;
-  // Rust keeps unit tests inside the source file (#[cfg(test)]): such a file counts as a test file too.
-  const rustInline = f => f.endsWith('.rs') && existsSync(f) && /#\[(cfg\(test\)|test)\]/.test(readFileSync(f, 'utf8'));
-  const isTest = f => /(^|\/)(e2e|tests?|__tests__|benches)\/|\.(test|spec)\.|_test\.|(^|\/)test_/.test(f) || rustInline(f);
-  const scope = f => f === '.claude/kit.json' || (!SKIP.test(f) && (CODE.test(f) || CONFIG.test(f)));
+  // Kit files (KIT_PREFIXES, all under .claude/) are skipped: the guard protects them, and the setup commit must pass.
+  const SKIP = /(^|\/)(\.claude|\.scratch|\.trash|docs|node_modules|target)\/|\.(md|mdx|txt|lock|snap)$|(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.lock|go\.sum|CHANGELOG[^/]*)$|(^|\/)\.(husky|githooks)\//;
+  const kitFile = f => KIT_PREFIXES.some(p => f.startsWith(p));
+  const isTest = f => isTestFile(f);
+  const scope = f => f === '.claude/kit.json' || (!kitFile(f) && !SKIP.test(f) && (CODE_FILE.test(f) || FLOOR.config.test(f)));
 
   const findings = [];
   const flag = (rule, f, text) => findings.push({ rule, file: f, text: String(text).trim().slice(0, 120) });
 
-  const SILENCE = /@ts-(ignore|nocheck|expect-error)|eslint-disable|biome-ignore|oxlint-disable|#\s*noqa|#\s*type:\s*ignore|#\s*pyright:\s*ignore|#\s*pragma:\s*no\s*cover|(istanbul|c8|v8)\s+ignore|nosemgrep|gitleaks:allow|\bas\s+any\b|#!?\[allow\(|#\[cfg_attr\([^\]]*\ballow\(|#\[expect\(|\/\/\s*nolint\b/;
-  const EASIER = /\b(it|test|describe|suite)\.(skip|only|todo|fixme)\s*\(|\bx(it|describe|test)\s*\(|\btest\.fail\s*\(|@pytest\.mark\.(skip|xfail)|\bpytest\.skip\(|\bt\.(Skip|SkipNow)\(|#\[ignore\b|#\[cfg\(any\(\)\)\]/;
-  const STUB = /throw\s+new\s+\w*Error\s*\(\s*['"`][^'"`]*not\s+(yet\s+)?implemented|\bunimplemented!|\btodo!\(|\bpass\s*#\s*(stub|todo)|catch\s*(\([^)]*\))?\s*\{\s*\}/i;
-  const LOOSE = /\b(warnings|unsafe_code|clippy::\w+|missing_docs|unused\w*|dead_code)\s*=\s*("allow"|\{[^}]*level\s*=\s*"allow")|-A\s*warnings|--cap-lints|\b(ignore_errors|ignore_missing_imports)\s*=\s*[Tt]rue|\bstrict\s*=\s*(false|False)|\bdisable-all\s*:\s*true|"allowNone"\s*:\s*true|"(test|lint|typecheck|format)[\w:]*"\s*:\s*false|"strict"\s*:\s*false|"(noImplicitAny|strictNullChecks|noUncheckedIndexedAccess|noUnusedLocals|noUnusedParameters|noFallthroughCasesInSwitch)"\s*:\s*false|:\s*\[?\s*["'](off)["']|"level"\s*:\s*"off"|\bretries\s*:\s*[1-9]|passWithNoTests|\|\|\s*(true|exit 0)\b|--no-verify/;
+  const { silence: SILENCE, easier: EASIER, stub: STUB, loose: LOOSE } = FLOOR;
 
   const byFile = new Map();
   for (const a of added) if (scope(a.file)) (byFile.get(a.file) || byFile.set(a.file, []).get(a.file)).push(a.text);
   for (const [f, lines] of byFile) {
-    const config = CONFIG.test(f);
+    const config = FLOOR.config.test(f);
     lines.forEach((t, i) => {
       if (!config && SILENCE.test(t)) flag('silenced-checker', f, t);
       if (!config && EASIER.test(t)) flag('test-made-easier', f, t);

@@ -18,13 +18,13 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import { relative, resolve } from 'node:path';
-import { exit } from '../lib.mjs';
+import { exit, readJson, parseArgs, git as runGit, isTestFile } from '../lib.mjs';
+import { LANGS } from '../stacks.mjs';
 
 export async function main(argv) {
-
-  const flag = f => argv.includes(f);
-  const val = f => (flag(f) ? argv[argv.indexOf(f) + 1] : undefined);
-  const readJson = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return {}; } };
+  const args = parseArgs(argv, { values: ['--base', '--max', '--engine'] });
+  const flag = f => args.has(f);
+  const val = f => args.values[f];
   const cfg = readJson('.claude/kit.json').mutation || {};
   const max = Number(val('--max') ?? cfg.max ?? 60);
   const engineArg = val('--engine');
@@ -32,8 +32,8 @@ export async function main(argv) {
   const bad = m => { console.log(`mutate: ${m}`); exit(2); };
   if (!Number.isInteger(max) || max < 1) bad('--max takes a whole number above 0');
   if (engineArg && !['builtin', 'auto'].includes(engineArg)) bad('--engine takes builtin or auto');
-  const named = argv.filter((a, i) => !a.startsWith('--') && !['--base', '--max', '--engine'].includes(argv[i - 1]));
-  const git = (...a) => spawnSync('git', ['-c', 'core.quotePath=false', ...a], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const named = args._;
+  const git = (a, opts) => runGit(['-c', 'core.quotePath=false', ...a], opts);
 
   // A run that was stopped mid-mutant left one file mutated: put it back before anything reads the code.
   const BACKUP = `${OUT}/active.json`;
@@ -41,27 +41,14 @@ export async function main(argv) {
   const left = restore();
   if (left) console.log(`mutate: restored ${left} from an interrupted run`);
 
-  // --- Languages the built-in engine reads. Strings and comments are blanked before matching, so only code is mutated.
+  // --- Operators the built-in engine swaps; the languages it reads are in stacks.mjs (LANGS).
   const BIN = [[' === ', ' !== '], [' !== ', ' === '], [' == ', ' != '], [' != ', ' == '], [' <= ', ' < '], [' >= ', ' > '], [' < ', ' <= '],
     [' > ', ' >= '], [' + ', ' - '], [' - ', ' + '], [' * ', ' / '], [' / ', ' * '], [' += ', ' -= '], [' -= ', ' += ']];
-  const C_LOGIC = [[' && ', ' || '], [' || ', ' && ']];
-  const LANGS = {
-    js: { ext: /\.(m|c)?[jt]sx?$/, line: '//', block: ['/*', '*/'], quotes: ['"', "'", '`'], bools: ['true', 'false'], logic: C_LOGIC, bang: true,
-      skip: /^\s*(import\b|export\s+(\*|\{[^}]*\})\s+from\b|['"]use (strict|client|server)['"])/ },
-    rs: { ext: /\.rs$/, line: '//', block: ['/*', '*/'], quotes: ['"'], bools: ['true', 'false'], logic: C_LOGIC, bang: true,
-      skip: /^\s*(use\b|pub\s+use\b|mod\s+\w+\s*;|pub\s+mod\s+\w+\s*;|#!?\[|extern\s+crate\b)/ },
-    py: { ext: /\.py$/, line: '#', block: null, quotes: ['"', "'"], triple: true, bools: ['True', 'False'], logic: [[' and ', ' or '], [' or ', ' and ']], not: true,
-      skip: /^\s*(import\b|from\s+\S+\s+import\b|@)/ },
-    kt: { ext: /\.(kt|java)$/, line: '//', block: ['/*', '*/'], quotes: ['"', "'"], triple: true, bools: ['true', 'false'], logic: C_LOGIC, bang: true,
-      skip: /^\s*(import\b|package\b|@)/ },
-    go: { ext: /\.go$/, line: '//', block: ['/*', '*/'], quotes: ['"', '`', "'"], raw: '`', bools: ['true', 'false'], logic: C_LOGIC, bang: true,
-      skip: /^\s*(import\b|package\b|"[^"]*"\s*$)/ },
-  };
   const langOf = f => Object.keys(LANGS).find(k => LANGS[k].ext.test(f) && !/\.d\.[mc]?ts$/.test(f));
   // Never mutated: tests, generated and vendored code, config, the kit's own files (.claude/).
-  const NOT_CODE = [/(^|\/)(__tests__|__mocks__|tests?|androidTest|testFixtures|e2e|spec|specs|fixtures?|testdata|node_modules|dist|build|out|target|vendor|coverage|migrations|reports|docs|\.[^/]+)\//,
-    /\.(test|spec)\.[^/]+$/, /_test\.(go|py)$/, /(^|\/)(test_[^/]*|conftest|setup|manage)\.py$/, /(^|\/)[^/]*\.config\.[^/]+$/];
-  const excluded = f => NOT_CODE.some(re => re.test(f)) || (cfg.exclude || []).some(p => f === p || f.startsWith(p.endsWith('/') ? p : `${p}/`));
+  const NOT_CODE = [/(^|\/)(node_modules|dist|build|out|target|vendor|coverage|migrations|reports|docs|\.[^/]+)\//,
+    /(^|\/)(setup|manage)\.py$/, /(^|\/)[^/]*\.config\.[^/]+$/];
+  const excluded = f => isTestFile(f, { inline: false }) || NOT_CODE.some(re => re.test(f)) || (cfg.exclude || []).some(p => f === p || f.startsWith(p.endsWith('/') ? p : `${p}/`));
 
   // --- What changed: file -> line ranges ([start, end], 1-based). null = the whole file.
   const targets = new Map();
@@ -74,12 +61,12 @@ export async function main(argv) {
     }
   } else {
     base = val('--base') || 'HEAD';
-    if (git('rev-parse', '--verify', '--quiet', `${base}^{commit}`).status !== 0)
+    if (git(['rev-parse', '--verify', '--quiet', `${base}^{commit}`]) === null)
       bad(`--base ${base} is not a commit here (a branch, tag or commit id; for a feature use its start commit)`);
-    const d = git('diff', '-U0', '--no-color', '--no-ext-diff', '--merge-base', base);
-    if (d.status !== 0) bad(`git diff failed: ${d.stderr.trim()}`);
+    let d = '';
+    try { d = git(['diff', '-U0', '--no-color', '--no-ext-diff', '--merge-base', base], { throws: true }); } catch (e) { bad(`git diff failed: ${String(e.stderr || e.message).trim()}`); }
     let file = null;
-    for (const line of d.stdout.split('\n')) {
+    for (const line of d.split('\n')) {
       if (line.startsWith('+++ ')) { file = line === '+++ /dev/null' ? null : line.slice(6); continue; }
       const h = file && line.match(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/);
       if (!h) continue;
@@ -88,7 +75,7 @@ export async function main(argv) {
       if (!targets.has(file)) targets.set(file, []);
       targets.get(file).push([start, start + count - 1]);
     }
-    for (const f of git('ls-files', '--others', '--exclude-standard').stdout.split('\n').filter(Boolean)) targets.set(f, null);
+    for (const f of (git(['ls-files', '--others', '--exclude-standard']) || '').split('\n').filter(Boolean)) targets.set(f, null);
   }
   for (const f of [...targets.keys()]) if (!existsSync(f) || !langOf(f) || excluded(f)) targets.delete(f);
 
@@ -213,7 +200,7 @@ export async function main(argv) {
     const ranged = groups.cargo.filter(f => targets.get(f));
     const args = ['mutants', '--output', OUT, '--no-shuffle', '--colors', 'never'];
     if (ranged.length) {
-      let diff = git('diff', '-U0', '--no-color', '--no-ext-diff', '--merge-base', base, '--', ...ranged).stdout;
+      const diff = git(['diff', '-U0', '--no-color', '--no-ext-diff', '--merge-base', base, '--', ...ranged]) || '';
       writeFileSync(`${OUT}/changes.diff`, diff);
       args.push('--in-diff', `${OUT}/changes.diff`);
     }

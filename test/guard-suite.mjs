@@ -105,7 +105,7 @@ for (const f of ['.claude/hooks/guard.mjs', '.claude/settings.json', '.claude/se
   '.claude/kit/cmd/learned.mjs', '.claude/learned-checks.json', '.husky/pre-commit', '.githooks/pre-push', '.claude/kit/cmd/floor.mjs', '.claude/kit/cmd/report.mjs',
   '.claude/kit/cmd/mutate.mjs', '.claude/hooks/statusline.mjs', '.claude/state/sessions/s1.json', '.claude/state/usage.json', 'REVIEW.md',
   'review.md', 'CLAUDE.md', '.claude/skills/deliver/SKILL.md', '.claude/skills/kit-review/SKILL.md', '.claude/skills/verify-ticket/SKILL.md',
-  '.claude/agents/doubter.md', '.claude/kit/kit.mjs', '.claude/agents/worker.md', '.claude/KIT-GUIDE.md', 'skills-lock.json',
+  '.claude/agents/doubter.md', '.claude/rules/kit.md', '.claude/kit/kit.mjs', '.claude/agents/worker.md', '.claude/KIT-GUIDE.md', 'skills-lock.json',
   '.github/workflows/ci.yml', '.claude/output-styles/caveman.md', '.claude/hooks/unlock.mjs', '.claude/worktrees/agent-a1/CLAUDE.md',
   join(dir, 'CLAUDE.md'), join(dir, '.claude/skills/fix/SKILL.md')]) expect(`Write blocked: ${f}`, write('s1', f), 2);
 expect('Write allowed: src/app/page.tsx', write('s1', 'src/app/page.tsx'), 0);
@@ -538,7 +538,7 @@ expect('.gitignore: Write that drops .trash/', guard('s50', 'Write', { file_path
 
 // Push gate: Claude is spotted by its variables or by a Claude Code parent process; Kim's own push needs no unlock.
 const gate = (extraEnv, wrap) => {
-  const e = { ...process.env, ...extraEnv }; delete e.CLAUDE_CODE_ENTRYPOINT; delete e.KIT_UNLOCK_DIR;
+  const e = { ...process.env, ...extraEnv }; delete e.CLAUDE_CODE_ENTRYPOINT; delete e.CLAUDE_CODE_SESSION_ID; delete e.KIT_UNLOCK_DIR;
   if (!('CLAUDECODE' in extraEnv)) delete e.CLAUDECODE;
   return spawnSync(wrap ? wrap[0] : 'node', wrap ? [...wrap.slice(1)] : ['.claude/kit/kit.mjs', 'push-gate'], { cwd: dir, env: e, input: '', encoding: 'utf8' }).status;
 };

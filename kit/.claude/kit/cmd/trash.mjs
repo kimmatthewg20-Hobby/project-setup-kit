@@ -6,22 +6,19 @@
 // undone until the next commit. A tracked file also stays in git history. Never touches .env files, .git or outside the repo.
 import { existsSync, mkdirSync, renameSync, rmSync, readdirSync, lstatSync, cpSync } from 'node:fs';
 import { resolve, relative, basename, join, sep } from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { exit } from '../lib.mjs';
+import { spawnSync } from 'node:child_process';
+import { exit, repoRoot, parseArgs } from '../lib.mjs';
 
 export async function main(argv) {
-
-  let root = process.cwd();
-  try { root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch {}
+  const root = repoRoot() || process.cwd();
   const trash = join(root, '.trash');
-  const args = argv;
-  const quiet = args.includes('--quiet');
+  const args = parseArgs(argv, { values: ['--older-than'] });
+  const quiet = args.has('--quiet');
   const say = msg => { if (!quiet) console.log(msg); };
   const lstat = p => { try { return lstatSync(p); } catch { return null; } };
 
-  if (args[0] === '--empty') {
-    const i = args.indexOf('--older-than');
-    const hours = i > -1 ? Number(args[i + 1]) : 0;
+  if (args.has('--empty')) {
+    const hours = Number(args.values['--older-than'] || 0);
     if (!existsSync(trash) || lstat(trash).isSymbolicLink()) exit(0);
     let n = 0;
     for (const name of readdirSync(trash).filter(n => n !== 'logs')) { // check logs stay for a look after a commit; each run overwrites them
@@ -34,7 +31,7 @@ export async function main(argv) {
     exit(0);
   }
 
-  const paths = args.filter(a => a !== '--quiet');
+  const paths = args._;
   if (!paths.length) { console.error('usage: node .claude/kit/kit.mjs trash <path>... | --empty [--older-than <hours>]'); exit(2); }
 
   const GENERATED = new Set(['test-results', 'playwright-report', 'blob-report', 'coverage', '.nyc_output', '.next', '.turbo',

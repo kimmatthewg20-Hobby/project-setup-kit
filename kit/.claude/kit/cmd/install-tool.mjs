@@ -10,7 +10,6 @@ import { join } from 'node:path';
 import { exit } from '../lib.mjs';
 
 export async function main(argv) {
-
   const TOOLS = {
     rustup: { url: 'https://sh.rustup.rs', shell: 'sh', args: ['-s', '--', '-y', '--profile', 'minimal', '-c', 'clippy,rustfmt'], winget: 'Rustlang.Rustup', then: 'open a new terminal (or `. ~/.cargo/env`) so cargo is on PATH' },
     uv: { url: 'https://astral.sh/uv/install.sh', shell: 'sh', args: [], winget: 'astral-sh.uv', then: 'uv is in ~/.local/bin' },

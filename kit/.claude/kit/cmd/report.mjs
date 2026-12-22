@@ -4,17 +4,16 @@
 //   node .claude/kit/kit.mjs report --days 7     the last 7 days (a weekly look)
 //   node .claude/kit/kit.mjs report --save       also save it to .claude/state/reports/<date>.md (local, not committed)
 import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { exit } from '../lib.mjs';
+import { exit, git as runGit, parseArgs } from '../lib.mjs';
 
 export async function main(argv) {
-
-  const days = argv.includes('--days') ? Math.max(Number(argv[argv.indexOf('--days') + 1]) || 1, 0.01) : 1;
+  const args = parseArgs(argv, { values: ['--days'] });
+  const days = args.has('--days') ? Math.max(Number(args.values['--days']) || 1, 0.01) : 1;
   const since = Date.now() - days * 24 * 60 * 60 * 1000;
   const sinceDay = new Date(since).toISOString().slice(0, 10);
   const today = new Date().toISOString().slice(0, 10);
-  const git = args => { try { return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; } };
+  const git = a => runGit(a);
   const read = f => (existsSync(f) ? readFileSync(f, 'utf8') : '');
   const cap = (list, n = 8) => (list.length > n ? [...list.slice(0, n), `- ... and ${list.length - n} more`] : list);
   if (git(['rev-parse', '--show-toplevel']) === null) { console.log('report: not a git repo'); exit(2); }
@@ -112,7 +111,7 @@ export async function main(argv) {
   ];
   const page = out.join('\n');
   console.log(page);
-  if (argv.includes('--save')) {
+  if (args.has('--save')) {
     mkdirSync('.claude/state/reports', { recursive: true });
     writeFileSync(`.claude/state/reports/${today}.md`, `${page}\n`);
     console.log(`\n(saved: .claude/state/reports/${today}.md)`);
