@@ -6,7 +6,7 @@ import { join, relative } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { makeRepo, KIT_REPO, KIM } from './helpers.mjs';
 import { mergeSettings, hookText, gitignoreText } from '../tools/kit.mjs';
-import { MIGRATIONS, V6_PATHS } from '../tools/migrate.mjs';
+import { MIGRATIONS, V6_PATHS, V6_LINES, KIT_SECTION, lineHash } from '../tools/migrate.mjs';
 
 const VERSION = readFileSync(join(KIT_REPO, 'VERSION'), 'utf8').trim();
 const manifest = JSON.parse(readFileSync(join(KIT_REPO, 'kit/.claude/kit/manifest.json'), 'utf8'));
@@ -333,13 +333,60 @@ test('migration: CLAUDE.md kit sections leave once the kit ships .claude/rules/k
   const io = { exists: r => r in files, read: r => files[r], write: (r, t) => { files[r] = t; }, trash: () => {}, say: (a, b) => said.push(`${a} ${b}`), cfg: {}, defaults: {}, list: () => [], kitHas: r => r === '.claude/rules/kit.md' };
   const m = MIGRATIONS.find(x => x.id === 'claude-md-kit-sections');
   m.run(io);
-  assert.equal(files['CLAUDE.md'], '# App\n\n## Stack\nmine\n\n## Git hooks I added\n- mine too\n\n## Learned rules\n- rule\n\n## Agent skills\nx\n');
-  assert.match(files['.claude/state/removed/CLAUDE.md-kit-sections.md'], /## Safety[\s\S]*## Git \(Kim/);
+  // "- kit" is no v6 template line, so it counts as Kim's own and stays under its old heading.
+  assert.equal(files['CLAUDE.md'], '# App\n\n## Stack\nmine\n\n## Git hooks I added\n- mine too\n\n## Learned rules\n- rule\n\n## Agent skills\nx\n\n## Kept from the old kit sections\n<!-- your own lines; the kit\'s rules are now in .claude/rules/kit.md -->\n### Safety\n- kit\n### Git\n- kit\n');
+  assert.match(files['docs/agents/claude-md-v6-sections.md'], /## Safety[\s\S]*## Git \(Kim/, 'the old text is kept in a tracked file');
   assert.match(said[0], /2 kit section/);
   const after = files['CLAUDE.md'];
   m.run(io);
   assert.equal(files['CLAUDE.md'], after);
   assert.equal(said.length, 1);
+});
+
+const v6Template = (sha = 'v6.9') => spawnSync('git', ['show', `${sha}:templates/CLAUDE.md`], { cwd: KIT_REPO, encoding: 'utf8' });
+
+test('migration: Kim\'s own lines inside old kit sections stay in CLAUDE.md; the kit\'s template lines leave', t => {
+  if (v6Template().status !== 0) return t.skip('tag v6.9 is not in this clone');
+  // A CLAUDE.md as v6.9 setup wrote it, with Kim's lines added in two kit sections and one of his own sections.
+  const tpl = v6Template().stdout.split('\n');
+  const at = h => tpl.findIndex(l => l.startsWith(h)) + 1;
+  tpl.splice(at('## Safety'), 0, '- KIM-SAFETY: never touch the beneficiaries table in prod.');
+  tpl.splice(at('## Git'), 0, '- KIM-GIT: tag releases as vYYYY.MM.');
+  const files = { 'CLAUDE.md': tpl.join('\n') };
+  const io = { exists: r => r in files, read: r => files[r], write: (r, x) => { files[r] = x; }, trash: () => {}, say: () => {}, cfg: {}, defaults: {}, list: () => [], kitHas: () => true };
+  MIGRATIONS.find(x => x.id === 'claude-md-kit-sections').run(io);
+  const md = files['CLAUDE.md'];
+  assert.doesNotMatch(md, /^## (Safety|Git|Router|How we work)/m, 'kit sections gone');
+  assert.match(md, /## Kept from the old kit sections\n[\s\S]*### Safety\n- KIM-SAFETY: never touch the beneficiaries table in prod\.\n[\s\S]*### Git\n- KIM-GIT: tag releases as vYYYY\.MM\./);
+  assert.equal((md.split('## Kept from the old kit sections')[1].match(/^- /gm) || []).length, 2, 'no template line counted as Kim\'s');
+});
+
+test('migration: V6_LINES holds every line the v6.0-v6.9 templates had in the kit sections', t => {
+  if (v6Template().status !== 0) return t.skip('tag v6.9 is not in this clone');
+  const shas = spawnSync('git', ['log', '--format=%H', 'v6.9', '--', 'templates/CLAUDE.md'], { cwd: KIT_REPO, encoding: 'utf8' }).stdout.trim().split('\n');
+  let n = 0;
+  for (const sha of shas) {
+    let inKit = false;
+    for (const l of v6Template(sha).stdout.split('\n')) {
+      if (/^#{1,2} /.test(l)) { inKit = KIT_SECTION.test(l); continue; }
+      if (inKit && l.trim()) { n++; assert.ok(V6_LINES.has(lineHash(l)), `${sha.slice(0, 7)}: ${l.slice(0, 80)}`); }
+    }
+  }
+  assert.ok(n > 100);
+});
+
+test('migration: stale v6 commands in CLAUDE.md and .claude/memory become CLI commands; the ratchet goes', () => {
+  const files = { 'CLAUDE.md': '# App\ndev: npm run dev · all checks: node scripts/check.mjs · e2e: node scripts/check.mjs --e2e · ratchet (report only): node scripts/quality-ratchet.mjs --check --why\n- Run node scripts/quality-ratchet.mjs weekly.\n- mine: node scripts/seed.mjs\n',
+    '.claude/memory/notes.md': 'Delete with `node scripts/trash.mjs x`.\n' };
+  const said = [];
+  const io = { exists: r => r in files, read: r => files[r], write: (r, x) => { files[r] = x; }, trash: () => {}, say: (a, b) => said.push(`${a} ${b}`), list: d => (d === '.claude/memory' ? ['notes.md'] : []) };
+  const m = MIGRATIONS.find(x => x.id === 'claude-md-commands');
+  m.run(io);
+  assert.equal(files['CLAUDE.md'], '# App\ndev: npm run dev · all checks: node .claude/kit/kit.mjs check · e2e: node .claude/kit/kit.mjs check --e2e\n- mine: node scripts/seed.mjs\n');
+  assert.equal(files['.claude/memory/notes.md'], 'Delete with `node .claude/kit/kit.mjs trash x`.\n');
+  assert.equal(said.length, 2);
+  m.run(io);
+  assert.equal(said.length, 2, 'a second run finds nothing');
 });
 
 test('migration: a budget with 7.0-dev keys keeps only the keys v7 knows, and only non-default values', () => {
@@ -350,6 +397,7 @@ test('migration: a budget with 7.0-dev keys keeps only the keys v7 knows, and on
   m.run({ cfg, defaults, say: (a, b) => said.push(`${a} ${b}`) });
   assert.deepEqual(cfg.budget, { stopAt7d: 97 });
   assert.equal(said.length, 1);
+  assert.match(said[0], /kept stopAt7d; dropped normalAt5h, smallBatch, stopAt5h, freshMinutes \(the 5-hour guard is gone/, 'says what was dropped, never "all defaults"');
   m.run({ cfg, defaults, say: (a, b) => said.push(`${a} ${b}`) }); // already v7 keys: nothing to do
   assert.equal(said.length, 1);
 });

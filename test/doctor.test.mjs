@@ -124,3 +124,17 @@ test('doctor: claude not on PATH and cloud sessions only skip the version check'
   assert.match(r2.stdout, /^INFO Claude Code version: `claude` not found on PATH, not checked$/m);
   repo.cleanup();
 });
+
+test('doctor: CLAUDE.md or a note naming a script that is gone (old v6 commands) is a FIX; a script that exists is fine', () => {
+  const repo = setup({ 'scripts/seed.mjs': '// mine\n' });
+  repo.write('CLAUDE.md', '# App\nall checks: node scripts/check.mjs · seed: node scripts/seed.mjs\n');
+  repo.write('.claude/memory/notes.md', 'ratchet (report only): node scripts/quality-ratchet.mjs --check\n');
+  const r = doctor(repo);
+  assert.equal(r.rc, 1);
+  assert.match(r.stdout, /^FIX  stale commands: CLAUDE\.md names scripts\/check\.mjs; \.claude\/memory\/notes\.md names scripts\/quality-ratchet\.mjs \(gone\) -> /m);
+  assert.doesNotMatch(r.stdout, /seed\.mjs/);
+  repo.write('CLAUDE.md', '# App\nall checks: node .claude/kit/kit.mjs check\n');
+  repo.write('.claude/memory/notes.md', 'x\n');
+  assert.doesNotMatch(doctor(repo).stdout, /stale commands/);
+  repo.cleanup();
+});

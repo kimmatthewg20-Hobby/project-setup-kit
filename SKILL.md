@@ -5,13 +5,13 @@ description: Use for /project-setup, or when Kim asks what the kit can do. Sets 
 
 # Project setup
 
-The kit goes into the repo and is committed. Code does the fixed work (`node KIT/tools/kit.mjs install|update|doctor`); this file holds judgement only. Kim's guide: `KIT/kit/.claude/kit/GUIDE.md`.
+The kit goes into the repo and is committed. Code does the fixed work (`node KIT/tools/kit.mjs install|update|doctor`); this file holds judgement only.
 
-**KIT** = the base directory Claude Code shows for this skill (normally `~/.claude/skills/project-setup`). In commands write it as the full absolute path: no `~`, no `$VAR`.
+**KIT** = the base directory Claude Code shows for this skill (normally `~/.claude/skills/project-setup`). In commands: the full absolute path, no `~`, no `$VAR`.
 
 ## Step 0 (every mode, first)
 
-1. `git -C KIT pull --ff-only` (one plain command). If it updated and `git -C KIT diff --stat HEAD@{1} HEAD -- SKILL.md` prints a line: read `KIT/SKILL.md` again and follow it.
+1. `git -C KIT pull --ff-only`. If it updated and `git -C KIT diff --stat HEAD@{1} HEAD -- SKILL.md` prints a line: read `KIT/SKILL.md` again and follow it.
    Offline or failed: say `kit pull failed, using v<VERSION>`, go on. KIT not a git folder: skip it, say so once.
    Never reset, stash, force or merge in KIT: local changes there mean stop and tell Kim.
 2. `KIT/tools/kit.mjs`, `KIT/kit/` and `KIT/VERSION` exist; else stop: the install is broken, Kim clones it again (README).
@@ -78,6 +78,7 @@ A fresh repo gets its hooks at step 11, unlocked by nothing: Setup writes every 
 3. **Doctor:** `node KIT/tools/kit.mjs doctor .`; run each FIX's command or the Setup step that owns it (identity 4, checks 5, REVIEW.md 7, git hooks 9).
 4. **CLAUDE.md:** add missing template sections (Setup 6). Over 20 KB: move feature notes and history word for word into `docs/agents/notes.md` (one `## <area>` each); report sizes before and after.
    A `## Learned rules` line a pattern can catch becomes a learned check (`node .claude/kit/kit.mjs learned --add`).
+   `## Kept from the old kit sections` (Kim's own lines update kept): show it; Kim moves or deletes each.
 5. **Cloud names:** Cloud env block steps 1-3; names not in `.claude/cloud-env.example` are printed in the block marked `# NEW`.
 6. **Commit** the changes (explicit paths): `chore: update Claude Code kit to v<VERSION>`.
 7. **Tell Kim** (6 lines at most): old and new version, what changed (`KIT/CHANGELOG.md`), FIX lines left, start a NEW session.

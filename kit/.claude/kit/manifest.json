@@ -42,7 +42,7 @@
     ".claude/kit/cmd/check.mjs": "4371ce9c9527bf718167cc6ddf0960a44187e84975ad2e69843ad96e5d067c94",
     ".claude/kit/cmd/data.mjs": "085e9d7f278afe0deec3c6876c27ce2f1d2183fcbe3364c37218356cc50dc449",
     ".claude/kit/cmd/deps.mjs": "1a03ad58cad43e27d175e4e142046fcdba3fe3da14e785d672b668e719855c2f",
-    ".claude/kit/cmd/doctor.mjs": "44e89e62d65fb75969cc24f80a31c068745a73fd6912f248c7cd5aec7e1bd9fb",
+    ".claude/kit/cmd/doctor.mjs": "66400d73e3432bfe7da43b4af4a7c73bdc48b135a2cce8edb3487a1d047aa706",
     ".claude/kit/cmd/floor.mjs": "09496cc00507c1edbc25aaf72c958df3c4c2a413ba8a4968102a72fd9b32e757",
     ".claude/kit/cmd/identity.mjs": "ea6b3a832e8f7189037e781cc019c6ae07c6771ba1ef122ed48cb6bf3575b8fa",
     ".claude/kit/cmd/install-tool.mjs": "91b147442db591c869644a931661f437b98a96abd9fe1cb63f988c754f96d6de",

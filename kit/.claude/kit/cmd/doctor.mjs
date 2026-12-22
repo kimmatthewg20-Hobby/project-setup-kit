@@ -2,7 +2,7 @@
 // settings that code cannot see). Exit 1 when any line says FIX.
 //   node .claude/kit/kit.mjs doctor [--platform darwin|linux|win32]   in the repo (cloud sessions too)
 //   node <KIT>/tools/kit.mjs doctor [repo]                           the same, plus the kit version against the KIT clone
-import { readFileSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
@@ -48,6 +48,13 @@ export async function main(argv) {
   }
   const old = OLD_KIT.filter(has);
   if (old.length) fix(`old v6 kit files left: ${old.join(', ')}`, UPDATE);
+
+  // CLAUDE.md and notes that run a script no longer there (the v6 kit commands that update rewrites)
+  let notes = [];
+  try { notes = readdirSync('.claude/memory').filter(f => f.endsWith('.md')).map(f => `.claude/memory/${f}`); } catch {}
+  const stale = ['CLAUDE.md', ...notes].flatMap(rel => [...new Set([...readText(rel).matchAll(/\bnode\s+(?:\.\/)?((?:scripts|\.claude\/tools)\/[\w-]+\.mjs)/g)].map(m => m[1]))]
+    .filter(f => !has(f)).map(f => `${rel} names ${f}`));
+  if (stale.length) fix(`stale commands: ${stale.join('; ')} (gone)`, UPDATE);
 
   // .claude/kit.json and the kit version
   const cfg = config('.');

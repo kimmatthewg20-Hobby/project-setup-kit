@@ -48,6 +48,7 @@ const CAPS = [
   [/^kit\/\.claude\/kit\/manifest\.json$/, 8000], // generated: grows by a line per kit file
   [/^kit\/\.claude\/kit\//, 5200], // kit.mjs, danger.mjs, kit.schema.json, defaults.json
   [/^tools\/kit\.mjs$/, 18700],
+  [/^tools\/migrate\.mjs$/, 12800], // V6_LINES (the v6 template's line hashes) and the CLAUDE.md migrations
   [/^tools\/.*\.mjs$/, 9800],
   [/^kit\//, 35000],
   [/^SKILL\.md$/, K(12)],
