@@ -2,6 +2,7 @@
 // Stop and StopFailure hook, the finish line of a /deliver run (reads state only, never runs checks).
 // Stop: while this session owns a run whose next step is a ticket, ask Claude to go on; after run.stopBlocks continuations with
 // no ticket progress it gives up and writes problems.md (Claude Code's own 8-block cap is the second wall).
+// Silent while a subagent or shell command still runs in the background: its report starts the next turn anyway.
 // StopFailure (an API error, e.g. a usage limit): one line in the run's problems.md, else .claude/state/problems.md.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,6 +21,8 @@ process.stdin.on('data', d => (raw += d)).on('end', async () => {
       return;
     }
     if (!own) return;
+    const busy = t => /^(subagent|shell|workflow|teammate)$/.test(t.type) && !/^(completed|done|failed|killed|stopped|cancell?ed)$/i.test(t.status || '');
+    if ((input.background_tasks || []).some(busy)) return;
     const cfg = config(root).value;
     let usage = {};
     try { usage = JSON.parse(readFileSync(join(root, run.USAGE), 'utf8')); } catch {}

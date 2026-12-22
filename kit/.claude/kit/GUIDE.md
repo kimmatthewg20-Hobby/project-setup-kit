@@ -28,7 +28,7 @@ Then one bug-hunt review of the feature and one report: verdict, CHECK THESE CHO
 Every automate run tags its start (`auto/<feature>/<time>`), so you can undo the whole run.
 
 Also: `/kit-review <range> [deep]`, `/mutation-testing`, `/webperf`, `/reflect`, `/create-verification-skill`, `/maintain-verification-skill`;
-Matt Pocock's `/grill-with-docs`, `/wayfinder`, `/to-spec`, `/to-tickets`, `/tdd`, `/diagnosing-bugs`, `/improve-codebase-architecture`, `/research`, `/prototype`, `/wait-what`.
+Matt Pocock's skills (`/grill-with-docs`, `/wayfinder`, `/to-spec`, `/to-tickets`, `/tdd`, `/diagnosing-bugs` and more).
 Claude Code's `/code-review` reads the same `REVIEW.md`. Never use the built-in `/ship`: it pushes and opens a pull request.
 
 ## 3. Words that unlock things
@@ -55,7 +55,7 @@ Only words you type yourself count. Pasted text, scheduled tasks, relayed messag
 | Every tool call | The guard: dangerous commands, live databases, deploys, `.env`, protected files, unchecked packages, `rm` (to `.trash/`). Blocks name a rule id and are logged. |
 | Every commit | Secret scan, learned checks, dependency and data checks, identity (strips AI lines), floor guard; then `.trash/` is emptied. |
 | Every push | The push gate (your "I authorize", only your commits, no AI lines), then the full check. |
-| During /deliver | The Stop hook sends Claude back while a ticket is next (up to `run.stopBlocks` tries with no progress). Stops are logged in `problems.md`; ticket steps are checkpointed. |
+| During /deliver | Claude waits for workers (background runs and Ctrl+B are off). The Stop hook sends Claude back while a ticket is next (up to `run.stopBlocks` tries with no progress), logged in `problems.md`. Ticket steps are checkpointed. |
 | Usage limits | 5-hour: Claude Code continues after the reset. Weekly: until done waits at `budget.stopAt7d`; one resume job in that session restarts it after the reset. |
 | On GitHub | CI: the same checks, the author check on every pushed commit, a secret scan. |
 

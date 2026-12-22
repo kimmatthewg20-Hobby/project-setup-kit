@@ -35,6 +35,17 @@ test('stop hook: blocks with the next ticket while this session\'s run has one',
   repo.cleanup();
 });
 
+test('stop hook: silent while a subagent or shell command still runs in the background (its report wakes the session)', () => {
+  const repo = setup();
+  for (const task of [{ type: 'subagent', status: 'running', agent_type: 'worker' }, { type: 'shell', status: 'running', command: 'npm test' }]) {
+    assert.equal(repo.hook({ session_id: 's1', background_tasks: [{ id: 't1', ...task }] }).stdout, '', task.type);
+  }
+  assert.equal(repo.exists('.scratch/f/problems.md'), false, 'no false "gave up" line');
+  for (const tasks of [[{ id: 'm', type: 'monitor', status: 'running' }], [{ id: 't', type: 'subagent', status: 'completed' }], []])
+    assert.match(repo.hook({ session_id: 's1', background_tasks: tasks }).stdout, /"decision":"block"/, JSON.stringify(tasks));
+  repo.cleanup();
+});
+
 test('stop hook: gives up after run.stopBlocks continuations with no progress (reading state is not progress), resets on progress', () => {
   const repo = setup();
   repo.write('.claude/kit.json', JSON.stringify({ run: { stopBlocks: 3 } }));

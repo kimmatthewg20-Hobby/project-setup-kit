@@ -12,6 +12,9 @@ test('settings: auto mode (no defaultMode), worktrees from HEAD, long Bash timeo
   assert.deepEqual(s.worktree, { baseRef: 'head' });
   assert.equal(s.env.BASH_DEFAULT_TIMEOUT_MS, '600000');
   assert.equal(s.env.BASH_MAX_TIMEOUT_MS, '1800000');
+  // Claude waits for workers in the one /deliver turn: fork mode off, nothing moved to the background (V-A-1, A-8).
+  assert.equal(s.env.CLAUDE_CODE_FORK_SUBAGENT, '0');
+  assert.equal(s.env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS, '1');
   for (const ev of ['Stop', 'StopFailure']) assert.match(s.hooks[ev][0].hooks[0].command, /run\.sh\\?" stop\.mjs$/);
   const domains = json('merge/settings.local.json').sandbox.network.allowedDomains;
   for (const d of ['*.supabase.co', '*.supabase.com', '*.neon.tech', 'fonts.googleapis.com', 'fonts.gstatic.com']) assert.ok(domains.includes(d), d);
