@@ -71,7 +71,7 @@ Anything broken that you work around or that blocks a ticket (a missing file, a 
    - `stages.review` = ticket: follow kit-review on `HEAD` here; its Importants are fix rounds.
 7. **Doubt** (`stages.doubt` on; risky tickets, `worker-deep` tickets, any Floor-exception): dispatch `doubter` with the CHANGE (`git diff HEAD -- <files>`) and the CONTRACT (the criteria verbatim, plus the REVIEW.md and stack rules that apply). Never the worker's report or your findings.
    Sort each finding: actionable (a fix round, then doubt again), contract misread (drop it; sharpen the ticket's wording), trade-off (name it in the report), noise (drop it). At most `loops.doubtCycles` cycles.
-8. **Fix round:** findings or a red check: `node .claude/kit/kit.mjs run fail <NN> --why "<tags>"`, then dispatch again with only the findings. When it prints BLOCKED: `git checkout -- <its files>`, then `run next`.
+8. **Fix round:** findings or a red check: `node .claude/kit/kit.mjs run fail <NN> --why "<tags>"`, then dispatch again with only the findings. When it prints BLOCKED: put its files back as it says, then `run next`.
 9. **Commit:** `node .claude/kit/kit.mjs run done <NN> --verified "<check> PASS · fast PASS · mutation <before→after (engine) or n/a> · evidence <path or n/a>"`.
    Then `git add` the code, the check file and the ticket file by path, and `git commit -m "<NN>: <title>"` (plus agreed `Floor-exception:` lines). A hook failure is a fix round (`run fail <NN> --why "<hook>"`); never answer the floor guard with a line the gate did not agree to.
 10. **Log:** `node .claude/kit/kit.mjs run log <NN> --type <chore|normal|risky> --tiers "<start>><end worker>" --tags "<tags or ->" --doubt "<n or skip>" --mutation "<before→after% engine or skip>"`.

@@ -251,9 +251,10 @@ export async function main(argv) {
       t.status = 'blocked';
       t.why = `${cap} fix rounds failed${why ? `: ${why}` : ''}`;
       writeStatus(root, t, `blocked (${t.why})`);
+      checkpoint(t.id); // the last attempt too, before its files go back
       release(t);
       save();
-      say(`${t.id} BLOCKED after ${cap} fix rounds (its work is kept in refs/kit/wip/${t.id}). Put its files back, then: run next`);
+      say(`${t.id} BLOCKED after ${cap} fix rounds (its work is kept in refs/kit/wip/${t.id}). Put its files back (git checkout -- <changed files>; node .claude/kit/kit.mjs trash <new files>), then: run next`);
     }
     t.status = 'red';
     checkpointed(t, `${t.id} fix round ${t.rounds} of ${cap}${why ? ` (${why})` : ''}`);

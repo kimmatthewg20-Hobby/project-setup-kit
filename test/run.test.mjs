@@ -122,6 +122,20 @@ test('run fail on a done ticket with no commit (a commit hook failed): a counted
   c.cleanup();
 });
 
+test('run fail: BLOCKED checkpoints the last attempt first, so its work really is kept', () => {
+  const repo = setup({ kitJson: { loops: { fixRounds: 1 } } });
+  repo.run('start', '.scratch/f');
+  repo.write('src/a.js', 'v1\n'); repo.run('red', '01');
+  repo.write('src/a.js', 'v2\n'); repo.run('fail', '01');
+  repo.write('src/a.js', 'v3\n'); repo.write('src/new.js', 'n\n');
+  const r = repo.run('fail', '01');
+  assert.match(r.stdout, /BLOCKED after 1 fix rounds \(its work is kept in refs\/kit\/wip\/01\)/);
+  assert.match(r.stdout, /trash/, 'says how to clear new untracked files too');
+  assert.equal(repo.git('show', 'refs/kit/wip/01:src/a.js').stdout, 'v3\n');
+  assert.equal(repo.git('show', 'refs/kit/wip/01:src/new.js').stdout, 'n\n');
+  repo.cleanup();
+});
+
 test('run blocked: needs a reason; a finished run started again retries blocked tickets', () => {
   const repo = setup({ tickets: { '01-a': ticket('01', 'First') } });
   repo.run('start', '.scratch/f');
