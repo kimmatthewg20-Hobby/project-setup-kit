@@ -62,7 +62,7 @@ test('doctor via tools/kit.mjs compares with the KIT version and says how to fix
 test('doctor: broken setups give the exact FIX command', () => {
   const repo = setup({ 'supabase/config.toml': '' });
   repo.write('.claude/skills/fix/SKILL.md', 'changed\n');
-  repo.write('.claude/kit.json', JSON.stringify({ version: JSON.parse(repo.read('.claude/kit.json')).version, usageGuard: { normalAt5h: 80 }, swarm: 'yes' }));
+  repo.write('.claude/kit.json', JSON.stringify({ version: JSON.parse(repo.read('.claude/kit.json')).version, usageGuard: { normalAt5h: 80 }, swarm: 'yes', checks: { tset: 'x' } }));
   repo.git('config', 'user.email', 'someone@else.dev');
   repo.git('config', '--unset', 'core.hooksPath');
   writeFileSync(repo.path('.githooks/pre-push'), 'node scripts/push-gate.mjs\n');
@@ -79,12 +79,13 @@ test('doctor: broken setups give the exact FIX command', () => {
     assert.ok(line, `no FIX line for ${re}\n${r.stdout}`);
     assert.ok(line.endsWith(`-> ${cmd}`), line);
   };
-  const UPDATE = 'node ~/.claude/skills/project-setup/tools/kit.mjs update .';
+  const UPDATE = '/project-setup update'; // what Kim types (the in-repo doctor does not know where the kit lives)
   fixLine(/Claude Code 2\.1\.100 is older/, 'claude update');
   fixLine(/1 kit file\(s\) missing or changed: \.claude\/skills\/fix\/SKILL\.md/, UPDATE);
   fixLine(/old v6 kit files left: scripts\/push-gate\.mjs/, UPDATE);
   fixLine(/kit\.json has v6 keys \(usageGuard\)/, UPDATE);
-  fixLine(/swarm: "yes" is string, expected boolean/, 'edit .claude/kit.json (it is protected: Kim edits it)');
+  fixLine(/swarm: "yes" is string, expected boolean/, 'set "swarm" in .claude/kit.json to a valid value, or delete it for the default (protected: Kim says "I authorize")');
+  fixLine(/checks\.tset: unknown key/, 'delete "checks.tset" from .claude/kit.json (protected: Kim says "I authorize")');
   fixLine(/git user\.email is "someone@else\.dev"/, `git config user.email "${KIM.email}"`);
   fixLine(/git hooks off/, 'git config core.hooksPath .githooks');
   fixLine(/git hooks: pre-push lacks push-gate, check/, UPDATE);
@@ -110,9 +111,10 @@ test('doctor: no identity, no hooks at all, a repo with no checks, and the Mac s
   const r = doctor(repo, '2.1.400', ['--platform', 'darwin']);
   assert.equal(r.rc, 1);
   assert.match(r.stdout, /^FIX  \.claude\/identity\.json missing .* -> \/project-setup \(it asks once\)$/m);
-  assert.match(r.stdout, /^FIX  git hooks not installed .* -> node .*update \.$/m);
-  assert.match(r.stdout, /^FIX  no format, lint, typecheck or test step/m);
-  assert.match(r.stdout, /^FIX  Mac sandbox: .* -> node .*update \. --sandbox$/m);
+  assert.match(r.stdout, /^FIX  git hooks not installed .* -> \/project-setup update$/m);
+  assert.match(r.stdout, /^FIX  no format, lint, typecheck or test step.* -> add "checks": \{"test": "<your test command>"\} to \.claude\/kit\.json/m);
+  assert.match(r.stdout, /^FIX  Mac sandbox: .* -> \/project-setup update$/m);
+  assert.doesNotMatch(r.stdout, /~\//, 'no ~ path in a FIX command');
   repo.cleanup();
 });
 

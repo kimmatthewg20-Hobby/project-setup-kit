@@ -18,7 +18,7 @@ export async function main(argv) {
   const KIT = args.values['--kit'];
   const platform = args.values['--platform'] || process.platform;
   const cloud = process.env.CLAUDE_CODE_REMOTE === 'true';
-  const UPDATE = `node ${KIT || '~/.claude/skills/project-setup'}/tools/kit.mjs update .`;
+  const UPDATE = KIT ? `node ${KIT}/tools/kit.mjs update .` : '/project-setup update'; // in the repo: what Kim types
   const lines = [];
   const pass = what => lines.push(`PASS ${what}`);
   const fix = (what, cmd) => lines.push(`FIX  ${what} -> ${cmd}`);
@@ -60,7 +60,12 @@ export async function main(argv) {
   const cfg = config('.');
   const legacy = cfg.errors.filter(e => LEGACY_KEYS.test(e));
   if (legacy.length) fix(`.claude/kit.json has v6 keys (${legacy.map(e => e.split(' ')[1].replace(/:$/, '')).join(', ')})`, UPDATE);
-  for (const e of cfg.errors.filter(e => !LEGACY_KEYS.test(e)).slice(0, 5)) fix(e, 'edit .claude/kit.json (it is protected: Kim edits it)');
+  const LOCK = '(protected: Kim says "I authorize")';
+  for (const e of cfg.errors.filter(e => !LEGACY_KEYS.test(e)).slice(0, 5)) {
+    const key = (e.match(/^\.claude\/kit\.json ([^:\s]+):/) || [])[1];
+    fix(e, !key ? `rewrite .claude/kit.json as one valid JSON object ${LOCK}` : /: unknown key$/.test(e) ? `delete "${key}" from .claude/kit.json ${LOCK}`
+      : `set "${key}" in .claude/kit.json to a valid value, or delete it for the default ${LOCK}`);
+  }
   if (!cfg.errors.length) pass('.claude/kit.json valid');
   const repoVersion = readJson('.claude/kit.json').version;
   if (manifest && repoVersion !== manifest.version) fix(`.claude/kit.json says v${repoVersion || '?'}, the installed files are v${manifest.version}`, UPDATE);
@@ -119,13 +124,13 @@ export async function main(argv) {
     const sb = readJson('.claude/settings.local.json').sandbox || {};
     const deny = (sb.filesystem && sb.filesystem.denyRead) || [];
     sb.enabled && sb.failIfUnavailable && deny.includes('~/.config/project-setup-kit') ? pass('Mac sandbox on, fails closed, unlock key unreadable')
-      : fix('Mac sandbox: needs enabled, failIfUnavailable and ~/.config/project-setup-kit in denyRead', `${UPDATE} --sandbox`);
+      : fix('Mac sandbox: needs enabled, failIfUnavailable and the unlock key folder in denyRead', KIT ? `${UPDATE} --sandbox` : UPDATE);
   }
 
   // Checks, REVIEW.md, .gitignore
   const list = spawnSync(process.execPath, ['.claude/kit/kit.mjs', 'check', '--list'], { encoding: 'utf8', timeout: 60000 });
-  if (list.status !== 0) fix('check --list failed (see node .claude/kit/kit.mjs check --list)', 'node .claude/kit/kit.mjs check --list');
-  else if (/^WARNING: no format/m.test(list.stdout)) fix('no format, lint, typecheck or test step: a full check fails', 'name them in .claude/kit.json "checks" (Kim edits it)');
+  if (list.status !== 0) fix(`check --list failed: ${(list.stdout + list.stderr).trim().split('\n')[0].slice(0, 120)}`, 'fix the .claude/kit.json lines above, then node .claude/kit/kit.mjs check --list');
+  else if (/^WARNING: no format/m.test(list.stdout)) fix('no format, lint, typecheck or test step: a full check fails', `add "checks": {"test": "<your test command>"} to .claude/kit.json, or "allowNone": true in checks for a repo with no code ${LOCK}`);
   else pass(`checks: ${list.stdout.split('\n').filter(l => /^(format|lint|typecheck|test)\b/.test(l)).map(l => l.split(/\s+/)[0]).join(', ') || 'allowNone'}`);
   has('REVIEW.md') ? pass('REVIEW.md present') : fix('REVIEW.md missing (the review rules)', UPDATE);
   const gi = readText('.gitignore').split('\n').map(l => l.trim());
