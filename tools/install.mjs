@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // project-setup v6.1: copy the kit files into a repo, byte for byte. The skill runs it from the repo root:
-//   node <KIT>/tools/install.mjs .                     copy every file in files/kit/ (new or changed ones only)
+//   node <KIT>/tools/install.mjs .                     copy every file in kit/ (new or changed ones only)
 //   node <KIT>/tools/install.mjs . --dry-run           list what would change, write nothing
-//   node <KIT>/tools/install.mjs . --only a,b          only paths under these prefixes (e.g. .claude/hooks,scripts)
+//   node <KIT>/tools/install.mjs . --only a,b          only paths under these prefixes (e.g. .claude/hooks,.claude/kit)
 //   node <KIT>/tools/install.mjs . --check             exit 1 if any kit file in the repo differs from the kit (Check mode)
-// Never touches settings (the skill merges files/merge/), CLAUDE.md or notes. Keeps an existing scripts/learned-checks.json
+// Never touches settings (the skill merges merge/), CLAUDE.md or notes. Keeps an existing .claude/learned-checks.json
 // (its rules are the repo's own). Makes the hooks executable. Writes the kit version into .claude/kit.json.
 // Prints one line per file (NEW, UPDATED, SAME, KEPT) and a summary. Exit 2 = could not run (never read as done).
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync, mkdirSync, chmodSync } from 'node:fs';
@@ -16,7 +16,7 @@ const flag = f => argv.includes(f);
 const listArg = f => (flag(f) ? String(argv[argv.indexOf(f) + 1] || '').split(',').filter(Boolean) : []);
 const target = resolve(argv.find((a, i) => !a.startsWith('--') && argv[i - 1] !== '--only') || '.');
 const KIT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const SRC = join(KIT, 'files', 'kit');
+const SRC = join(KIT, 'kit');
 const bail = m => { console.error(`install: ${m}`); process.exit(2); };
 if (!existsSync(SRC)) bail(`kit files missing at ${SRC} (broken install: clone the kit again)`);
 if (!existsSync(join(target, '.git'))) bail(`${target} is not the root of a git repo`);
@@ -24,8 +24,8 @@ if (resolve(target) === resolve(KIT)) bail('refusing to install the kit into its
 const version = readFileSync(join(KIT, 'VERSION'), 'utf8').trim();
 const only = listArg('--only').map(p => p.replace(/\\/g, '/').replace(/\/$/, ''));
 const dry = flag('--dry-run'), check = flag('--check');
-const KEEP_IF_PRESENT = new Set(['scripts/learned-checks.json']);
-const EXECUTABLE = /^\.claude\/hooks\/[^/]+\.(js|sh)$/;
+const KEEP_IF_PRESENT = new Set(['.claude/learned-checks.json']);
+const EXECUTABLE = /^\.claude\/(hooks\/[^/]+\.(mjs|sh)|kit\/kit\.mjs)$/;
 
 const walk = dir => readdirSync(dir).flatMap(n => { const p = join(dir, n); return statSync(p).isDirectory() ? walk(p) : [p]; });
 const files = walk(SRC).map(p => relative(SRC, p).split(sep).join('/')).sort()

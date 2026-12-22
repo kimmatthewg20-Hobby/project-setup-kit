@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "model": "sonnet",
+  "effortLevel": "medium",
+  "outputStyle": "Caveman",
+  "fallbackModel": ["opus", "sonnet"],
+  "attribution": { "commit": "", "pr": "", "sessionUrl": false },
+  "includeCoAuthoredBy": false,
+  "statusLine": { "type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" statusline.mjs", "refreshInterval": 60 },
+  "permissions": {
+    "defaultMode": "acceptEdits",
+    "allow": [
+      "Bash(git *)", "Bash(npm *)", "Bash(npx *)", "Bash(node .claude/kit/kit.mjs *)",
+      "Bash(node .claude/skills/verify-*)", "Bash(node -e *)", "Bash(node --version)", "Bash(pnpm *)", "Bash(yarn *)",
+      "Bash(supabase *)", "Bash(mkdir *)", "Bash(chmod +x *)", "Bash(printf *)", "Bash(echo *)",
+      "Bash(cargo *)", "Bash(rustup component *)", "Bash(go *)", "Bash(gofmt *)", "Bash(python3 -m pytest *)", "Bash(pytest *)",
+      "Bash(ruff *)", "Bash(mypy *)", "Bash(uv *)", "Bash(uvx *)", "Bash(bun *)", "Bash(bunx *)",
+      "Bash(pip install *)", "Bash(pip3 install *)", "Bash(python3 -m pip install *)", "Bash(pipx *)", "Bash(poetry add *)",
+      "Bash(brew install *)", "Bash(brew info *)", "Bash(brew list *)", "Bash(brew search *)", "Bash(brew update)", "Bash(brew tap *)",
+      "Bash(rustup *)", "Bash(winget install *)", "Bash(apt-get install *)", "Bash(apt-get update)"
+    ],
+    "deny": ["Read(./.env)", "Read(./.env.*)", "Read(**/*.pem)", "Read(**/*.key)"]
+  },
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" session.mjs", "timeout": 600 }] }
+    ],
+    "SessionEnd": [
+      { "hooks": [{ "type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" session.mjs --end" }] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" prompt.mjs" }] }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit|Read|Grep|Glob",
+        "hooks": [{ "type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" guard.mjs || exit 2" }]
+      }
+    ]
+  }
+}
