@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeRepo } from './helpers.mjs';
+
+const pkg = test => JSON.stringify({ type: 'module', scripts: { test } });
+
+test('check --list: the steps this repo has and where each comes from', () => {
+  const repo = makeRepo({ files: { 'package.json': pkg('node --test') } });
+  const r = repo.kit(['check', '--list']);
+  assert.equal(r.rc, 0);
+  assert.match(r.stdout, /^stacks: node$/m);
+  assert.match(r.stdout, /^test +npm run test +\(package\.json "test" script\)$/m);
+  assert.match(r.stdout, /^learned +node \.claude\/kit\/kit\.mjs learned/m);
+  assert.match(r.stdout, /^floor +node \.claude\/kit\/kit\.mjs floor --worktree/m);
+  repo.cleanup();
+});
+
+test('check --list: a Rust repo gets the cargo steps (or a MISSING step when cargo is absent)', () => {
+  const repo = makeRepo({ files: { 'Cargo.toml': '[package]\nname = "a"\nversion = "0.1.0"\n' } });
+  const r = repo.kit(['check', '--list']);
+  assert.equal(r.rc, 0);
+  assert.match(r.stdout, /^stacks: rust$/m);
+  assert.match(r.stdout, /^test +(cargo test --manifest-path Cargo\.toml --workspace|MISSING)/m);
+  repo.cleanup();
+});
+
+test('check: red tests fail the run, green ones pass it', () => {
+  const repo = makeRepo({ files: { 'package.json': pkg('node -e "process.exit(3)"') } });
+  const red = repo.kit(['check', '--only', 'test']);
+  assert.equal(red.rc, 1);
+  assert.match(red.stdout, /FAIL test \(exit 3/);
+  repo.write('package.json', pkg('node -e "process.exit(0)"'));
+  const green = repo.kit(['check', '--only', 'test']);
+  assert.equal(green.rc, 0, green.out);
+  assert.match(green.stdout, /PASS test/);
+  repo.cleanup();
+});
+
+test('check: nothing checked is not green', () => {
+  const repo = makeRepo({ files: { 'README.md': '# a\n' } });
+  const r = repo.kit(['check']);
+  assert.equal(r.rc, 1);
+  assert.match(r.stdout, /FAIL checks: no format, lint, typecheck or test step found/);
+  repo.cleanup();
+});
+
+test('check: kit.json overrides steps; a typo in kit.json stops the run (exit 2) instead of adding a step', () => {
+  const repo = makeRepo({ files: { 'package.json': pkg('node -e "process.exit(1)"') } });
+  repo.write('.claude/kit.json', JSON.stringify({ checks: { test: 'node -e process.exit(0)' } }));
+  assert.equal(repo.kit(['check', '--only', 'test']).rc, 0);
+  repo.write('.claude/kit.json', JSON.stringify({ checks: { tset: 'echo hi', test: 'true' } }));
+  const r = repo.kit(['check']);
+  assert.equal(r.rc, 2);
+  assert.match(r.stderr, /checks\.tset: unknown key/);
+  repo.cleanup();
+});
