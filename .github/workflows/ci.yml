@@ -36,4 +36,5 @@ jobs:
       - name: Guard cases (hooks and push gate)
         run: node test/guard-suite.mjs
       - name: Benchmark self-test (offline; no model calls)
+        if: matrix.node == 22 # the seed app needs Node 22 (its engines field)
         run: npm ci --prefix bench/seed --no-audit --no-fund && node bench/selftest.mjs

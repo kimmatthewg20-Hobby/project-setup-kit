@@ -52,8 +52,8 @@ const CAPS = [
   [/^kit\/\.claude\/kit\/kit\.schema\.json$/, 6000], // every key's description (the guide's table text) lives here
   [/^kit\/\.claude\/kit\//, 5200], // kit.mjs, danger.mjs, kit.schema.json, defaults.json
   [/^tools\/kit\.mjs$/, 18700],
-  [/^tools\/migrate\.mjs$/, 12800],
-  [/^tools\/lint-kit\.mjs$/, 10600], // rules 7 and 8 (v6.9's guard heuristic, one source for numbers) // V6_LINES (the v6 template's line hashes) and the CLAUDE.md migrations
+  [/^tools\/migrate\.mjs$/, 12800], // V6_LINES (the v6 template's line hashes) and the CLAUDE.md migrations
+  [/^tools\/lint-kit\.mjs$/, 11000], // rules 7 and 8 (v6.9's guard heuristic, one source for numbers)
   [/^tools\/.*\.mjs$/, 9800],
   [/^kit\//, 35000],
   [/^SKILL\.md$/, K(12)],
