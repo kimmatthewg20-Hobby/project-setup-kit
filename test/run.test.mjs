@@ -30,6 +30,19 @@ test('run start: refuses while the smoke check is red, writes no run.json, and s
   repo.cleanup();
 });
 
+test('run start refused on another folder: the old run is no longer active, so later run commands cannot touch it', () => {
+  const repo = setup();
+  repo.run('start', '.scratch/f');
+  repo.write('package.json', pkg('node -e "process.exit(3)"'));
+  repo.write('.scratch/g/issues/01-x.md', ticket('01', 'Other'));
+  assert.equal(repo.run('start', '.scratch/g').rc, 1);
+  const r = repo.run('red', '01');
+  assert.equal(r.rc, 2, r.out);
+  assert.match(r.stdout, /no run here/);
+  assert.equal(repo.state().tickets[0].status, 'todo', ".scratch/f's ticket 01 untouched");
+  repo.cleanup();
+});
+
 test('run: start, next in number order with Blocked by, red/green/done, commit recorded, DONE', () => {
   const repo = setup();
   const s = repo.run('start', '.scratch/f');

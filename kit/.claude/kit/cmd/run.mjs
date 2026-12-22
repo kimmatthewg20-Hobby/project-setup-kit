@@ -156,6 +156,7 @@ export async function main(argv) {
     if (smoke.status !== 0) {
       const fail = `${smoke.stdout || ''}${smoke.stderr || ''}`.split('\n').filter(l => /FAIL|MISSING|error/i.test(l)).slice(0, 3).join(' · ') || `exit ${smoke.status}`;
       problem(root, folder, `run start refused: smoke check (check --fast) is red: ${fail}`);
+      writeJson(ACTIVE, {}); // no run is active now: later run commands must not act on an older folder
       say(`refused: the smoke check (check --fast) is red before any ticket, so nothing would be proven. ${fail}. Fix it or tell Kim (problems.md).`, 1);
     }
     const head = (git(['rev-parse', 'HEAD']) || '').trim() || null;
@@ -164,7 +165,7 @@ export async function main(argv) {
       if (prev && !(finished && prev.status === 'blocked')) return { ...prev, title: t.title, deps: t.deps, file: t.file };
       return { id: t.id, file: t.file, title: t.title, deps: t.deps, status: t.mdStatus === 'done' ? 'done' : 'todo', rounds: 0 };
     });
-    if (!tickets.length) say(`refused: no tickets in ${folder}/issues/`, 1);
+    if (!tickets.length) { writeJson(ACTIVE, {}); say(`refused: no tickets in ${folder}/issues/`, 1); }
     const run = { folder, session, startCommit: (old && old.startCommit) || head, mode: cfg().swarm && !(old && !finished && old.rateLimited) ? 'swarm' : 'normal', rateLimited: !!(old && !finished && old.rateLimited),
       startedAt: (old && old.startedAt) || Date.now(), current: (old && old.current) || null, tickets, finishDone: old && !finished ? old.finishDone || [] : [] };
     writeJson(join(folder, 'run.json'), run);
