@@ -29,9 +29,9 @@
   "files": {
     ".claude/KIT-GUIDE.md": "5e71e7bd50a4e09ac65f47fd590213da2277a61625c01f1086e1725458e1e3bd",
     ".claude/agents/Explore.md": "bfc6301d48b7bb975dcce267368d0058a730aaf9e50558ebfedf9f136c01b385",
-    ".claude/agents/doubter.md": "6387437359bcf006fdb43d0c660dcbb4a2ffb3fbbb2de2de5d6e8e15ea499898",
-    ".claude/agents/worker-deep.md": "081618351e20ff5de8f1551fb4fe6f04cfed0955751343bab1c65f2044e92086",
-    ".claude/agents/worker.md": "2e850c0c0492570e0fe6aac0d7346b8c0c27b116c9486248eedafdea2230d016",
+    ".claude/agents/doubter.md": "a9ae5dda11e311abee0ae975b1b8a175ae888f471fbf57fca4afd92bf8f81d75",
+    ".claude/agents/worker-deep.md": "f9d4eabb4f1572e87c0e7a461882b1ba3118fb5a04d613b82225b483941275f4",
+    ".claude/agents/worker.md": "dbb9337fab5f99d93403fedc758f6fade9c16fda1512b608bab8d3f5661b39df",
     ".claude/hooks/guard.mjs": "df12698d020e5a058b30fbfbd5625f3eb0aed05f0b970803f080a8723e369560",
     ".claude/hooks/prompt.mjs": "18e154bfec7777befdc11f80cd531f5d75913a66b37e50f9ebefb56c22f69caf",
     ".claude/hooks/run.sh": "3435eb7f884f7db402d6c71e671baa9916d2f87db38052c001c2a559dd7af3bb",
