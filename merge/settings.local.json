@@ -5,7 +5,8 @@
     "allowUnsandboxedCommands": false,
     "excludedCommands": ["git push *", "git fetch", "git fetch origin *", "git pull --ff-only", "git pull --ff-only origin *",
       "supabase start", "supabase stop", "supabase status", "git -C <KIT> pull --ff-only", "node <KIT>/tools/kit.mjs *",
-      "brew install *", "brew tap *", "brew update", "node .claude/kit/kit.mjs install-tool *", "rustup *"],
+      "brew install *", "brew tap *", "brew update", "node .claude/kit/kit.mjs install-tool *",
+      "rustup component add *", "rustup target add *", "rustup toolchain install *", "rustup update"],
     "filesystem": {
       "denyWrite": ["./.claude/hooks", "./.claude/kit", "./.claude/agents", "./.claude/rules", "./.claude/output-styles", "./.claude/tools",
         "./.githooks", "./.husky", "./.github/workflows", "./.claude/loop.md"],

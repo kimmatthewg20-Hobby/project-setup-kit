@@ -160,9 +160,9 @@ The guard blocks live databases and deploys; connector write tools are denied. P
 | CLI on the Mac | Everything: sandbox, status line with usage. |
 | Desktop app (Mac) | Same kit. Tick **Auto-continue when limits reset** once. No status line, so the kit cannot see weekly use: a run goes to the limit, then auto-continue resumes it. |
 | Cloud (claude.ai/code) | Nothing to install. Only pushed work arrives. No `.env`: variables come from the environment (`/project-setup cloud-env`). Push: "ship it, I authorize" or the backup push. |
-| Windows | Untested. Needs Node and Git for Windows (hooks run through its `sh`). No sandbox. |
+| Windows | Untested. Needs Node and Git for Windows (hooks and Bash use its `sh`; PowerShell tool off). No sandbox. |
 
-Machines share the kit, specs and notes through git: push on one, `git pull` on the other.
+Machines share the kit, specs and notes through git: push, then pull elsewhere.
 
 ## 10. GitHub shows only you
 

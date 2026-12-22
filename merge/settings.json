@@ -6,7 +6,7 @@
   "fallbackModel": ["opus", "sonnet"],
   "attribution": { "commit": "", "pr": "", "sessionUrl": false },
   "includeCoAuthoredBy": false,
-  "env": { "BASH_DEFAULT_TIMEOUT_MS": "600000", "BASH_MAX_TIMEOUT_MS": "1800000" },
+  "env": { "BASH_DEFAULT_TIMEOUT_MS": "600000", "BASH_MAX_TIMEOUT_MS": "1800000", "CLAUDE_CODE_USE_POWERSHELL_TOOL": "0" },
   "worktree": { "baseRef": "head" },
   "statusLine": { "type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" statusline.mjs", "refreshInterval": 60 },
   "permissions": {
@@ -14,21 +14,23 @@
       "Bash(git *)", "Bash(npm *)", "Bash(npx *)", "Bash(node .claude/kit/kit.mjs *)",
       "Bash(node .claude/skills/verify-*)", "Bash(node --version)", "Bash(pnpm *)", "Bash(yarn *)",
       "Bash(supabase start)", "Bash(supabase stop)", "Bash(supabase status)", "Bash(supabase migration new *)", "Bash(mkdir *)", "Bash(chmod +x *)", "Bash(printf *)", "Bash(echo *)",
-      "Bash(cargo *)", "Bash(rustup component *)", "Bash(go *)", "Bash(gofmt *)", "Bash(python3 -m pytest *)", "Bash(pytest *)",
+      "Bash(cargo *)", "Bash(rustup component add *)", "Bash(rustup target add *)", "Bash(go *)", "Bash(gofmt *)", "Bash(python3 -m pytest *)", "Bash(pytest *)",
       "Bash(ruff *)", "Bash(mypy *)", "Bash(uv *)", "Bash(uvx *)", "Bash(bun *)", "Bash(bunx *)",
       "Bash(pip install *)", "Bash(pip3 install *)", "Bash(python3 -m pip install *)", "Bash(pipx *)", "Bash(poetry add *)",
       "Bash(brew install *)", "Bash(brew info *)", "Bash(brew list *)", "Bash(brew search *)", "Bash(brew update)", "Bash(brew tap *)",
-      "Bash(rustup *)", "Bash(winget install *)", "Bash(apt-get install *)", "Bash(apt-get update)"
+      "Bash(rustup toolchain install *)", "Bash(rustup update)", "Bash(rustup show)", "Bash(winget install *)", "Bash(apt-get install *)", "Bash(apt-get update)"
     ],
     "ask": ["Bash(git push *)"],
     "deny": [
-      "Read(**/.env)", "Read(**/.env.*)", "Read(!**/.env.example)", "Read(**/*.pem)", "Read(**/*.key)", "Read(~/.config/project-setup-kit/**)",
+      "PowerShell", "Read(**/.env)", "Read(**/.env.*)", "Read(!**/.env.example)", "Read(**/*.pem)", "Read(**/*.key)", "Read(~/.config/project-setup-kit/**)",
       "Edit(/.claude/kit/**)", "Edit(/.claude/hooks/**)", "Edit(/.claude/agents/**)", "Edit(/.claude/rules/**)", "Edit(/.claude/output-styles/**)",
       "Edit(/.husky/**)", "Edit(/.githooks/**)",
-      "mcp__*__execute_sql", "mcp__*__apply_migration", "mcp__*__run_sql*", "mcp__*__delete_*", "mcp__*__deploy*", "mcp__*__create_deployment",
+      "mcp__*__execute_sql", "mcp__*__apply_migration", "mcp__*__run_sql*", "mcp__*__*delete*", "mcp__*__deploy*", "mcp__*__create_deployment",
       "mcp__*__create_project", "mcp__*__reset_*", "mcp__*__restore_*", "mcp__*__merge_branch", "mcp__*__rebase_branch", "mcp__*__pause_project",
       "mcp__*__create_project_env", "mcp__*__edit_project_env", "mcp__*__create_edge_function_secret", "mcp__*__complete_database_migration",
-      "mcp__*__request_promote", "mcp__*__request_rollback"
+      "mcp__*__request_promote", "mcp__*__request_rollback", "mcp__*__set_*", "mcp__*__call_api", "mcp__*__finalize_*", "mcp__*__complete_query_tuning", "mcp__*__complete_rolling_release",
+      "mcp__*__revoke_*", "mcp__*__rotate_*", "mcp__*__suspend_*", "mcp__*__update_project*", "mcp__*__run_notebook", "mcp__*__assign_alias",
+      "mcp__*__replace_domain_dns_records", "mcp__*__buy_*", "mcp__*__github_*"
     ]
   },
   "hooks": {
@@ -49,7 +51,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit|Read|Grep|Glob|CronCreate|ScheduleWakeup|SendMessage|RemoteTrigger|mcp__.*__(send_message|send_later|create_trigger|update_trigger|fire_trigger)",
+        "matcher": "Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|Read|Grep|Glob|Agent|CronCreate|ScheduleWakeup|SendMessage|RemoteTrigger|mcp__.*__(send_message|send_later|create_trigger|update_trigger|fire_trigger)",
         "hooks": [{ "type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" guard.mjs || exit 2" }]
       }
     ]

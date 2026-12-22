@@ -140,7 +140,8 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
   const isGitignore = p => /^(\.\/)?\.gitignore$/i.test(norm(p));
   const keyMsg = 'the kit\'s unlock key or signed unlocks (~/.config/project-setup-kit). Only the prompt hook uses them.';
 
-  // Tools that carry a prompt or a message (scheduled tasks, wake-ups, messages to sessions): never the unlock words.
+  if (tool === 'PowerShell') no('powershell', 'the PowerShell tool (the kit turns it off: its commands would skip these checks). Use Bash (Git Bash on Windows).');
+  // Tools that carry a prompt or a message (scheduled tasks, wake-ups, messages to sessions, subagents): never the unlock words.
   if (tool !== 'Bash' && !FILE_TOOLS.test(tool)) {
     if (strings(ti).some(s => UNLOCK_WORDS.test(s)))
       no('prompt-unlock', `a scheduled or relayed prompt that says "I authorize" or starts /project-setup (${tool}). Only Kim's own typed message unlocks.`);

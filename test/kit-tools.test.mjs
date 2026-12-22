@@ -263,10 +263,10 @@ test('update twice: the second run changes nothing', () => {
 
 // v6.9 wrote these; v7 dropped them because they let Claude reach live systems, global installs or .env files in subfolders.
 const V69_DROPPED = {
-  allow: ['Bash(supabase *)', 'Bash(node -e *)'],
-  deny: ['Read(./.env)', 'Read(./.env.*)'],
+  allow: ['Bash(supabase *)', 'Bash(node -e *)', 'Bash(rustup *)', 'Bash(rustup component *)'],
+  deny: ['Read(./.env)', 'Read(./.env.*)', 'mcp__*__delete_*'],
   excluded: ['git fetch *', 'git pull *', 'supabase *', 'docker *', 'npm install -g *', 'npm i -g *', 'npm install --global *',
-    'pnpm add -g *', 'cargo install *', 'pipx install *', 'uv tool install *', 'go install *'],
+    'pnpm add -g *', 'cargo install *', 'pipx install *', 'uv tool install *', 'go install *', 'rustup *'],
 };
 test('update: a v6.9 repo loses the settings entries v7 dropped and gets the new ask, deny and sandbox entries', () => {
   const repo = v69Repo();
@@ -286,7 +286,8 @@ test('update: a v6.9 repo loses the settings entries v7 dropped and gets the new
   assert.ok(s.permissions.allow.includes('Bash(make *)')); // Kim's own entries stay
   assert.ok(l.sandbox.excludedCommands.includes('make deploy-local'));
   assert.deepEqual(s.permissions.ask, ['Bash(git push *)']);
-  for (const v of ['Read(**/.env)', 'Read(**/.env.*)', 'Read(!**/.env.example)', 'Edit(/.claude/kit/**)', 'mcp__*__execute_sql']) assert.ok(s.permissions.deny.includes(v), v);
+  for (const v of ['Read(**/.env)', 'Read(**/.env.*)', 'Read(!**/.env.example)', 'Edit(/.claude/kit/**)', 'mcp__*__execute_sql', 'PowerShell', 'mcp__*__github_*']) assert.ok(s.permissions.deny.includes(v), v);
+  assert.ok(l.sandbox.filesystem.denyWrite.includes('./.claude/hooks'));
   assert.ok(s.permissions.allow.includes('Bash(supabase start)'));
   assert.equal(s.worktree.baseRef, 'head');
   assert.equal(l.sandbox.failIfUnavailable, true);

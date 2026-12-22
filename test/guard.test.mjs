@@ -48,12 +48,12 @@ test('settings: push asks Kim, connector writes and kit folders are denied, the 
   const s = JSON.parse(readFileSync(join(KIT_REPO, 'merge/settings.json'), 'utf8'));
   const local = JSON.parse(readFileSync(join(KIT_REPO, 'merge/settings.local.json'), 'utf8'));
   assert.deepEqual(s.permissions.ask, ['Bash(git push *)']);
-  for (const rule of ['mcp__*__execute_sql', 'mcp__*__apply_migration', 'mcp__*__run_sql*', 'mcp__*__delete_*', 'mcp__*__deploy*', 'mcp__*__create_project',
+  for (const rule of ['mcp__*__execute_sql', 'mcp__*__apply_migration', 'mcp__*__run_sql*', 'mcp__*__*delete*', 'mcp__*__deploy*', 'mcp__*__create_project',
     'mcp__*__reset_*', 'mcp__*__restore_*', 'Read(**/.env)', 'Read(**/.env.*)', 'Edit(/.claude/kit/**)', 'Edit(/.claude/hooks/**)'])
     assert.ok(s.permissions.deny.includes(rule), rule);
   assert.ok(!s.permissions.allow.some(r => /^Bash\((supabase|node -e) \*\)$/.test(r)), 'no blanket supabase or node -e allow');
   const matcher = new RegExp(`^(${s.hooks.PreToolUse[0].matcher})$`);
-  for (const tool of ['Bash', 'Write', 'CronCreate', 'ScheduleWakeup', 'SendMessage', 'RemoteTrigger', 'mcp__claude-code-remote__send_message']) assert.match(tool, matcher);
+  for (const tool of ['Bash', 'PowerShell', 'Agent', 'Write', 'CronCreate', 'ScheduleWakeup', 'SendMessage', 'RemoteTrigger', 'mcp__claude-code-remote__send_message']) assert.match(tool, matcher);
   assert.equal(local.sandbox.failIfUnavailable, true);
   assert.ok(!local.sandbox.excludedCommands.some(c => /docker|supabase \*|-g|--global|cargo install|pipx|uv tool|go install|git (fetch|pull) \*/.test(c)), local.sandbox.excludedCommands.join(', '));
 });
