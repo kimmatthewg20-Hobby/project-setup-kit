@@ -27,8 +27,8 @@ A folder with `map.md` or `slices.md` holds slices, not build tickets: build eac
 4. Loop on `node .claude/kit/kit.mjs run next`:
    - ticket lines: **Per ticket** below. Swarm mode (`run status` says `mode swarm`): read `.claude/skills/deliver/swarm.md` first.
    - `WAIT-WEEKLY <cron>`: quiet: end with only `deliver: wait-weekly <cron>` (the caller makes the job). Otherwise one one-shot CronCreate at that schedule with the prompt `/deliver <folder>` and no other words, one line to Kim, end the turn.
-   - `DONE` or `BLOCKED …`: go to 5.
-5. **Finish:** read `.claude/skills/deliver/finish.md` and follow it to the end: mutation, review, notes, learned checks, the Final report. Never skip it, even for one ticket.
+   - `FINISH <step> …`: go to 5.
+5. **Finish:** read `.claude/skills/deliver/finish.md` and do the step `run next` names; after it (done or skipped) `node .claude/kit/kit.mjs run finish <step>`, then `run next` again until it prints `DONE` or `BLOCKED`. Never skip the finish, even for one ticket.
 
 Switches: `.claude/kit.json`, else `.claude/kit/defaults.json`: `stages.mutation` (feature, ticket, off), `stages.doubt` (on, off), `stages.review` (feature, ticket, off), `loops`.
 Anything broken that you work around or that blocks a ticket (a missing file, a service that does not answer, a guard block the job needed past, a worker's `Problems:` line) goes as one line in `<folder>/problems.md`. Never a secret value.

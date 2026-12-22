@@ -127,6 +127,10 @@ async function main(input) {
   }
   if (cloud) cloudSetup(out);
   if (sid) try { await sessionLock(out, sid); } catch {}
+  if (input.source === 'compact') try { // after a compaction: where this session's /deliver run stands
+    const r = await import('../kit/cmd/run.mjs'), own = r.activeRun(root, sid);
+    if (own) out.push(`Run in progress: ${own.folder}, next: ${r.nextOf(own.run).text.split('\n')[0]}. Carry on: node .claude/kit/kit.mjs run status.`);
+  } catch {}
   console.log(out.join('\n'));
   process.exit(0);
 }

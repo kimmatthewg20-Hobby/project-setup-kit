@@ -5,6 +5,7 @@
 //   red <NN> [--check <file>]  check written and failing (--check locks its hash) · green <NN>: check passes (not if edited)
 //   fail <NN> [--why …] [--rate-limit]   a failed round (blocked after loops.fixRounds); --rate-limit: no round, mode normal
 //   done <NN> [--verified "<line>"] [--commit <sha>] · blocked <NN> --why "<reason>" · resume · status
+//   finish <step>              a finish.md step done or skipped (next names the first open one; save needs report.md)
 //   stop                       ends the run for Kim (the Stop hook lets go; /deliver <folder> starts it again)
 //   cost <NN> <usd> <tokens> <minutes> · log <NN> [--type --tiers 2>3 --verify --tags --doubt --mutation]
 // red, green and fail checkpoint the work (refs/kit/wip/<NN>); done with a commit drops it.
@@ -19,6 +20,7 @@ export const USAGE = '.claude/state/usage.json';
 const OPEN = new Set(['todo', 'red', 'green']);
 const STATUS = /^(\*\*)?Status:(?:\*\*)?\s*([\w-]+).*$/m; // "Status: done" or to-tickets' "**Status:** ready-for-agent"
 const pad = n => String(n).padStart(2, '0');
+export const FINISH = ['mutation', 'review', 'debt', 'codemap', 'learned', 'verify', 'save']; // finish.md steps 1-7
 
 export function problem(root, folder, text) {
   const file = folder ? join(root, folder, 'problems.md') : join(root, '.claude/state/problems.md');
@@ -73,10 +75,15 @@ export function nextOf(run, { usage = {}, budget = { stopAt7d: 90, resumeAfterMi
   const open = run.tickets.filter(t => OPEN.has(t.status) || (t.status === 'done' && !t.commit));
   const ready = open.filter(t => t.deps.every(d => !byId.has(d) || (byId.get(d).status === 'done')));
   const count = s => run.tickets.filter(t => t.status === s).length;
-  if (!open.length) return { kind: 'DONE', text: `DONE (${count('done')} done, ${count('blocked')} blocked${count('blocked') ? `: ${run.tickets.filter(t => t.status === 'blocked').map(t => t.id).join(', ')}` : ''})` };
-  if (!ready.length) {
+  let end = null;
+  if (!open.length) end = { kind: 'DONE', text: `DONE (${count('done')} done, ${count('blocked')} blocked${count('blocked') ? `: ${run.tickets.filter(t => t.status === 'blocked').map(t => t.id).join(', ')}` : ''})` };
+  else if (!ready.length) {
     const t = open[0], waits = t.deps.filter(d => byId.get(d) && byId.get(d).status !== 'done');
-    return { kind: 'BLOCKED', text: `BLOCKED ${t.id} waits on ${waits.map(d => `${d} (${byId.get(d).status})`).join(', ')}` };
+    end = { kind: 'BLOCKED', text: `BLOCKED ${t.id} waits on ${waits.map(d => `${d} (${byId.get(d).status})`).join(', ')}` };
+  }
+  if (end) { // the tickets are over: the finish steps come next, each recorded, so none is lost to a cut-off or a compaction
+    const step = FINISH.find(f => !(run.finishDone || []).includes(f));
+    return step ? { kind: 'FINISH', step, text: `FINISH ${step} (${end.text}): finish.md step ${FINISH.indexOf(step) + 1}, then run finish ${step}` } : end;
   }
   const w = weekly(usage, budget, now);
   if (w) return { kind: 'WAIT-WEEKLY', text: `WAIT-WEEKLY ${w.cron} (weekly use ${w.pct}%, resets ${new Date(w.resets).toLocaleString()}): one one-shot CronCreate at this schedule with the prompt "/deliver ${run.folder}", then end the turn`, ...w };
@@ -86,7 +93,20 @@ export function nextOf(run, { usage = {}, budget = { stopAt7d: 90, resumeAfterMi
 }
 
 // What counts as progress for the Stop hook: a ticket moved (status, round or commit). Reading state never counts.
-export const progress = run => run.tickets.map(t => `${t.id}:${t.status}:${t.rounds || 0}:${t.commit || ''}`).join(' ');
+export const progress = run => `${run.tickets.map(t => `${t.id}:${t.status}:${t.rounds || 0}:${t.commit || ''}`).join(' ')} ${(run.finishDone || []).join(',')}`;
+
+// A finished slice folder (<feature>--NN-<slug>) of an automated /feature: the first slices.md row not done, or null
+// (plan only, a blocked or needs-Kim slice, a "Stopped:" line, or every slice done).
+export function openSlice(root, folder) {
+  const m = basename(folder).match(/^(.+)--\d+-/), file = m && join(dirname(folder), m[1], 'slices.md');
+  let text = '';
+  try { text = readFileSync(join(root, file), 'utf8'); } catch { return null; }
+  if (!/Mode:\s*(auto|autogrill)\b/.test(text) || /^Stopped:/mi.test(text)) return null;
+  const rows = text.split('\n').filter(l => /^\|\s*\d+\s*\|/.test(l)).map(l => l.split('|').map(c => c.trim())).map(c => ({ id: c[1], status: c[4] || '' }));
+  if (rows.some(r => /^(blocked|needs)/i.test(r.status))) return null;
+  const r = rows.find(x => !/^done\b/i.test(x.status));
+  return r ? { ...r, file, feature: m[1] } : null;
+}
 
 // Tickets: <folder>/issues/NN-<slug>.md. Title from the first heading, deps from a "Blocked by" line or section.
 export function parseTickets(root, folder) {
@@ -148,7 +168,7 @@ export async function main(argv) {
     });
     if (!tickets.length) say(`refused: no tickets in ${folder}/issues/`, 1);
     const run = { folder, session, startCommit: (old && old.startCommit) || head, mode: cfg().swarm ? 'swarm' : 'normal',
-      startedAt: (old && old.startedAt) || Date.now(), current: (old && old.current) || null, tickets };
+      startedAt: (old && old.startedAt) || Date.now(), current: (old && old.current) || null, tickets, finishDone: old && !finished ? old.finishDone || [] : [] };
     writeJson(join(folder, 'run.json'), run);
     writeJson(ACTIVE, { folder });
     say(`${old ? 'resumed' : 'started'} ${folder}: ${tickets.length} tickets, ${tickets.filter(t => t.status === 'done').length} done, mode ${run.mode}, start commit ${String(run.startCommit).slice(0, 7)}. Next: node .claude/kit/kit.mjs run next`);
@@ -265,6 +285,16 @@ export async function main(argv) {
     say(`${t.id} blocked: ${why}`);
   }
 
+  if (cmd === 'finish') {
+    const step = String(a._[0] || ''), budget = cfg().budget;
+    if (!FINISH.includes(step)) say(`usage: run finish <${FINISH.join('|')}> (done or skipped)`, 2);
+    if (nextOf(run, { budget }).kind === 'TICKET') say('refused: a ticket is still open (run next names it); the finish comes after the tickets', 1);
+    if (step === 'save' && !existsSync(join(folder, 'report.md'))) say(`refused: ${folder}/report.md is missing: write the Final report there first (finish.md step 7)`, 1);
+    run.finishDone = [...new Set([...(run.finishDone || []), step])];
+    save();
+    say(`finish ${step} recorded. Next: ${nextOf(run, { budget }).text.split('\n')[0]}`);
+  }
+
   if (cmd === 'stop') {
     writeJson(ACTIVE, {});
     problem(root, folder, `run stopped by Kim (run stop)${run.current ? ` during ticket ${run.current.id}` : ''}`);
@@ -311,10 +341,10 @@ export async function main(argv) {
   }
 
   if (cmd === 'status') {
-    console.log(`run: ${folder} · start commit ${run.startCommit} · mode ${run.mode} · session ${run.session || 'none'}`);
+    console.log(`run: ${folder} · start commit ${run.startCommit} · mode ${run.mode} · session ${run.session || 'none'} · finish: ${(run.finishDone || []).join(' ') || 'none yet'}`);
     for (const t of run.tickets) console.log(`${t.id} ${t.status.padEnd(7)} ${t.title}${t.commit ? ` (${t.commit.slice(0, 7)})` : ''}${t.why ? ` - ${t.why}` : ''}`);
     return 0;
   }
 
-  say('usage: node .claude/kit/kit.mjs run start|next|red|green|fail|done|blocked|resume|stop|cost|log|status ... (run --help)', 2);
+  say('usage: node .claude/kit/kit.mjs run start|next|red|green|fail|done|blocked|finish|resume|stop|cost|log|status ... (run --help)', 2);
 }

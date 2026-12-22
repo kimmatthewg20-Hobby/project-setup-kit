@@ -97,7 +97,39 @@ test('stop hook: silent when the run is DONE, BLOCKED or waiting for the weekly 
   repo.write('.claude/state/usage.json', '{}');
   repo.run('blocked', '01', '--why', 'x');
   repo.run('blocked', '02', '--why', 'y');
-  assert.equal(repo.hook({ session_id: 's1' }).stdout, '', 'DONE');
+  assert.deepEqual(JSON.parse(repo.hook({ session_id: 's1' }).stdout).reason, 'Finish step mutation is next (.claude/skills/deliver/finish.md). Continue /deliver .scratch/f: node .claude/kit/kit.mjs run next.');
+  for (const step of ['mutation', 'review', 'debt', 'codemap', 'learned', 'verify']) repo.run('finish', step);
+  assert.match(repo.hook({ session_id: 's1' }).stdout, /Finish step save/, 'the report is not written yet');
+  repo.write('.scratch/f/report.md', 'r\n');
+  repo.run('finish', 'save');
+  assert.equal(repo.hook({ session_id: 's1' }).stdout, '', 'DONE and finished');
+  repo.cleanup();
+});
+
+test('stop hook: a finished slice of an automated /feature sends Claude on to the next open slice; plan mode, a blocked slice or a stop is silent', () => {
+  const repo = makeRepo({ files: { 'package.json': JSON.stringify({ type: 'module', scripts: { test: 'node -e 0' } }),
+    '.scratch/x--01-a/issues/01-a.md': ticket('01', 'First') }, commit: true });
+  const env = cleanEnv({ CLAUDE_CODE_SESSION_ID: 's1' });
+  const kit = (...args) => repo.kit(['run', ...args], { env });
+  const hook = () => run(process.execPath, [repo.path('.claude/hooks/stop.mjs')], {
+    cwd: repo.dir, input: JSON.stringify({ hook_event_name: 'Stop', session_id: 's1' }), env: cleanEnv({ CLAUDE_PROJECT_DIR: repo.dir }) }).stdout;
+  const slices = (mode, s1, s2, extra = '') => repo.write('.scratch/x/slices.md', `# Slices: x\nMap: none · Mode: ${mode} · Until done: no · Undo tag: none\n${extra}| NN | Slice | Folder | Status | Commits |\n|---|---|---|---|---|\n| 01 | a | .scratch/x--01-a/ | ${s1} | |\n| 02 | b | .scratch/x--02-b/ | ${s2} | |\n`);
+  slices('auto', 'todo', 'todo');
+  kit('start', '.scratch/x--01-a');
+  kit('blocked', '01', '--why', 'k');
+  repo.write('.scratch/x--01-a/report.md', 'r\n');
+  for (const step of ['mutation', 'review', 'debt', 'codemap', 'learned', 'verify', 'save']) kit('finish', step);
+  assert.equal(JSON.parse(hook()).reason, 'Slice 01 (todo) in .scratch/x/slices.md is open. Continue /feature continue x.');
+  slices('auto', 'done 1a..2b', 'todo');
+  assert.match(hook(), /Slice 02 \(todo\)/);
+  slices('plan', 'done', 'todo');
+  assert.equal(hook(), '', 'plan only: Kim runs the next slice');
+  slices('auto', 'blocked: no key', 'todo');
+  assert.equal(hook(), '', 'a blocked slice ends the run');
+  slices('autogrill', 'done', 'todo', 'Stopped: run cap reached\n');
+  assert.equal(hook(), '', 'the run cap stopped it');
+  slices('auto', 'done', 'done');
+  assert.equal(hook(), '', 'every slice done');
   repo.cleanup();
 });
 

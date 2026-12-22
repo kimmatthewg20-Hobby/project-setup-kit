@@ -58,7 +58,31 @@ test('run: start, next in number order with Blocked by, red/green/done, commit r
   repo.ticketCommit('02', 'Second');
   assert.equal(repo.run('done', '02', '--commit', 'HEAD~1').rc, 1, 'a commit of another ticket is refused');
   assert.match(repo.run('done', '02', '--commit', 'HEAD').stdout, /02 done \(/);
-  assert.equal(repo.run('next').stdout.trim(), 'DONE (2 done, 0 blocked)');
+  assert.match(repo.run('next').stdout, /^FINISH mutation \(DONE \(2 done, 0 blocked\)\): finish\.md step 1/);
+  repo.cleanup();
+});
+
+test('run finish: the finish steps are state; next names the first open one; save needs report.md; then DONE', () => {
+  const repo = setup({ tickets: { '01-a': ticket('01', 'First') } });
+  repo.run('start', '.scratch/f');
+  assert.equal(repo.run('finish', 'mutation').rc, 1, 'refused while a ticket is open');
+  repo.run('blocked', '01', '--why', 'needs a key');
+  assert.equal(repo.run('finish', 'nope').rc, 2);
+  for (const step of ['mutation', 'review', 'debt', 'codemap', 'learned', 'verify']) {
+    assert.match(repo.run('next').stdout, new RegExp(`^FINISH ${step} `));
+    assert.equal(repo.run('finish', step).rc, 0);
+  }
+  assert.match(repo.run('next').stdout, /^FINISH save/);
+  const s = repo.run('finish', 'save');
+  assert.equal(s.rc, 1);
+  assert.match(s.stdout, /report\.md is missing/);
+  repo.write('.scratch/f/report.md', '# Report\n');
+  assert.match(repo.run('finish', 'save').stdout, /DONE \(0 done, 1 blocked: 01\)/);
+  assert.equal(repo.run('next').stdout.trim(), 'DONE (0 done, 1 blocked: 01)');
+  // A compaction mid-finish: run status says which steps are done.
+  assert.match(repo.run('status').stdout, /finish: mutation review debt codemap learned verify save/);
+  repo.run('start', '.scratch/f');
+  assert.deepEqual(repo.state().finishDone, [], 'a finished run started again (blocked tickets retried) finishes again');
   repo.cleanup();
 });
 
@@ -72,7 +96,7 @@ test('run fail: fix rounds up to loops.fixRounds, then blocked (ticket file says
   assert.equal(repo.state().tickets[0].status, 'blocked');
   assert.match(repo.read('.scratch/f/issues/01-a.md'), /^Status: blocked \(2 fix rounds failed\)$/m);
   assert.equal(repo.run('red', '01').rc, 1, 'a blocked ticket cannot move');
-  assert.equal(repo.run('next').stdout.trim(), 'BLOCKED 02 waits on 01 (blocked)');
+  assert.match(repo.run('next').stdout, /^FINISH mutation \(BLOCKED 02 waits on 01 \(blocked\)\)/);
   repo.cleanup();
 });
 
@@ -81,7 +105,7 @@ test('run blocked: needs a reason; a finished run started again retries blocked 
   repo.run('start', '.scratch/f');
   assert.equal(repo.run('blocked', '01').rc, 2);
   assert.match(repo.run('blocked', '01', '--why', 'needs a key').stdout, /01 blocked: needs a key/);
-  assert.equal(repo.run('next').stdout.trim(), 'DONE (0 done, 1 blocked: 01)');
+  assert.match(repo.run('next').stdout, /^FINISH mutation \(DONE \(0 done, 1 blocked: 01\)\)/);
   assert.match(repo.run('start', '.scratch/f').stdout, /resumed/);
   assert.equal(repo.state().tickets[0].status, 'todo');
   repo.cleanup();
