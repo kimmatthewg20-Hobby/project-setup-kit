@@ -11,7 +11,7 @@ import { parseArgs, readJson, readText, git, config, cmpVersion, GIT_HOOKS, GITI
 
 const CLAUDE_MIN = '2.1.300'; // first Claude Code with worktree.baseRef and the ask rules the kit relies on
 const NODE_MIN = 18;
-const LEGACY_KEYS = /^\.claude\/kit\.json (usageGuard|untilDone|review|mutation\.off)\b/; // update migrates these
+const LEGACY_KEYS = /^\.claude\/kit\.json (usageGuard|untilDone|review|mutation\.off|budget\.(normalAt|smallAt|smallBatch|stopAt5h|weeklyNetAt|freshMinutes)\w*)\b/; // update migrates
 const OLD_KIT = ['.claude/hooks/guard.js', 'scripts/push-gate.mjs', 'scripts/quality-ratchet.mjs', '.claude/tools/test-hooks.mjs', '.claude/tools/apply-models.mjs'];
 
 export async function main(argv) {

@@ -124,7 +124,7 @@ if (!only || only === 'runner') {
   const md = readFileSync(join(out, 'summary.md'), 'utf8');
   expect('runner wrote the summary table', /\| arm \| runs \| solved/.test(md) && /\| plain \| T02 \| 1 \| yes/.test(md), md.slice(0, 600));
   const fixture = readJson(join(out, 'v7', 'T02', 'r1', 'fixture.json'), {});
-  expect('runner v7 fixture: kit installed, budget off, sandbox off recorded', (fixture.notes || []).some(n => /^v7: installed/.test(n)) && (fixture.notes || []).some(n => /sandbox: off/.test(n)), JSON.stringify(fixture));
+  expect('runner v7 fixture: kit installed, budget off, sandbox off recorded', (fixture.notes || []).some(n => n === 'v7: installed with tools/kit.mjs install') && (fixture.notes || []).some(n => /sandbox: off/.test(n)), JSON.stringify(fixture));
   const noYes = spawnSync(process.execPath, [join(BENCH, 'run.mjs'), '--arm', 'plain', '--tickets', 'T02', '--runs', '1', '--out', join(tmp, 'never')], { env, encoding: 'utf8', input: 'no\n' });
   expect('runner asks before starting and stops without yes', noYes.status === 1 && /type yes to start/.test(noYes.stdout) && /not started/.test(noYes.stdout), noYes.stdout + noYes.stderr);
 }

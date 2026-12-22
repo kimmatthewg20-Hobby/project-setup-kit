@@ -89,8 +89,8 @@ const RUNNER = /^(?:(?:npx|bunx|pnpx)(?:\s+-\S+)*\s+|(?:pnpm|yarn|npm)\s+(?:dlx|
 const INTERP = /^(?:node|nodejs|python[\d.]*|ruby|perl|bun|deno|tsx|ts-node|php|(?:ba|z|da|k)?sh)$/;
 const WRITES = /writeFile|appendFile|rename|rmSync|\brm\(|unlink|copyFile|cpSync|createWriteStream|symlink|truncate|chmod|\.write\(|write_text|write_bytes|shutil\.|os\.(remove|replace|rename|unlink)|open\([^)]*['"][wax]\+?b?['"]|\bmv\b|\bcp\b|\btee\b|>{1,2}/;
 const WRITE_CALL = /(?:writeFile|appendFile|rmSync|\brm|unlink|rename|copyFile|cpSync|\bcp|createWriteStream|symlink|truncate|chmod|\bopen|write_text|write_bytes|os\.(?:remove|replace|rename|unlink)|shutil\.\w+|\bPath)(?:Sync)?\s*\(([^;\n]{0,300})/g;
-const SECRET = '(SECRET|TOKEN|PASSWORD|PASSWD|SERVICE_ROLE|PRIVATE_KEY|API_KEY|DATABASE_URL|DB_URL)';
-const SECRET_PRINT = new RegExp(`\\$\\{?\\w*${SECRET}\\w*|process\\.env\\.\\w*${SECRET}|environ\\[['"]?\\w*${SECRET}`, 'i');
+const SECRET_WORDS = '(SECRET|TOKEN|PASSWORD|PASSWD|SERVICE_ROLE|PRIVATE_KEY|API_KEY|DATABASE_URL|DB_URL)';
+const SECRET_PRINT = new RegExp(`\\$\\{?\\w*${SECRET_WORDS}\\w*|process\\.env\\.\\w*${SECRET_WORDS}|environ\\[['"]?\\w*${SECRET_WORDS}`, 'i');
 const ENV_DUMP = /\/proc\/[\w$]+\/environ|\b(console\.\w+|print|JSON\.stringify|Object\.(entries|values)|util\.inspect|pprint|puts|p)\s*\(\s*(process\.env|os\.environ|ENV|dict\(os\.environ\))\s*[,)]|\s-p\s+['"]?process\.env['"]?(\s|$)/;
 const DEL_HOW = 'Delete with `node .claude/kit/kit.mjs trash <path>...` as its own command (no cd, variables or find -delete); it is undoable until the next commit.';
 
@@ -167,6 +167,7 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
         no('gitignore-keep', `removing a .gitignore line that keeps secrets or kit state out of git (${KEEP.join(', ')}). ${LOCKED}`);
     }
     if (p && isProtected(p) && !canEdit) no('protected-file', `editing a protected file (${p}). ${LOCKED}`);
+    if (/(^|\/)(\.scratch\/.+\/run|\.claude\/state\/active-run)\.json$/i.test(norm(p))) no('protected-file', `editing ${p}: only node .claude/kit/kit.mjs run writes it.`);
     const body = String(ti.content || ti.new_string || ti.new_source || '');
     if (/(^|\/)(\.npmrc|\.yarnrc(\.yml)?|\.pnpmrc|bunfig\.toml|pip\.(conf|ini)|uv\.toml|\.cargo\/config(\.toml)?)$/.test(String(p).replace(/\\/g, '/'))
       && /registry|index-url|index_url|extra-index|\[source|replace-with|\[\[index\]\]/i.test(body) && !canPush)

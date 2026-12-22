@@ -13,6 +13,15 @@ const jwtRole = line => {
   return null;
 };
 
+// <name>_live_|_secret_|_prod_ then 16+ key characters (e.g. an SMS gateway's live key). The tail must look random (a long
+// part with letters and digits, or mixed case), so snake_case names like is_live_streaming_enabled_flag pass.
+const namedKey = line => {
+  for (const m of line.matchAll(/\b[A-Za-z][A-Za-z0-9]*_(live|secret|prod)_([A-Za-z0-9_]{16,})/g))
+    if (m[2].split('_').some(s => (s.length >= 8 && /\d/.test(s) && /[A-Za-z]/.test(s)) || (s.length >= 16 && /[a-z]/.test(s) && /[A-Z]/.test(s))))
+      return `${m[1]} API key (<name>_${m[1]}_...)`;
+  return null;
+};
+
 export async function main(argv) {
   const RULES = [
     [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'private key'],
@@ -35,7 +44,7 @@ export async function main(argv) {
     if (text === null) continue;
     if (text.includes('\u0000')) continue; // binary
     text.split('\n').forEach((line, i) => {
-      const what = RULES.find(([re]) => re.test(line))?.[1] || jwtRole(line);
+      const what = RULES.find(([re]) => re.test(line))?.[1] || jwtRole(line) || namedKey(line);
       if (what) problems.push(`${file}:${i + 1}: ${what}`);
     });
   }

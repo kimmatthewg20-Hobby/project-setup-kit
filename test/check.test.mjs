@@ -54,3 +54,23 @@ test('check: kit.json overrides steps; a typo in kit.json stops the run (exit 2)
   assert.match(r.stderr, /checks\.tset: unknown key/);
   repo.cleanup();
 });
+
+test('check: a Supabase repo gets the data step, and a table without RLS fails the run; a plain repo has no data step', () => {
+  const plain = makeRepo({ files: { 'package.json': pkg('node -e "process.exit(0)"') } });
+  assert.doesNotMatch(plain.kit(['check', '--list']).stdout, /^data /m);
+  plain.cleanup();
+  const repo = makeRepo({ files: {
+    'package.json': JSON.stringify({ type: 'module', scripts: { test: 'node -e "process.exit(0)"' }, dependencies: { '@supabase/supabase-js': '^2.0.0' } }),
+    'supabase/migrations/0001_init.sql': 'create table public.payouts (id bigint primary key);\n',
+  } });
+  assert.match(repo.kit(['check', '--list']).stdout, /^data +node \.claude\/kit\/kit\.mjs data +\(kit \(supabase\)\)$/m);
+  const red = repo.kit(['check', '--only', 'test,data']);
+  assert.equal(red.rc, 1, red.out);
+  assert.match(red.stdout, /PASS test/);
+  assert.match(red.stdout, /FAIL data/);
+  repo.write('supabase/migrations/0001_init.sql', 'create table public.payouts (id bigint primary key);\nalter table public.payouts enable row level security;\n');
+  const green = repo.kit(['check', '--only', 'test,data']);
+  assert.equal(green.rc, 0, green.out);
+  assert.match(green.stdout, /PASS data/);
+  repo.cleanup();
+});

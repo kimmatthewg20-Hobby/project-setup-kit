@@ -62,9 +62,10 @@ export const MIGRATIONS = [
     io.say('MIGRATED', `learned checks -> .claude/learned-checks.json (${(old.rules || []).length} rule(s) kept)`);
   } },
 
-  { id: 'budget', run(io) { // usageGuard + untilDone (v5.2-v6.9) -> one budget block; values equal to the default are dropped
+  { id: 'budget', run(io) { // usageGuard + untilDone (v5.2-v6.9) and old budget keys -> one budget block; defaults and unknown keys dropped
     const { cfg, defaults } = io;
-    if (!('usageGuard' in cfg) && !('untilDone' in cfg)) return;
+    const stale = isObj(cfg.budget) && Object.keys(cfg.budget).some(k => !(k in defaults.budget)); // e.g. 7.0-dev normalAt5h
+    if (!('usageGuard' in cfg) && !('untilDone' in cfg) && !stale) return;
     const merged = { ...(isObj(cfg.usageGuard) ? cfg.usageGuard : {}), ...(isObj(cfg.untilDone) ? cfg.untilDone : {}), ...(isObj(cfg.budget) ? cfg.budget : {}) };
     const budget = Object.fromEntries(Object.entries(merged).filter(([k, v]) => k in defaults.budget && v !== defaults.budget[k]));
     delete cfg.usageGuard; delete cfg.untilDone; delete cfg.budget;

@@ -1,12 +1,13 @@
 // Check (project-setup v6.0): every check in ONE plain command, so Claude never builds long shell chains
 // (variables, $(...), cd, ; chains make Claude Code ask for approval on every run).
-//   node .claude/kit/kit.mjs check                 format, lint, typecheck, tests, build, learned checks (any failure fails); the
+//   node .claude/kit/kit.mjs check                 format, lint, typecheck, tests, build, learned checks, data safety when the repo
+//                                          has Supabase, Neon or Postgres (any failure fails); the
 //                                          floor guard on the uncommitted changes (report only: the commit-msg hook blocks)
 //   node .claude/kit/kit.mjs check --fast          same without build
 //   node .claude/kit/kit.mjs check --fix           format/auto-fix first (biome, prettier or the "format" script; cargo fmt; ruff; gofmt)
 //   node .claude/kit/kit.mjs check --e2e [spec...] also the end-to-end checks: Playwright (all specs, or the ones given; starts local
 //                                          Supabase if it is down, installs the matching browser) or checks.e2e from .claude/kit.json
-//   node .claude/kit/kit.mjs check --only test     only these steps, comma list (format|lint|typecheck|test|build|learned|floor|e2e);
+//   node .claude/kit/kit.mjs check --only test     only these steps, comma list (format|lint|typecheck|test|build|learned|data|floor|e2e);
 //                                          "test" also runs "test:rust" and the like in a repo with more than one stack
 //   node .claude/kit/kit.mjs check --skip lint,build  leave steps out (the pre-push hook uses it for checks that were red before setup)
 //   node .claude/kit/kit.mjs check --list          print the steps this repo has and where each comes from, run nothing
@@ -20,7 +21,7 @@
 import { existsSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { exit, readJson, readText, parseArgs, settings } from '../lib.mjs';
-import { STACKS } from '../stacks.mjs';
+import { STACKS, detectData } from '../stacks.mjs';
 
 export async function main(argv) {
   const args = parseArgs(argv, { lists: ['--only', '--skip'] });
@@ -63,6 +64,8 @@ export async function main(argv) {
   if (flag('--fix')) fixes.forEach((c, i) => all.push({ name: i ? `fix:${i + 1}` : 'fix', base: 'fix', cmd: c, from: 'auto-fix' }));
   for (const s of steps) if (!(flag('--fast') && s.base === 'build')) all.push(s);
   all.push({ name: 'learned', base: 'learned', cmd: ['node', '.claude/kit/kit.mjs', 'learned'], from: 'kit' });
+  const data = detectData('.'); // Supabase, Neon or Postgres in the repo: RLS, client secrets, read-only database MCP
+  if (data.length) all.push({ name: 'data', base: 'data', cmd: ['node', '.claude/kit/kit.mjs', 'data'], from: `kit (${data.join(', ')})` });
   all.push({ name: 'floor', base: 'floor', cmd: ['node', '.claude/kit/kit.mjs', 'floor', '--worktree'], from: 'kit (report only here)' });
   const wantE2e = flag('--e2e') || only.includes('e2e');
   const playwright = ['playwright.config.ts', 'playwright.config.js', 'playwright.config.mjs'].some(has);

@@ -164,6 +164,27 @@
     [
      "git --git-dir=.git push origin main",
      "git-push-form"
+    ],
+    [
+     {
+      "tool": "Write",
+      "input": {
+       "file_path": ".scratch/feat/run.json",
+       "content": "{}"
+      }
+     },
+     "protected-file"
+    ],
+    [
+     {
+      "tool": "Edit",
+      "input": {
+       "file_path": ".claude/state/active-run.json",
+       "old_string": "a",
+       "new_string": "b"
+      }
+     },
+     "protected-file"
     ]
    ],
    "allow": [
@@ -524,7 +545,22 @@
      "echo {} > .scratch/export/run.json",
      "protected-file"
     ],
-    "node -e \"require('fs').writeFileSync('.claude/state/deps-ok.json','{}')\""
+    "node -e \"require('fs').writeFileSync('.claude/state/deps-ok.json','{}')\"",
+    {
+     "tool": "Edit",
+     "input": {
+      "file_path": ".claude/state/active-run.json",
+      "old_string": "a",
+      "new_string": "b"
+     }
+    },
+    {
+     "tool": "MultiEdit",
+     "input": {
+      "file_path": "{root}/.scratch/feat/run.json",
+      "edits": []
+     }
+    }
    ],
    "allow": [
     {
@@ -688,8 +724,8 @@
     "cd .githooks && echo x > pre-push",
     "chmod -x .githooks/pre-push",
     "rm .githooks/commit-msg",
-    "node /Users/kim/.claude/skills/project-setup/tools/install.mjs .",
-    "node ~/.claude/skills/project-setup/tools/install.mjs . --only scripts",
+    "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs install .",
+    "node ~/.claude/skills/project-setup/tools/kit.mjs update .",
     "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs update .",
     {
      "tool": "Read",
@@ -754,8 +790,6 @@
     "git worktree list",
     "git apply --check .trash/swarm/agent-a1.patch",
     "node .claude/kit/kit.mjs learned --list",
-    "node .claude/kit/kit.mjs swarm usage",
-    "node .claude/kit/kit.mjs swarm budget",
     "node .claude/kit/kit.mjs swarm checkpoint 04",
     "node .claude/kit/kit.mjs swarm checkpoint 04 --dir .claude/worktrees/agent-a1",
     "node .claude/kit/kit.mjs swarm checkpoints",
@@ -783,8 +817,8 @@
     "node .claude/kit/kit.mjs mutate --base main --list",
     "node .claude/kit/kit.mjs mutate src/price.ts --max 20",
     "cat .trash/mutation/report.json",
-    "node /Users/kim/.claude/skills/project-setup/tools/install.mjs . --check",
-    "node /Users/kim/.claude/skills/project-setup/tools/install.mjs . --dry-run",
+    "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs install . --check",
+    "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs install . --dry-run",
     "git -C /Users/kim/.claude/skills/project-setup pull --ff-only",
     "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs doctor .",
     "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs update . --dry-run",

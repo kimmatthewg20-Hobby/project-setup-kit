@@ -17,7 +17,7 @@ const PENDING = new Set(['SKILL.md', 'README.md', 'docs/update-notes.md', 'docs/
     .map(s => `kit/.claude/skills/${s}/SKILL.md`)]);
 // Byte caps, first match wins. Generous for now: they stop growth; step C sets the v7 budget.
 const CAPS = [
-  [/^kit\/\.claude\/hooks\/guard\.mjs$/, 45000],
+  [/^kit\/\.claude\/hooks\/guard\.mjs$/, 34000],
   [/^kit\/\.claude\/hooks\//, 15000],
   [/^kit\/\.claude\/kit\/cmd\//, 25000],
   [/^kit\/\.claude\/kit\/(lib|stacks)\.mjs$/, 15000],

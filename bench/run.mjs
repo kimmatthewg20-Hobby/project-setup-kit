@@ -165,7 +165,8 @@ async function setupV7(repo, kit, o) {
   const notes = [];
   // tools/kit.mjs install (v7) when it is there; else the older installer plus the settings and hooks by hand.
   const cli = join(kit, 'tools', 'kit.mjs');
-  const viaCli = existsSync(cli) && [[cli, 'install'], [cli, 'install', repo]].some(a => sh(process.execPath, a, { cwd: repo }).status === 0);
+  // Signature: node <KIT>/tools/kit.mjs install [repo] [--no-sandbox]; --no-sandbox keeps settings.local.json out on the Mac too.
+  const viaCli = existsSync(cli) && sh(process.execPath, [cli, 'install', repo, '--no-sandbox'], { cwd: repo }).status === 0;
   if (!viaCli) {
     const r = sh(process.execPath, [join(kit, 'tools', 'install.mjs'), repo]);
     if (r.status !== 0) throw new Error(`v7 install failed: ${r.stderr || r.stdout}`);
@@ -179,7 +180,9 @@ async function setupV7(repo, kit, o) {
   commonKitFiles(repo, kit, notes);
   const cfg = readJson(join(repo, '.claude', 'kit.json'), {});
   writeJson(join(repo, '.claude', 'kit.json'), { ...cfg, ...kitJsonOff,
-    budget: { ...(cfg.budget || {}), normalAt5h: 100, normalAt7d: 100, smallAt5h: 100, smallBatch: 5, stopAt5h: 100, stopAt7d: 100, weeklyNetAt: 100 } });
+    budget: { ...(cfg.budget || {}), stopAt7d: 100 } }); // v7 budget keys only: an unknown key makes check exit 2
+  const list = sh(process.execPath, ['.claude/kit/kit.mjs', 'check', '--list'], { cwd: repo });
+  if ((list.stderr || '').trim()) throw new Error(`v7 kit.json has errors: ${list.stderr}`);
   mattSkills(repo, o, notes);
   return notes;
 }

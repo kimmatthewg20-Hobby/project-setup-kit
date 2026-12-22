@@ -25,8 +25,11 @@ const SEED = { '.claude/learned-checks.json': 'scripts/learned-checks.json' }; /
 // Settings entries the kit used to write and no longer does: update drops them from the repo's files. Never list a push
 // ask rule or blockReadsOutsideWorkingDirectories here: those protect Kim and are never removed (see keepAlways below).
 const REMOVED = {
-  'permissions.allow': ['Bash(node *)', 'Bash(node scripts/*)', 'Bash(node .claude/tools/*)'],
-  'sandbox.excludedCommands': ['node scripts/install-tool.mjs *'],
+  'permissions.allow': ['Bash(node *)', 'Bash(node scripts/*)', 'Bash(node .claude/tools/*)', 'Bash(node -e *)', 'Bash(supabase *)'],
+  'permissions.deny': ['Read(./.env)', 'Read(./.env.*)'], // replaced by Read(**/.env) and Read(**/.env.*)
+  'sandbox.excludedCommands': ['node scripts/install-tool.mjs *', 'git fetch *', 'git pull *', 'supabase *', 'docker *',
+    'npm install -g *', 'npm i -g *', 'npm install --global *', 'pnpm add -g *', 'cargo install *', 'pipx install *',
+    'uv tool install *', 'go install *'],
 };
 const REMOVED_VALUES = { 'permissions.defaultMode': 'acceptEdits' }; // dropped when the kit's template no longer sets the key
 const keepAlways = (path, v) => (path === 'permissions.ask' && /^Bash\(git push\b/.test(v));

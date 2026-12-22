@@ -60,6 +60,14 @@ test('install: fresh Rust repo gets .githooks, target/ ignored, and real check s
   repo.cleanup();
 });
 
+test('install: the setup commit of every kit file passes the kit\'s own git hooks (secret scan included)', () => {
+  const repo = makeRepo({ files: { 'package.json': '{"name":"app","type":"module","scripts":{"lint":"node -e 0","test":"node --test"}}\n' } });
+  repo.git('add', '-A');
+  const r = repo.git('commit', '-qm', 'setup: project-setup kit');
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
+  repo.cleanup();
+});
+
 test('install --dry-run writes nothing; a settings file it cannot parse stops it before any write', () => {
   const repo = makeRepo({ install: false });
   const before = snapshot(repo.dir);
@@ -252,6 +260,41 @@ test('update twice: the second run changes nothing', () => {
   repo.cleanup();
 });
 
+// v6.9 wrote these; v7 dropped them because they let Claude reach live systems, global installs or .env files in subfolders.
+const V69_DROPPED = {
+  allow: ['Bash(supabase *)', 'Bash(node -e *)'],
+  deny: ['Read(./.env)', 'Read(./.env.*)'],
+  excluded: ['git fetch *', 'git pull *', 'supabase *', 'docker *', 'npm install -g *', 'npm i -g *', 'npm install --global *',
+    'pnpm add -g *', 'cargo install *', 'pipx install *', 'uv tool install *', 'go install *'],
+};
+test('update: a v6.9 repo loses the settings entries v7 dropped and gets the new ask, deny and sandbox entries', () => {
+  const repo = v69Repo();
+  const s69 = json(repo, '.claude/settings.json');
+  s69.permissions.allow.push(...V69_DROPPED.allow);
+  s69.permissions.deny.push(...V69_DROPPED.deny.filter(d => !s69.permissions.deny.includes(d)));
+  repo.write('.claude/settings.json', JSON.stringify(s69, null, 2));
+  repo.write('.claude/settings.local.json', JSON.stringify({ sandbox: { enabled: true, excludedCommands: [...V69_DROPPED.excluded, 'make deploy-local'],
+    filesystem: { denyRead: ['~/.ssh'] } } }, null, 2));
+  repo.commit('v6.9 settings');
+  const r = repo.tool('update', ['--sandbox']);
+  assert.equal(r.rc, 0, r.out);
+  const s = json(repo, '.claude/settings.json'), l = json(repo, '.claude/settings.local.json');
+  for (const v of V69_DROPPED.allow) assert.ok(!s.permissions.allow.includes(v), v);
+  for (const v of V69_DROPPED.deny) assert.ok(!s.permissions.deny.includes(v), v);
+  for (const v of V69_DROPPED.excluded) assert.ok(!l.sandbox.excludedCommands.includes(v), v);
+  assert.ok(s.permissions.allow.includes('Bash(make *)')); // Kim's own entries stay
+  assert.ok(l.sandbox.excludedCommands.includes('make deploy-local'));
+  assert.deepEqual(s.permissions.ask, ['Bash(git push *)']);
+  for (const v of ['Read(**/.env)', 'Read(**/.env.*)', 'Read(!**/.env.example)', 'Edit(/.claude/kit/**)', 'mcp__*__execute_sql']) assert.ok(s.permissions.deny.includes(v), v);
+  assert.ok(s.permissions.allow.includes('Bash(supabase start)'));
+  assert.equal(s.worktree.baseRef, 'head');
+  assert.equal(l.sandbox.failIfUnavailable, true);
+  assert.ok(l.sandbox.excludedCommands.includes('git pull --ff-only'));
+  assert.ok(l.sandbox.filesystem.denyRead.includes('~/.config/project-setup-kit'));
+  assert.ok(l.sandbox.filesystem.denyRead.includes('~/.ssh'));
+  repo.cleanup();
+});
+
 test('update --dry-run lists the changes and writes nothing', () => {
   const repo = v69Repo();
   const before = snapshot(repo.dir);
@@ -295,6 +338,18 @@ test('migration: CLAUDE.md kit sections leave once the kit ships .claude/rules/k
   const after = files['CLAUDE.md'];
   m.run(io);
   assert.equal(files['CLAUDE.md'], after);
+  assert.equal(said.length, 1);
+});
+
+test('migration: a budget with 7.0-dev keys keeps only the keys v7 knows, and only non-default values', () => {
+  const defaults = JSON.parse(readFileSync(join(KIT_REPO, 'kit/.claude/kit/defaults.json'), 'utf8'));
+  const cfg = { budget: { normalAt5h: 80, smallBatch: 3, stopAt5h: 85, freshMinutes: 10, stopAt7d: 97, resumeAfterMin: defaults.budget.resumeAfterMin } };
+  const said = [];
+  const m = MIGRATIONS.find(x => x.id === 'budget');
+  m.run({ cfg, defaults, say: (a, b) => said.push(`${a} ${b}`) });
+  assert.deepEqual(cfg.budget, { stopAt7d: 97 });
+  assert.equal(said.length, 1);
+  m.run({ cfg, defaults, say: (a, b) => said.push(`${a} ${b}`) }); // already v7 keys: nothing to do
   assert.equal(said.length, 1);
 });
 

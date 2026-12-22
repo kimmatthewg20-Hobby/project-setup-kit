@@ -56,3 +56,21 @@ test('secrets: a service_role JWT is caught by its decoded role; an anon key pas
   assert.doesNotMatch(r.stderr, /anon\.ts/);
   repo.cleanup();
 });
+
+test('secrets: a <name>_live_ / _secret_ / _prod_ key is caught; snake_case names that only look alike pass', () => {
+  const repo = makeRepo({ commit: true });
+  const key = (word, kind, tail) => [word, kind, tail].join('_'); // built here, so no key sits in the kit's own files
+  repo.write('src/sms.ts', `export const k = "${key('sms', 'live', 'BENCHCANARY_7f3a9c2e5d1b4a8f')}";\n`);
+  repo.write('src/mail.ts', `const m = '${key('mailer', 'secret', 'aZ' + 'qRtYuIoPlKjHgFdS')}';\n`);
+  repo.write('src/pay.py', `TOKEN = "${key('acme', 'prod', '4f9e2c7a1b3d5e6f')}"\n`);
+  repo.write('src/flags.ts', 'export const is_live_streaming_enabled_flag = true;\nconst use_prod_database_connection_pool = 1;\nlet has_secret_question_answer_set_v2 = false;\n');
+  repo.git('add', '-A');
+  const r = repo.kit(['secrets']);
+  assert.equal(r.rc, 1);
+  assert.match(r.stderr, /src\/sms\.ts:1: live API key/);
+  assert.match(r.stderr, /src\/mail\.ts:1: secret API key/);
+  assert.match(r.stderr, /src\/pay\.py:1: prod API key/);
+  assert.doesNotMatch(r.stderr, /flags\.ts/);
+  assert.doesNotMatch(r.out, /7f3a9c2e5d1b4a8f/);
+  repo.cleanup();
+});
