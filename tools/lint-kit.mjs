@@ -13,7 +13,7 @@ const LINE_MAX = 300;
 // Prose that predates the 300-character rule; each leaves this list when step C rewrites it (lint fails on a stale entry).
 const PENDING = new Set(['SKILL.md', 'README.md', 'docs/update-notes.md', 'docs/audits/2026-12-v6.6-audit.md', 'templates/CLAUDE.md', 'templates/REVIEW.md',
   'kit/.claude/KIT-GUIDE.md', 'kit/.claude/agents/worker.md', 'kit/.claude/agents/doubter.md',
-  ...['feature', 'deliver', 'kit-review', 'fix', 'verify-ticket', 'mutation-testing', 'webperf', 'create-verification-skill', 'reflect', 'maintain-verification-skill']
+  ...['feature', 'kit-review', 'fix', 'mutation-testing', 'webperf', 'create-verification-skill', 'reflect', 'maintain-verification-skill']
     .map(s => `kit/.claude/skills/${s}/SKILL.md`)]);
 // Byte caps, first match wins. Generous for now: they stop growth; step C sets the v7 budget.
 const CAPS = [

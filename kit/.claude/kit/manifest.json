@@ -64,7 +64,9 @@
     ".claude/output-styles/caveman.md": "f05ee7829f6eb5a241495be8f4b5f22e9a2fc035aeab8a7809df38f02cf3021d",
     ".claude/rules/kit-supabase.md": "5711c23df5103ff63a045f03dec8efa3617efe8155400b3eb3eb1ecfbab0a00c",
     ".claude/skills/create-verification-skill/SKILL.md": "8e0a4ca97b033f9924152091b3a4fa9e575e62a0824230e09c508ad11720a0fe",
-    ".claude/skills/deliver/SKILL.md": "c89da421b144e99c59daaf34a6bc878773887df1e140152263ae27b30c2693ad",
+    ".claude/skills/deliver/SKILL.md": "ed91f5a7c60c6cb1971368625e134e5eed8ae39859aee4e24430940eb3d6cc45",
+    ".claude/skills/deliver/finish.md": "eea6726ec404cff2b95e05f3296e1a65834b70500d14845d5f26ea6152ee700f",
+    ".claude/skills/deliver/swarm.md": "bda4b451a02e89bd696848d10e7b9493616802736fa5bdca860ccc1b687c837a",
     ".claude/skills/feature/SKILL.md": "525a070cb1905bf911320021063734cb187fb7e1fb86307df66bc14efb54c8a6",
     ".claude/skills/fix/SKILL.md": "922cba9dfbc1891466b5b47045e56e90bd7ffcf1c1bac2c67946b54dd050dafa",
     ".claude/skills/kit-review/SKILL.md": "002f5547bd85c0ca1068df2daaabeeae3a5aafcd01c74f43df717d2047393ae1",
@@ -72,7 +74,6 @@
     ".claude/skills/mutation-testing/SKILL.md": "b5f2e7f016dd8da8fdf75ffb495049bbe21af40962f25fcf248a411724898ca1",
     ".claude/skills/reflect/SKILL.md": "52f7dc6c7fd5c7977c9afcb1eb87bb051a9249d615e4f2cb06cae4c98263ff96",
     ".claude/skills/report/SKILL.md": "602f6c40bf45911a56fee80c3215d12605a7f573ba3396c5c362e1f3b6877e6c",
-    ".claude/skills/verify-ticket/SKILL.md": "7fa12f9c5a969fdab16c67810d010dfaf272bc769f7802b4475ea55d3199f851",
     ".claude/skills/webperf/SKILL.md": "42cd263df3748e0e67fe5a523305abcd196828cd30dd62c944af105fa364c2a8"
   }
 }
