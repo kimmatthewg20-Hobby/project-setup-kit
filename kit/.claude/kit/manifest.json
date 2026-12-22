@@ -67,7 +67,7 @@
     ".claude/rules/kit-rust.md": "b8a49e43be2fd105b20f470be589db721eb5434d8148740c9bcb36c265b812d8",
     ".claude/rules/kit-supabase.md": "2d60daff025aa7da52cb323c6ecb4d4eb181733fc939f42b0252d996f98d0cdf",
     ".claude/rules/kit.md": "639eb7be731187c56894bac79cd9f71c1274f660741621c5ace6ca057100bd88",
-    ".claude/skills/create-verification-skill/SKILL.md": "8e0a4ca97b033f9924152091b3a4fa9e575e62a0824230e09c508ad11720a0fe",
+    ".claude/skills/create-verification-skill/SKILL.md": "acf4741a626dc330914622787147d88631604c5a063d2e1434b16d289d02d6f8",
     ".claude/skills/deliver/SKILL.md": "ed91f5a7c60c6cb1971368625e134e5eed8ae39859aee4e24430940eb3d6cc45",
     ".claude/skills/deliver/finish.md": "eea6726ec404cff2b95e05f3296e1a65834b70500d14845d5f26ea6152ee700f",
     ".claude/skills/deliver/swarm.md": "bda4b451a02e89bd696848d10e7b9493616802736fa5bdca860ccc1b687c837a",
@@ -75,11 +75,11 @@
     ".claude/skills/feature/autogrill.md": "ef75ee884d234aa59273b99ad893b25635c1e9e9dbf5d46ef0ab06a9a2fd78fe",
     ".claude/skills/feature/map.md": "e3fc0980c1d0f312acc49904e3ff615ccf1a8984835d9b7f4830fdd174686666",
     ".claude/skills/fix/SKILL.md": "357d05f1113687df01e5fa49793f289d22824027efcd1e2a6f4c745abb76658d",
-    ".claude/skills/kit-review/SKILL.md": "002f5547bd85c0ca1068df2daaabeeae3a5aafcd01c74f43df717d2047393ae1",
-    ".claude/skills/maintain-verification-skill/SKILL.md": "784a72142b1c085e3ebd4927a9d90245b80782d1d8a40127857567de2488f59f",
-    ".claude/skills/mutation-testing/SKILL.md": "b5f2e7f016dd8da8fdf75ffb495049bbe21af40962f25fcf248a411724898ca1",
-    ".claude/skills/reflect/SKILL.md": "52f7dc6c7fd5c7977c9afcb1eb87bb051a9249d615e4f2cb06cae4c98263ff96",
-    ".claude/skills/report/SKILL.md": "602f6c40bf45911a56fee80c3215d12605a7f573ba3396c5c362e1f3b6877e6c",
-    ".claude/skills/webperf/SKILL.md": "42cd263df3748e0e67fe5a523305abcd196828cd30dd62c944af105fa364c2a8"
+    ".claude/skills/kit-review/SKILL.md": "6e9c3accffaf713579e7fb4911f1ad1aaa3c31be3381225ed12d29096810bcb9",
+    ".claude/skills/maintain-verification-skill/SKILL.md": "78a126bd813a5fe4bd958b9a40fa4ce79a220f800b65bb590755b2fec2c3106f",
+    ".claude/skills/mutation-testing/SKILL.md": "3c71b048905e4dafc10005e673fcd0fdb764a3137a786d70abc036407b0665ca",
+    ".claude/skills/reflect/SKILL.md": "29335c7dcda2f067fb5f83ced56152527f712c4dc2f4050098a86a951c923052",
+    ".claude/skills/report/SKILL.md": "d3ff575394ed1cd584f7fb456d1fce5b2bbb1eed3f5d094dc1917ff0c3ccf47d",
+    ".claude/skills/webperf/SKILL.md": "5d084995e7aa5112cc68ab60e60f931a22dfedcb6e67200f63edcc8b0ff669b1"
   }
 }

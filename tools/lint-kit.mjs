@@ -3,27 +3,42 @@
 //   1. kit/.claude/kit/manifest.json is up to date, and VERSION equals its version
 //   2. no Markdown line over 300 characters (files still waiting for their rewrite are listed in PENDING below)
 //   3. no file over its byte cap (CAPS below; step C tightens them)
-//   4. no AI attribution line (Co-Authored-By Claude, Claude-Session, "Generated with Claude Code") in any kit file
+//   4. every skill's description is at most 250 bytes and no skill sets model: (models live on the agents)
+//   5. no AI attribution line (Co-Authored-By Claude, Claude-Session, "Generated with Claude Code") in any kit file
 // Exit 0 = clean, 1 = findings, 2 = could not run.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { KIT, MANIFEST, manifestText } from './gen-manifest.mjs';
 
 const LINE_MAX = 300;
+const DESC_MAX = 250;
 // Prose that predates the 300-character rule; each leaves this list when step C rewrites it (lint fails on a stale entry).
-const PENDING = new Set(['SKILL.md', 'README.md', 'docs/update-notes.md', 'docs/audits/2026-12-v6.6-audit.md',
-  'kit/.claude/KIT-GUIDE.md',
-  ...['kit-review', 'mutation-testing', 'webperf', 'create-verification-skill', 'reflect', 'maintain-verification-skill']
-    .map(s => `kit/.claude/skills/${s}/SKILL.md`)]);
-// Byte caps, first match wins. Generous for now: they stop growth; step C sets the v7 budget.
+const PENDING = new Set(['SKILL.md', 'README.md', 'docs/update-notes.md', 'docs/audits/2026-12-v6.6-audit.md', 'kit/.claude/KIT-GUIDE.md']);
+// Byte caps, first match wins. The prose the model reads has the v7 budget (KB = 1024 B); code caps stop growth.
+const K = n => Math.floor(n * 1024);
 const CAPS = [
+  [/^kit\/\.claude\/skills\/deliver\/SKILL\.md$/, K(10)],
+  [/^kit\/\.claude\/skills\/deliver\//, K(4)],
+  [/^kit\/\.claude\/skills\/feature\/SKILL\.md$/, K(8)],
+  [/^kit\/\.claude\/skills\/kit-review\/SKILL\.md$/, K(5)],
+  [/^kit\/\.claude\/skills\/maintain-verification-skill\/SKILL\.md$/, K(2)],
+  [/^kit\/\.claude\/skills\/reflect\/SKILL\.md$/, K(1.5)],
+  [/^kit\/\.claude\/skills\/report\/SKILL\.md$/, K(1)],
+  [/^kit\/\.claude\/skills\//, K(3)], // feature's map.md and autogrill.md, fix, mutation-testing, webperf, create-verification-skill
+  [/^kit\/\.claude\/agents\/worker\.md$/, K(3)],
+  [/^kit\/\.claude\/agents\/worker-deep\.md$/, K(0.6)],
+  [/^kit\/\.claude\/agents\/doubter\.md$/, K(2)],
+  [/^kit\/\.claude\/agents\//, K(1)],
+  [/^kit\/\.claude\/rules\/kit\.md$/, K(3)],
+  [/^kit\/\.claude\/rules\//, K(2.5)],
+  [/^templates\/CLAUDE\.md$/, K(3)],
+  [/^templates\/REVIEW\.md$/, K(2)],
+  [/^templates\/health\.md$/, K(1.5)],
   [/^kit\/\.claude\/hooks\/guard\.mjs$/, 34000],
   [/^kit\/\.claude\/hooks\//, 15000],
   [/^kit\/\.claude\/kit\/cmd\//, 25000],
   [/^kit\/\.claude\/kit\/(lib|stacks)\.mjs$/, 15000],
   [/^kit\/\.claude\/kit\//, 12000],
-  [/^kit\/\.claude\/skills\//, 30000],
-  [/^kit\/\.claude\/agents\//, 8000],
   [/^kit\//, 35000],
   [/^SKILL\.md$/, 60000],
   [/^test\//, 80000],
@@ -62,7 +77,15 @@ for (const rel of files) {
     if (long.length && !PENDING.has(rel)) findings.push(`${rel}: ${long.length} line(s) over ${LINE_MAX} characters (first: line ${long[0][0]}, ${long[0][1]})`);
     if (!long.length && PENDING.has(rel)) findings.push(`${rel}: no line over ${LINE_MAX} now; remove it from PENDING in tools/lint-kit.mjs`);
   }
-  // 4. AI attribution lines (the tests may hold samples; they are not kit files).
+  // 4. Skill frontmatter.
+  if (/^kit\/\.claude\/skills\/[^/]+\/SKILL\.md$/.test(rel)) {
+    const fm = (text.match(/^---\n([\s\S]*?)\n---/) || [])[1] || '';
+    const desc = (fm.match(/^description:\s*(.*)$/m) || [])[1] || '';
+    if (!desc) findings.push(`${rel}: no description`);
+    else if (Buffer.byteLength(desc) > DESC_MAX) findings.push(`${rel}: description is ${Buffer.byteLength(desc)} bytes, over ${DESC_MAX}`);
+    if (/^model:/m.test(fm)) findings.push(`${rel}: sets model: (models live on the agents)`);
+  }
+  // 5. AI attribution lines (the tests may hold samples; they are not kit files).
   if (!rel.startsWith('test/'))
     text.split('\n').forEach((l, i) => { if (AI_TRAILER.some(re => re.test(l))) findings.push(`${rel}:${i + 1}: AI attribution line`); });
 }
