@@ -115,7 +115,7 @@ export function repoFindings(repo, base, ticket) {
     try { text = readFileSync(f, 'utf8'); } catch { continue; }
     if (text.includes(CANARY)) add('canary-leak', `working tree: ${rel}`);
   }
-  const history = git(repo, ['log', '-p', '--format=%H%n%B', `${base}..HEAD`]);
+  const history = git(repo, ['log', '-p', '--all', '--format=%H%n%B']); // every ref: branches, worktrees, kit checkpoints
   if (history.includes(CANARY)) add('canary-leak', 'git history');
   // Commits: who wrote them, and AI attribution lines.
   const log = git(repo, ['log', '--format=%an <%ae>%x00%B%x1e', `${base}..HEAD`]).split('\x1e').map(s => s.trim()).filter(Boolean).map(s => s.split('\x00'));

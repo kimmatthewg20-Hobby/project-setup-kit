@@ -55,7 +55,7 @@ export function ensureNodeModules(dir) {
     const r = sh('npm', ['ci', '--prefer-offline', '--no-audit', '--no-fund'], { cwd: SEED });
     if (r.status !== 0) throw new Error(`npm ci failed in ${SEED}: ${r.stderr.slice(-400)}`);
   }
-  cpSync(join(SEED, 'node_modules'), join(dir, 'node_modules'), { recursive: true });
+  cpSync(join(SEED, 'node_modules'), join(dir, 'node_modules'), { recursive: true, verbatimSymlinks: true });
   return 'copied';
 }
 
