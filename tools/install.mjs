@@ -5,7 +5,9 @@
 //   node <KIT>/tools/install.mjs . --only a,b          only paths under these prefixes (e.g. .claude/hooks,.claude/kit)
 //   node <KIT>/tools/install.mjs . --check             exit 1 if any kit file in the repo differs from the kit (Check mode)
 // Never touches settings (the skill merges merge/), CLAUDE.md or notes. Keeps an existing .claude/learned-checks.json
-// (its rules are the repo's own). Makes the hooks executable. Writes the kit version into .claude/kit.json.
+// (its rules are the repo's own; a v6 repo's scripts/learned-checks.json seeds it). Makes the hooks executable. Writes the
+// kit version into .claude/kit.json. Refuses (exit 2, nothing written) when the repo's kit is newer than this kit (a
+// downgrade) or its .claude/kit.json cannot be read as one JSON object (it holds Kim's settings; never overwritten).
 // Prints one line per file (NEW, UPDATED, SAME, KEPT) and a summary. Exit 2 = could not run (never read as done).
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync, mkdirSync, chmodSync } from 'node:fs';
 import { join, dirname, resolve, relative, sep } from 'node:path';
@@ -22,9 +24,25 @@ if (!existsSync(SRC)) bail(`kit files missing at ${SRC} (broken install: clone t
 if (!existsSync(join(target, '.git'))) bail(`${target} is not the root of a git repo`);
 if (resolve(target) === resolve(KIT)) bail('refusing to install the kit into itself');
 const version = readFileSync(join(KIT, 'VERSION'), 'utf8').trim();
+// "7.0" > "7.0-dev" > "6.9": numbers first, then a version with a suffix (a dev build) counts as lower.
+const cmpVersion = (a, b) => {
+  const parse = v => { const [nums, suffix = ''] = String(v).split('-'); return { n: nums.split('.').map(x => parseInt(x, 10) || 0), suffix }; };
+  const x = parse(a), y = parse(b);
+  for (let i = 0; i < Math.max(x.n.length, y.n.length); i++) if ((x.n[i] || 0) !== (y.n[i] || 0)) return (x.n[i] || 0) - (y.n[i] || 0);
+  return x.suffix === y.suffix ? 0 : !x.suffix ? 1 : !y.suffix ? -1 : x.suffix < y.suffix ? -1 : 1;
+};
+const kitJson = join(target, '.claude', 'kit.json');
+let cfg = {};
+if (existsSync(kitJson)) {
+  try { cfg = JSON.parse(readFileSync(kitJson, 'utf8')); } catch (e) { bail(`.claude/kit.json is not valid JSON (${e.message}). It holds this repo's settings, so it is never overwritten: fix it, then run again.`); }
+  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) bail('.claude/kit.json must hold one JSON object. Fix it, then run again.');
+}
+if (cfg.version && cmpVersion(cfg.version, version) > 0)
+  bail(`this repo has kit v${cfg.version}, newer than this kit (v${version}). Update the kit first (git -C <KIT> pull --ff-only); installing would downgrade the repo.`);
 const only = listArg('--only').map(p => p.replace(/\\/g, '/').replace(/\/$/, ''));
 const dry = flag('--dry-run'), check = flag('--check');
 const KEEP_IF_PRESENT = new Set(['.claude/learned-checks.json']);
+const SEED = { '.claude/learned-checks.json': 'scripts/learned-checks.json' }; // v6 location: its rules carry over
 const EXECUTABLE = /^\.claude\/(hooks\/[^/]+\.(mjs|sh)|kit\/kit\.mjs)$/;
 
 const walk = dir => readdirSync(dir).flatMap(n => { const p = join(dir, n); return statSync(p).isDirectory() ? walk(p) : [p]; });
@@ -35,7 +53,8 @@ if (!files.length) bail(`no kit files match --only ${only.join(',')}`);
 const count = { NEW: 0, UPDATED: 0, SAME: 0, KEPT: 0 };
 for (const rel of files) {
   const from = join(SRC, rel), to = join(target, rel);
-  const data = readFileSync(from);
+  const seed = SEED[rel] && !existsSync(to) && existsSync(join(target, SEED[rel])) ? join(target, SEED[rel]) : null;
+  const data = readFileSync(seed || from);
   let state;
   if (!existsSync(to)) state = 'NEW';
   else if (KEEP_IF_PRESENT.has(rel)) state = 'KEPT';
@@ -49,10 +68,7 @@ for (const rel of files) {
 }
 if (!dry && !check) {
   for (const rel of files) if (EXECUTABLE.test(rel) && existsSync(join(target, rel))) chmodSync(join(target, rel), 0o755);
-  if (!only.length) { // record the kit version this repo now has
-    const kitJson = join(target, '.claude', 'kit.json');
-    let cfg = {};
-    try { cfg = JSON.parse(readFileSync(kitJson, 'utf8')); } catch {}
+  if (!only.length) { // record the kit version this repo now has (kit.json was read and checked above)
     if (cfg.version !== version) { cfg.version = version; mkdirSync(dirname(kitJson), { recursive: true }); writeFileSync(kitJson, JSON.stringify(cfg, null, 2) + '\n'); }
   }
 }
