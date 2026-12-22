@@ -1,205 +1,181 @@
-// Dependency safety check (project-setup v6.2). Claude installs what the build needs without asking Kim, but a NEW package
-// is checked first: is it real, widely used and not brand new (typo-squats usually are), what is its license, does it run
-// install scripts. The guard refuses `npm i <new package>` (and cargo add, pip install, uv add, go get, npx ...) until this
-// script passed it; pre-commit runs `--staged` so a package added by editing a manifest is caught too.
-//   node .claude/kit/kit.mjs deps <npm|cargo|pypi|go> <name>... [--why "<reason>"]   check, remember PASS/WARN for 7 days
-//   node .claude/kit/kit.mjs deps --staged       new dependencies in staged manifests (package.json, Cargo.toml, pyproject.toml,
-//                                             requirements*.txt, go.mod) must pass; only enforced on Claude's commits
-//   node .claude/kit/kit.mjs deps --list         what was checked (for the /deliver end report)
-// FAIL = do not use it: pick a well-known package, or Kim adds it to .claude/kit.json "install": {"allowPackages": ["npm:x"]}.
-// Network: curl (it follows the sandbox proxy). Offline = UNCHECKED, which counts as not passed.
-import { writeFileSync, mkdirSync, readFileSync, readdirSync, existsSync } from 'node:fs';
+// Dependency safety check: a NEW package must be real, widely used, not brand new (typo-squats usually are), with a known
+// license and no install scripts. The guard refuses `npm i <new>` (cargo add, pip install, uv add, go get, npx ...) until it
+// passed; pre-commit runs --staged so a package added by editing a manifest is caught too (Claude's commits only).
+//   node .claude/kit/kit.mjs deps <npm|cargo|pypi|go> <name>... [--why "<reason>"]   check; PASS/WARN is remembered 7 days
+//   node .claude/kit/kit.mjs deps --staged | --list      new deps in staged manifests | what was checked (end report)
+// FAIL: pick a well-known package, or Kim allows it in .claude/kit.json "install": {"allowPackages": ["npm:x"]}.
+// Network through curl (follows the sandbox proxy); offline = UNCHECKED, which counts as not passed.
+import { readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { exit, readJson, git as runGit, parseArgs, isClaude, settings } from '../lib.mjs';
+import { exit, readJson, readText, writeJson, git, parseArgs, isClaude, settings } from '../lib.mjs';
 import { STACKS, depsFor } from '../stacks.mjs';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const DAY = 24 * 60 * 60 * 1000;
+const STATE = '.claude/state/deps-ok.json';
+const OK = /^(PASS|WARN)$/;
+// Well-known names: a new package one letter away from one of these is treated as a typo or a squat.
+const POPULAR = {
+  npm: 'react react-dom next vue svelte express axios lodash zod chalk commander dotenv typescript eslint prettier vitest jest playwright @playwright/test tailwindcss postcss autoprefixer webpack vite esbuild rollup uuid nanoid dayjs date-fns moment yup ajv jsonwebtoken bcrypt bcryptjs cors helmet morgan mongoose prisma @prisma/client drizzle-orm pg mysql2 redis ioredis socket.io ws node-fetch cross-env rimraf glob minimist yargs inquirer ora debug classnames clsx tslib rxjs immer zustand redux @reduxjs/toolkit swr @tanstack/react-query @supabase/supabase-js stripe openai @anthropic-ai/sdk sharp multer nodemailer husky lint-staged'.split(' '),
+  cargo: 'serde serde_json tokio anyhow thiserror clap rand regex reqwest hyper axum actix-web chrono time log env_logger tracing tracing-subscriber futures async-trait itertools once_cell lazy_static rayon bytes uuid sqlx diesel tauri tempfile walkdir indicatif colored dirs toml'.split(' '),
+  pypi: 'requests numpy pandas flask django fastapi pydantic sqlalchemy pytest httpx boto3 click typer rich scipy matplotlib pillow uvicorn gunicorn celery redis psycopg2 psycopg2-binary jinja2 pyyaml python-dotenv beautifulsoup4 lxml aiohttp openai anthropic ruff mypy black'.split(' '),
+  go: [],
+};
+const COPYLEFT = /\b(A?GPL|SSPL|EUPL|OSL|CC-BY-SA|LGPL)/i;
+const pyNorm = n => n.toLowerCase().replace(/[-_.]+/g, '-');
+const norm = (eco, n) => (eco === 'pypi' ? pyNorm(n) : eco === 'go' ? n : n.toLowerCase());
+
+function curl(url) {
+  const r = spawnSync('curl', ['-sS', '-L', '--max-time', '20', '-A', 'project-setup-kit dep-check', '-w', '\n%{http_code}', url], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (r.error || r.status !== 0) return { code: 0, body: '' };
+  const i = r.stdout.lastIndexOf('\n');
+  return { code: Number(r.stdout.slice(i + 1)) || 0, body: r.stdout.slice(0, i) };
+}
+const getJson = url => { const r = curl(url); let data = null; try { data = JSON.parse(r.body); } catch {} return { code: r.code, data }; };
+const daysSince = t => (t ? Math.floor((Date.now() - new Date(t).getTime()) / DAY) : null);
+function dist(a, b) { // Levenshtein, small strings only
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+
+// Registry facts per ecosystem: { code, facts } with code 0 = offline, 404 or no data = no such package.
+const REGISTRY = {
+  npm(name) {
+    const r = getJson(`https://registry.npmjs.org/${name.replace('/', '%2F')}`);
+    if (r.code === 404 || !r.data || !r.data.versions) return { code: r.code };
+    const v = r.data.versions[(r.data['dist-tags'] || {}).latest] || {};
+    const facts = { ageDays: daysSince((r.data.time || {}).created), versions: Object.keys(r.data.versions).length,
+      license: String(v.license || r.data.license || ''), deprecated: !!v.deprecated,
+      installScripts: !!(v.scripts && (v.scripts.preinstall || v.scripts.install || v.scripts.postinstall)) };
+    const d = getJson(`https://api.npmjs.org/downloads/point/last-week/${name}`);
+    if (d.code === 200 && d.data && typeof d.data.downloads === 'number') facts.downloads = { n: d.data.downloads, per: 'week', low: 500, warn: 5000 };
+    return { code: r.code, facts };
+  },
+  cargo(name) {
+    const r = getJson(`https://crates.io/api/v1/crates/${name}`);
+    if (r.code === 404 || !r.data || !r.data.crate) return { code: r.code };
+    const vs = r.data.versions || [];
+    return { code: r.code, facts: { ageDays: daysSince(r.data.crate.created_at), versions: vs.length, license: String((vs[0] || {}).license || ''),
+      deprecated: vs.length > 0 && vs.every(x => x.yanked), downloads: { n: r.data.crate.recent_downloads ?? 0, per: '90 days', low: 1000, warn: 10000 } } };
+  },
+  pypi(name) {
+    const r = getJson(`https://pypi.org/pypi/${name}/json`);
+    if (r.code === 404 || !r.data || !r.data.info) return { code: r.code };
+    const rel = r.data.releases || {}, info = r.data.info;
+    const first = Object.values(rel).flat().map(f => f.upload_time_iso_8601 || f.upload_time).filter(Boolean).sort()[0];
+    const lic = info.license_expression || (info.license && info.license.length < 60 ? info.license : '')
+      || (info.classifiers || []).filter(c => c.startsWith('License ::')).map(c => c.split('::').pop().trim()).join(', ');
+    return { code: r.code, facts: { ageDays: daysSince(first), versions: Object.keys(rel).length, license: String(lic || ''), deprecated: !!info.yanked } };
+  },
+  go(name) {
+    let mod = name.replace(/@.*$/, ''), r; // a package path: walk up to its module
+    const esc = m => m.replace(/[A-Z]/g, c => `!${c.toLowerCase()}`);
+    for (;;) {
+      r = getJson(`https://proxy.golang.org/${esc(mod)}/@latest`);
+      if (!r.code || r.code === 200 || !mod.includes('/')) break;
+      mod = mod.slice(0, mod.lastIndexOf('/'));
+    }
+    if (r.code !== 200 || !r.data) return { code: r.code };
+    const list = curl(`https://proxy.golang.org/${esc(mod)}/@v/list`).body.split('\n').filter(Boolean);
+    return { code: r.code, facts: { ageDays: null, versions: list.length, license: '(see the module)', module: mod, latestDays: daysSince(r.data.Time) } };
+  },
+};
+
+function judge(eco, name, cfg) {
+  if (cfg.install.allowPackages.map(String).includes(`${eco}:${name}`)) return { verdict: 'PASS', notes: ['allowed by Kim (.claude/kit.json install.allowPackages)'] };
+  const { code, facts: f } = REGISTRY[eco](name);
+  if (!code) return { verdict: 'UNCHECKED', notes: ['registry not reachable (offline or blocked by the network rules)'] };
+  if (!f) return { verdict: 'FAIL', notes: [`no such ${eco} package (typo?)`] };
+  const fail = [], warn = [];
+  const established = f.downloads ? f.downloads.n >= f.downloads.warn : (f.ageDays ?? 0) >= 730 && f.versions >= 20;
+  const near = name.length >= 4 && !POPULAR[eco].includes(norm(eco, name))
+    && POPULAR[eco].find(p => Math.abs(p.length - name.length) <= 1 && dist(p, norm(eco, name)) === 1);
+  if (near) (established ? warn : fail).push(`one letter away from the well-known "${near}"${established ? ': make sure this is the one you meant' : ': likely a typo or a squat'}`);
+  if (f.deprecated) fail.push(eco === 'cargo' ? 'every version is yanked' : 'deprecated or yanked');
+  if (f.ageDays !== null && f.ageDays < cfg.deps.minAgeDays) fail.push(`brand new (first published ${f.ageDays} days ago)`);
+  if (f.downloads) {
+    if (f.downloads.n < f.downloads.low) fail.push(`little used (${f.downloads.n} downloads per ${f.downloads.per})`);
+    else if (f.downloads.n < f.downloads.warn) warn.push(`not widely used (${f.downloads.n} downloads per ${f.downloads.per})`);
+  } else if (eco === 'go' ? f.versions < 2 && (f.latestDays ?? 0) < 180 : f.versions < 3 && (f.ageDays ?? 0) < 180) {
+    fail.push(`young with few releases (${f.versions} versions${f.ageDays !== null ? `, ${f.ageDays} days old` : ''}) and no download numbers here`);
+  }
+  const info = !f.downloads && eco !== 'go' ? [`no download numbers here: judged by age (${f.ageDays ?? '?'} days) and ${f.versions} releases`] : [];
+  if (!f.license) warn.push('no license stated');
+  else if (COPYLEFT.test(f.license)) warn.push(`copyleft license (${f.license}): Kim decides before shipping`);
+  if (f.installScripts) warn.push('runs an install script (preinstall/install/postinstall)');
+  return { verdict: fail.length ? 'FAIL' : warn.length ? 'WARN' : 'PASS', notes: [...fail, ...warn, ...info, `license ${f.license || 'none'}`] };
+}
+
+// New dependency names in the staged manifests, compared with HEAD (manifests and their parsers: stacks.mjs).
+function stagedAdditions() {
+  const depsOf = (rev, f) => { const d = depsFor(f); return d.parse(git(['show', `${rev}:${f}`]) || '').map(n => `${d.eco}:${n}`); };
+  const files = (git(['diff', '--cached', '--name-only', '--diff-filter=AM']) || '').split('\n').filter(f => f && depsFor(f) && !/node_modules\//.test(f));
+  const added = new Set();
+  for (const f of files) {
+    const before = new Set(depsOf('HEAD', f));
+    for (const k of depsOf('', f)) if (!before.has(k)) added.add(k);
+  }
+  return [...added].map(k => { const i = k.indexOf(':'); return [k.slice(0, i), k.slice(i + 1)]; });
+}
 
 export async function main(argv) {
-  const STATE = '.claude/state/deps-ok.json';
-  const DAY = 24 * 60 * 60 * 1000;
-  const UA = 'project-setup-kit dep-check';
   const cfg = settings('dep-check').value;
-  const allowed = new Set(cfg.install.allowPackages.map(String));
   const args = parseArgs(argv, { values: ['--why'] });
   const why = String(args.values['--why'] || '');
-
-  // Well-known names: a new package one letter away from one of these is treated as a typo or a squat.
-  const POPULAR = {
-    npm: 'react react-dom next vue svelte express axios lodash zod chalk commander dotenv typescript eslint prettier vitest jest playwright @playwright/test tailwindcss postcss autoprefixer webpack vite esbuild rollup uuid nanoid dayjs date-fns moment yup ajv jsonwebtoken bcrypt bcryptjs cors helmet morgan mongoose prisma @prisma/client drizzle-orm pg mysql2 redis ioredis socket.io ws node-fetch cross-env rimraf glob minimist yargs inquirer ora debug classnames clsx tslib rxjs immer zustand redux @reduxjs/toolkit swr @tanstack/react-query @supabase/supabase-js stripe openai @anthropic-ai/sdk sharp multer nodemailer husky lint-staged'.split(' '),
-    cargo: 'serde serde_json tokio anyhow thiserror clap rand regex reqwest hyper axum actix-web chrono time log env_logger tracing tracing-subscriber futures async-trait itertools once_cell lazy_static rayon bytes uuid sqlx diesel tauri tempfile walkdir indicatif colored dirs toml'.split(' '),
-    pypi: 'requests numpy pandas flask django fastapi pydantic sqlalchemy pytest httpx boto3 click typer rich scipy matplotlib pillow uvicorn gunicorn celery redis psycopg2 psycopg2-binary jinja2 pyyaml python-dotenv beautifulsoup4 lxml aiohttp openai anthropic ruff mypy black'.split(' '),
-    go: [],
-  };
-  const COPYLEFT = /\b(A?GPL|SSPL|EUPL|OSL|CC-BY-SA|LGPL)/i;
-
-  const curl = url => {
-    const r = spawnSync('curl', ['-sS', '-L', '--max-time', '20', '-A', UA, '-w', '\n%{http_code}', url], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-    if (r.error || r.status !== 0) return { code: 0, body: '' };
-    const i = r.stdout.lastIndexOf('\n');
-    return { code: Number(r.stdout.slice(i + 1)) || 0, body: r.stdout.slice(0, i) };
-  };
-  const getJson = url => { const r = curl(url); let data = null; try { data = JSON.parse(r.body); } catch {} return { code: r.code, data }; };
-  const daysSince = t => (t ? Math.floor((Date.now() - new Date(t).getTime()) / DAY) : null);
-  const dist = (a, b) => { // Levenshtein, small strings only
-    const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
-    for (let j = 1; j <= b.length; j++) d[0][j] = j;
-    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
-      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    return d[a.length][b.length];
-  };
-  const norm = (eco, n) => (eco === 'pypi' ? n.toLowerCase().replace(/[-_.]+/g, '-') : eco === 'go' ? n : n.toLowerCase());
-
-  function lookup(eco, name) {
-    const facts = { exists: false, ageDays: null, versions: 0, downloads: null, license: '', installScripts: false, deprecated: false, offline: false };
-    if (eco === 'npm') {
-      const r = getJson(`https://registry.npmjs.org/${name.replace('/', '%2F')}`);
-      if (!r.code) return { ...facts, offline: true };
-      if (r.code === 404 || !r.data || !r.data.versions) return facts;
-      const latest = (r.data['dist-tags'] || {}).latest, v = r.data.versions[latest] || {};
-      Object.assign(facts, { exists: true, ageDays: daysSince((r.data.time || {}).created), versions: Object.keys(r.data.versions).length,
-        license: String(v.license || r.data.license || ''), deprecated: !!v.deprecated,
-        installScripts: !!(v.scripts && (v.scripts.preinstall || v.scripts.install || v.scripts.postinstall)) });
-      const d = getJson(`https://api.npmjs.org/downloads/point/last-week/${name}`);
-      if (d.code === 200 && d.data && typeof d.data.downloads === 'number') facts.downloads = { n: d.data.downloads, per: 'week', low: 500, warn: 5000 };
-    } else if (eco === 'cargo') {
-      const r = getJson(`https://crates.io/api/v1/crates/${name}`);
-      if (!r.code) return { ...facts, offline: true };
-      if (r.code === 404 || !r.data || !r.data.crate) return facts;
-      const vs = r.data.versions || [];
-      Object.assign(facts, { exists: true, ageDays: daysSince(r.data.crate.created_at), versions: vs.length,
-        license: String((vs[0] || {}).license || ''), deprecated: vs.length > 0 && vs.every(x => x.yanked),
-        downloads: { n: r.data.crate.recent_downloads ?? 0, per: '90 days', low: 1000, warn: 10000 } });
-    } else if (eco === 'pypi') {
-      const r = getJson(`https://pypi.org/pypi/${name}/json`);
-      if (!r.code) return { ...facts, offline: true };
-      if (r.code === 404 || !r.data || !r.data.info) return facts;
-      const rel = r.data.releases || {};
-      const first = Object.values(rel).flat().map(f => f.upload_time_iso_8601 || f.upload_time).filter(Boolean).sort()[0];
-      const info = r.data.info, lic = info.license_expression || (info.license && info.license.length < 60 ? info.license : '')
-        || (info.classifiers || []).filter(c => c.startsWith('License ::')).map(c => c.split('::').pop().trim()).join(', ');
-      Object.assign(facts, { exists: true, ageDays: daysSince(first), versions: Object.keys(rel).length, license: String(lic || ''), deprecated: !!info.yanked });
-    } else if (eco === 'go') {
-      let mod = name.replace(/@.*$/, ''), r; // a package path: walk up to its module
-      const esc = m => m.replace(/[A-Z]/g, c => `!${c.toLowerCase()}`);
-      for (;;) {
-        r = getJson(`https://proxy.golang.org/${esc(mod)}/@latest`);
-        if (!r.code) return { ...facts, offline: true };
-        if (r.code === 200 || !mod.includes('/')) break;
-        mod = mod.slice(0, mod.lastIndexOf('/'));
-      }
-      if (r.code !== 200 || !r.data) return facts;
-      const list = curl(`https://proxy.golang.org/${esc(mod)}/@v/list`).body.split('\n').filter(Boolean);
-      Object.assign(facts, { exists: true, ageDays: null, versions: list.length, license: '(see the module)', module: mod, latestDays: daysSince(r.data.Time) });
-    }
-    return facts;
-  }
-
-  function judge(eco, name) {
-    const key = `${eco}:${name}`;
-    if (allowed.has(key)) return { verdict: 'PASS', notes: ['allowed by Kim (.claude/kit.json install.allowPackages)'] };
-    const f = lookup(eco, name);
-    if (f.offline) return { verdict: 'UNCHECKED', notes: ['registry not reachable (offline or blocked by the network rules)'] };
-    if (!f.exists) return { verdict: 'FAIL', notes: [`no such ${eco} package (typo?)`] };
-    const fail = [], warn = [];
-    const established = f.downloads ? f.downloads.n >= f.downloads.warn : (f.ageDays ?? 0) >= 730 && f.versions >= 20;
-    const near = name.length >= 4 && !POPULAR[eco].includes(norm(eco, name))
-      && POPULAR[eco].find(p => Math.abs(p.length - name.length) <= 1 && dist(p, norm(eco, name)) === 1);
-    if (near) (established ? warn : fail).push(`one letter away from the well-known "${near}"${established ? ': make sure this is the one you meant' : ': likely a typo or a squat'}`);
-    if (f.deprecated) fail.push(eco === 'cargo' ? 'every version is yanked' : 'deprecated or yanked');
-    if (f.ageDays !== null && f.ageDays < cfg.deps.minAgeDays) fail.push(`brand new (first published ${f.ageDays} days ago)`);
-    if (f.downloads) {
-      if (f.downloads.n < f.downloads.low) fail.push(`little used (${f.downloads.n} downloads per ${f.downloads.per})`);
-      else if (f.downloads.n < f.downloads.warn) warn.push(`not widely used (${f.downloads.n} downloads per ${f.downloads.per})`);
-    } else if (eco === 'go' ? f.versions < 2 && (f.latestDays ?? 0) < 180 : f.versions < 3 && (f.ageDays ?? 0) < 180) {
-      fail.push(`young with few releases (${f.versions} versions${f.ageDays !== null ? `, ${f.ageDays} days old` : ''}) and no download numbers here`);
-    }
-    const info = !f.downloads && eco !== 'go' ? [`no download numbers here: judged by age (${f.ageDays ?? '?'} days) and ${f.versions} releases`] : [];
-    if (!f.license) warn.push('no license stated');
-    else if (COPYLEFT.test(f.license)) warn.push(`copyleft license (${f.license}): Kim decides before shipping`);
-    if (f.installScripts) warn.push('runs an install script (preinstall/install/postinstall)');
-    const notes = [...fail, ...warn, ...info, `license ${f.license || 'none'}`];
-    return { verdict: fail.length ? 'FAIL' : warn.length ? 'WARN' : 'PASS', notes, module: f.module };
-  }
-
   const state = readJson(STATE);
-  const save = () => { try { mkdirSync('.claude/state', { recursive: true }); writeFileSync(STATE, JSON.stringify(state, null, 1)); } catch {} };
-  const fresh = key => state[key] && /^(PASS|WARN)$/.test(state[key].verdict) && Date.now() - state[key].at < cfg.deps.cacheDays * DAY;
-  const run = (eco, names, quiet) => {
+  const fresh = key => state[key] && OK.test(state[key].verdict) && Date.now() - state[key].at < cfg.deps.cacheDays * DAY;
+  // Checks [eco, name] pairs, prints one line each, remembers PASS/WARN; quiet (--staged) reuses a fresh verdict. Returns the failures.
+  const check = (pairs, quiet) => {
     let bad = 0;
-    for (const raw of names) {
-      const name = raw.trim();
-      if (!name) continue;
-      const key = `${eco}:${name}`;
-      const r = quiet && fresh(key) ? state[key] : judge(eco, name);
-      if (/^(PASS|WARN)$/.test(r.verdict)) state[key] = { verdict: r.verdict, notes: r.notes, why: why || (state[key] || {}).why || '', at: (quiet && fresh(key)) ? state[key].at : Date.now() };
+    for (const [eco, name] of pairs) {
+      const key = `${eco}:${name}`, reuse = quiet && fresh(key);
+      const r = reuse ? state[key] : judge(eco, name, cfg);
+      if (OK.test(r.verdict)) state[key] = { verdict: r.verdict, notes: r.notes, why: why || (state[key] || {}).why || '', at: reuse ? state[key].at : Date.now() };
       else bad++;
       console.log(`dep-check: ${r.verdict.padEnd(9)} ${key}  ${r.notes.join('; ')}`);
     }
-    save();
+    if (pairs.length) try { writeJson(STATE, state); } catch {}
     return bad;
   };
-
-  // New dependency names in a staged manifest, compared with HEAD. Manifests and their parsers: stacks.mjs.
-  const show = (rev, f) => runGit(['show', `${rev}:${f}`]) || '';
-  const depsOf = (file, text) => { const d = depsFor(file); return d ? d.parse(text).map(n => [d.eco, n]) : []; };
 
   if (argv[0] === '--list') {
     const rows = Object.entries(state).sort((a, b) => b[1].at - a[1].at);
     console.log(rows.length ? rows.map(([k, v]) => `${new Date(v.at).toISOString().slice(0, 10)} ${v.verdict.padEnd(4)} ${k}${v.why ? ` - ${v.why}` : ''}  (${(v.notes || []).join('; ')})`).join('\n') : 'dep-check: nothing checked yet');
-    exit(0);
+    return 0;
   }
-
   if (argv[0] === '--staged') {
-    if (!isClaude()) exit(0); // Kim's own commits: his choice (Claude: its variables or a Claude Code parent process)
-    const files = (runGit(['diff', '--cached', '--name-only', '--diff-filter=AM']) || '').split('\n')
-      .filter(f => f && depsFor(f) && !/node_modules\//.test(f));
-    const added = new Map();
-    for (const f of files) {
-      const before = new Set(depsOf(f, show('HEAD', f)).map(([e, n]) => `${e}:${n}`));
-      for (const [e, n] of depsOf(f, show('', f))) if (!before.has(`${e}:${n}`)) added.set(`${e}:${n}`, [e, n]);
-    }
-    if (!added.size) exit(0);
-    let bad = 0;
-    for (const [, [e, n]] of added) bad += run(e, [n], true);
-    if (bad) {
-      console.log(`dep-check: commit refused: ${bad} new dependenc${bad === 1 ? 'y' : 'ies'} did not pass. Pick a well-known package, or Kim allows it in .claude/kit.json "install": {"allowPackages": [...]}.`);
-      exit(1);
-    }
-    exit(0);
+    if (!isClaude()) return 0; // Kim's own commits are his choice
+    const bad = check(stagedAdditions(), true);
+    if (bad) console.log(`dep-check: commit refused: ${bad} new dependenc${bad === 1 ? 'y' : 'ies'} did not pass. Pick a well-known package, or Kim allows it in .claude/kit.json "install": {"allowPackages": [...]}.`);
+    return bad ? 1 : 0;
   }
-
   const eco = argv[0];
-  const ECOS = STACKS.map(x => x.deps.eco);
-  if (!ECOS.includes(eco)) {
-    console.log('usage: node .claude/kit/kit.mjs deps <npm|cargo|pypi|go> <name>... [--why "<reason>"] | --staged | --list');
-    exit(2);
-  }
-  const names = args._.slice(1);
+  if (!STACKS.some(x => x.deps.eco === eco)) { console.log('usage: node .claude/kit/kit.mjs deps <npm|cargo|pypi|go> <name>... [--why "<reason>"] | --staged | --list'); exit(2); }
+  const names = args._.slice(1).map(n => n.trim()).filter(Boolean);
   if (!names.length) { console.log('dep-check: name at least one package'); exit(2); }
-  exit(run(eco, names, false) ? 1 : 0);
-  return 0;
+  return check(names.map(n => [eco, n]), false) ? 1 : 0;
 }
 
-// The guard's install rule (hooks/guard.mjs calls it for every Bash command): what the build needs installs without asking,
-// from the official sources only, nothing global, nothing piped into a shell, and a NEW package only after this check passed
-// it (deps-ok.json, 7 days) or Kim allowed it. segs: the command's segments (quoted text emptied, wrappers removed), raw: the
-// same before unwrapping, text: the whole command. Returns [rule id, message] for the first problem, or null.
+// The guard's install rule (hooks/guard.mjs, every Bash command): installs come from the official sources only, nothing global,
+// nothing piped into a shell, and a NEW package only after `deps` passed it (deps-ok.json, 7 days) or Kim allowed it.
+// segs: the command's segments (quoted text emptied, wrappers removed), raw: the same before unwrapping, text: the whole
+// command. Returns [rule id, message] for the first problem, or null.
 const words = s => s.split(/\s+/).filter(Boolean);
 const unq = a => a.replace(/^['"]|['"]$/g, '');
 const SOURCE = 'pointing installs at another package source. Installs use the public registries (npm, crates.io, PyPI, the Go proxy, Homebrew core); Kim adds another source himself.';
 const GLOBAL = 'a global install (it changes Kim\'s whole machine, outside the sandbox). Use npx/uvx, a dev dependency or `node .claude/kit/kit.mjs install-tool`; Kim installs global tools himself.';
 export function installRisk({ segs, raw, text, root = '.', canPush = false, now = Date.now() }) {
   const no = (id, msg) => { throw Object.assign(new Error(msg), { rule: id }); };
-  const readJson = f => { try { return JSON.parse(readFileSync(join(root, f), 'utf8')); } catch { return {}; } };
   try {
     const getter = '\\b(curl|wget|fetch|http|https|xh|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\\b';
     if (new RegExp(`${getter}[^;&\\n]*\\|\\s*(?:env\\s+(?:\\S+=\\S*\\s+)*)?(?:\\/\\S*\\/)?((ba|z|da|k|fi)?sh|python3?|node|perl|ruby|bun|deno|iex|Invoke-Expression)\\b`, 'i').test(text)
       || /\b(?:ba|z|da|k)?sh\b[^;&|\n]*(?:<\(\s*|\$\(\s*|`\s*)(?:curl|wget)\b/.test(text)
       || /\b(iex|Invoke-Expression)\b[^\n]*\b(irm|iwr|Invoke-RestMethod|Invoke-WebRequest|curl|wget)\b/i.test(text))
       no('curl-pipe-sh', 'running a downloaded script (curl | sh). Official installers: `node .claude/kit/kit.mjs install-tool <rustup|uv|bun|deno>`; anything else through its package manager.');
-    const kitCfg = readJson('.claude/kit.json').install || {};
+    const kitCfg = readJson(join(root, '.claude/kit.json')).install || {};
     const taps = new Set(['homebrew/core', 'homebrew/cask', 'supabase/tap', ...(kitCfg.brewTaps || [])].map(t => String(t).toLowerCase()));
     for (const s of raw)
       if (/(^|\s)(NPM_CONFIG_REGISTRY|npm_config_registry|YARN_NPM_REGISTRY_SERVER|PIP_INDEX_URL|PIP_EXTRA_INDEX_URL|PIP_FIND_LINKS|PIP_TRUSTED_HOST|UV_INDEX_URL|UV_EXTRA_INDEX_URL|UV_INDEX|UV_DEFAULT_INDEX|CARGO_REGISTRIES_\w+|CARGO_REGISTRY_\w+|GOPROXY|GOSUMDB|GONOSUMDB|GONOSUMCHECK|GOINSECURE|GOFLAGS|HOMEBREW_\w*(URL|DOMAIN|TAP)\w*)=/.test(s)) no('package-source', SOURCE);
@@ -271,21 +247,17 @@ export function installRisk({ segs, raw, text, root = '.', canPush = false, now 
       }
     }
     if (installs.length) {
-      const pyNorm = x => x.toLowerCase().replace(/[-_.]+/g, '-');
       const declared = {}; // eco -> names in the repo's manifests, parsed by stacks.mjs
       const ls = d => { try { return readdirSync(join(root, d)).map(f => (d ? `${d}/${f}` : f)); } catch { return []; } };
       for (const f of [...ls(''), ...ls('src-tauri')]) {
         const dep = depsFor(f);
-        if (!dep) continue;
-        let text = '';
-        try { text = readFileSync(join(root, f), 'utf8'); } catch {}
-        (declared[dep.eco] ||= []).push(...dep.parse(text));
+        if (dep) (declared[dep.eco] ||= []).push(...dep.parse(readText(join(root, f))));
       }
       const inManifest = (eco, n) => (declared[eco] || []).some(x => (eco === 'pypi' ? pyNorm(x) === pyNorm(n) : eco === 'go' ? n === x || n.startsWith(`${x}/`) : x === n));
       const KNOWN_RUNNERS = new Set('skills playwright @playwright/test husky prettier typescript tsc eslint vercel supabase create-next-app shadcn shadcn-ui lighthouse @lhci/cli tsx vitest jest @biomejs/biome biome lint-staged prisma drizzle-kit wrangler npm-check-updates knip serve http-server turbo create-vite create-tauri-app @tauri-apps/cli tauri pip-audit ruff'.split(' '));
-      const okFile = readJson('.claude/state/deps-ok.json');
+      const okFile = readJson(join(root, STATE));
       const allowPk = new Set((kitCfg.allowPackages || []).map(String));
-      const checked = (eco, n) => { const e = okFile[`${eco}:${n}`]; return allowPk.has(`${eco}:${n}`) || (e && /^(PASS|WARN)$/.test(e.verdict) && now - e.at < 7 * DAY_MS); };
+      const checked = (eco, n) => { const e = okFile[`${eco}:${n}`]; return allowPk.has(`${eco}:${n}`) || (e && OK.test(e.verdict) && now - e.at < 7 * DAY); };
       for (const inst of installs) for (const sp of inst.specs) {
         if (sp.local) continue;
         if (sp.bad) no('package-source', `installing from a URL, git or a tarball (${sp.bad}). Only the public registry; Kim installs anything else himself.`);

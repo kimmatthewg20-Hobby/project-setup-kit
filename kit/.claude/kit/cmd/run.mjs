@@ -1,17 +1,11 @@
 // Ticket state for one /deliver run in <folder>/run.json, changed only through   node .claude/kit/kit.mjs run <sub> ...
-//   run start <folder> [--fresh]    a new run needs a green smoke check (check --fast); records session, start commit, mode and the
-//                                   folder's tickets (issues/NN-*.md). A folder with a run.json keeps its start commit and
-//                                   ticket states (a resume); --fresh starts over
-//   run next [--batch N]            NN <title> (one line per ticket), DONE, BLOCKED <why> or WAIT-WEEKLY <cron>
-//   run red <NN> [--check <file>]   check written and failing; --check locks the check file's hash
-//   run green <NN>                  check passes (refused when the locked check file changed)
-//   run fail <NN> [--why …] [--rate-limit]   a failed round: after loops.fixRounds fix rounds the ticket is blocked.
-//                                   --rate-limit: a worker stopped by a usage limit; no round counted, the run goes normal
-//   run done <NN> [--verified "<line>"] [--commit <sha>]   writes Status: done and Verified: into the ticket
-//   run blocked <NN> --why "<reason>"
-//   run resume                      after a cut-off: the ticket in flight, its checkpoint, what to do
-//   run cost <NN> <usd> <tokens> <minutes> · run log <NN> [--type … --tiers 2>3 --verify … --tags … --doubt … --mutation …]
-//   run status                      start commit, mode and every ticket
+//   start <folder> [--fresh]   a new run needs a green check --fast; records session, start commit, mode, issues/NN-*.md
+//                              tickets (a folder with a run.json resumes it; --fresh starts over)
+//   next [--batch N]           NN <title> per ticket, DONE, BLOCKED <why> or WAIT-WEEKLY <cron>
+//   red <NN> [--check <file>]  check written and failing (--check locks its hash) · green <NN>: check passes (not if edited)
+//   fail <NN> [--why …] [--rate-limit]   a failed round (blocked after loops.fixRounds); --rate-limit: no round, mode normal
+//   done <NN> [--verified "<line>"] [--commit <sha>] · blocked <NN> --why "<reason>" · resume · status
+//   cost <NN> <usd> <tokens> <minutes> · log <NN> [--type --tiers 2>3 --verify --tags --doubt --mutation]
 // red, green and fail checkpoint the work (refs/kit/wip/<NN>); done with a commit drops it.
 import { existsSync, readdirSync, readFileSync, writeFileSync, appendFileSync, mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -160,7 +154,7 @@ export async function main(argv) {
     const line = log.split('\n').find(l => new RegExp(`^\\S+ ${id}:`).test(l));
     return line ? line.split(' ')[0] : null;
   };
-  const save_cp = t => {
+  const saveCheckpoint = t => {
     const c = checkpoint(t.id);
     run.current = { id: t.id, phase: t.status, checkpoint: c.sha ? c.ref : (run.current && run.current.id === t.id ? run.current.checkpoint : null) };
     return c.sha ? ` · checkpoint ${c.ref}` : '';
@@ -179,7 +173,7 @@ export async function main(argv) {
     if (found) save();
     const c = cfg(), n = nextOf(run, { usage: readJson(USAGE, {}), budget: c.budget, batch: Math.min(Number(a.values['--batch']) || 1, c.maxAgents) });
     console.log(n.text);
-    exit(0);
+    return 0;
   }
 
   if (cmd === 'red') {
@@ -193,7 +187,7 @@ export async function main(argv) {
     t.status = 'red';
     t.startedAt ||= Date.now();
     t.startCost ||= sessionCost(root, run.session);
-    const cp = save_cp(t);
+    const cp = saveCheckpoint(t);
     save();
     say(`${t.id} red${t.checkHash ? ` (check ${t.checkFile} locked at ${t.checkHash.slice(0, 7)})` : ''}${cp}`);
   }
@@ -205,7 +199,7 @@ export async function main(argv) {
       if (now !== t.checkHash) say(`refused: ${t.checkFile} changed since red (locked ${t.checkHash.slice(0, 7)}, now ${now.slice(0, 7) || 'missing'}). A check is never edited to pass: run resume to restore it, then fix the code.`, 1);
     }
     t.status = 'green';
-    const cp = save_cp(t);
+    const cp = saveCheckpoint(t);
     save();
     say(`${t.id} green${cp}`);
   }
@@ -214,7 +208,7 @@ export async function main(argv) {
     const t = ticket(), why = a.values['--why'] || '';
     if (a.has('--rate-limit')) {
       run.mode = 'normal';
-      const cp = save_cp(t);
+      const cp = saveCheckpoint(t);
       save();
       say(`${t.id} back to build: a usage limit stopped its worker (no round counted). The run is in normal mode now, one ticket at a time${cp}`);
     }
@@ -229,7 +223,7 @@ export async function main(argv) {
       say(`${t.id} BLOCKED after ${cap} fix rounds (its work is kept in refs/kit/wip/${t.id}). Put its files back, then: run next`);
     }
     t.status = 'red';
-    const cp = save_cp(t);
+    const cp = saveCheckpoint(t);
     save();
     say(`${t.id} fix round ${t.rounds} of ${cap}${why ? ` (${why})` : ''}${cp}`);
   }
@@ -302,9 +296,8 @@ export async function main(argv) {
   if (cmd === 'status') {
     console.log(`run: ${folder} · start commit ${run.startCommit} · mode ${run.mode} · session ${run.session || 'none'}`);
     for (const t of run.tickets) console.log(`${t.id} ${t.status.padEnd(7)} ${t.title}${t.commit ? ` (${t.commit.slice(0, 7)})` : ''}${t.why ? ` - ${t.why}` : ''}`);
-    exit(0);
+    return 0;
   }
 
-  say('usage: node .claude/kit/kit.mjs run start <folder> [--fresh] | next [--batch N] | red <NN> [--check <file>] | green <NN> | fail <NN> [--why …] [--rate-limit] | done <NN> [--verified …] [--commit <sha>] | blocked <NN> --why … | resume | cost <NN> <usd> <tokens> <minutes> | log <NN> [...] | status', 2);
-  return 0;
+  say('usage: node .claude/kit/kit.mjs run start|next|red|green|fail|done|blocked|resume|cost|log|status ... (run --help)', 2);
 }
