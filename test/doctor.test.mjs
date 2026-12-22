@@ -1,7 +1,7 @@
 // doctor: PASS on a fresh install, and the exact FIX line for each broken setup.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync, chmodSync, rmSync } from 'node:fs';
+import { writeFileSync, chmodSync, rmSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeRepo, tempDir, cleanEnv, KIT_REPO, KIM } from './helpers.mjs';
 
@@ -136,5 +136,15 @@ test('doctor: CLAUDE.md or a note naming a script that is gone (old v6 commands)
   repo.write('CLAUDE.md', '# App\nall checks: node .claude/kit/kit.mjs check\n');
   repo.write('.claude/memory/notes.md', 'x\n');
   assert.doesNotMatch(doctor(repo).stdout, /stale commands/);
+  repo.cleanup();
+});
+
+test('doctor: CI with actions pinned by tag, no history secret scan or no data check (Supabase) is a FIX; the kit template passes', () => {
+  const repo = setup({ 'supabase/config.toml': '' });
+  repo.write('.github/workflows/ci.yml', 'jobs:\n  t:\n    steps:\n      - uses: actions/checkout@v4\n      - uses: ./.github/actions/mine\n      - run: npm test\n');
+  const r = doctor(repo);
+  assert.match(r.stdout, /^FIX  CI: actions not pinned by commit \(ci\.yml: actions\/checkout@v4\); no history secret scan; no data check -> .*merge\/ci\.yml/m);
+  repo.write('.github/workflows/ci.yml', readFileSync(join(KIT_REPO, 'merge/ci.yml'), 'utf8'));
+  assert.match(doctor(repo).stdout, /^PASS CI: actions pinned by commit, history secret scan, data check/m);
   repo.cleanup();
 });

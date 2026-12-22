@@ -132,8 +132,22 @@ export async function main(argv) {
   const lost = GITIGNORE_BLOCK.filter(l => !l.startsWith('#') && !gi.includes(l));
   lost.length ? fix(`.gitignore lacks ${lost.join(' ')}`, UPDATE) : pass('.gitignore has the kit block');
 
+  // CI on GitHub: actions pinned by commit, the history secret scan, the data check where a database is used
+  const pkg = readText('package.json'), dataStack = has('supabase') || /"(@supabase\/[\w-]+|@neondatabase\/[\w-]+|pg|postgres)"/.test(pkg);
+  let flows = [];
+  try { flows = readdirSync('.github/workflows').filter(f => /\.ya?ml$/.test(f)); } catch {}
+  if (flows.length) {
+    const ci = flows.map(f => [f, readText(`.github/workflows/${f}`)]), all = ci.map(x => x[1]).join('\n'), gaps = [];
+    const loose = ci.flatMap(([f, t]) => [...t.matchAll(/^\s*-?\s*uses:\s*([^\s#'"]+)/gm)].map(m => m[1])
+      .filter(u => !/^(\.|docker:)/.test(u) && !/@[0-9a-f]{40}$/.test(u)).map(u => `${f}: ${u}`));
+    if (loose.length) gaps.push(`actions not pinned by commit (${loose.slice(0, 3).join(', ')}${loose.length > 3 ? ', ...' : ''})`);
+    if (!/gitleaks/.test(all)) gaps.push('no history secret scan');
+    if (dataStack && !/kit\.mjs data\b/.test(all)) gaps.push('no data check');
+    gaps.length ? fix(`CI: ${gaps.join('; ')}`, `/project-setup update (refreshes CI from ${KIT || 'the kit'}/merge/ci.yml, keeps your own jobs)`)
+      : pass(`CI: actions pinned by commit, history secret scan${dataStack ? ', data check' : ''}`);
+  }
+
   // Kim's own settings that no code here can see
-  const pkg = readText('package.json');
   info('GitHub (Kim, once per repo): ruleset on main (no force push, no delete), a v* tag ruleset, secret scanning and push protection on, MFA');
   if (has('supabase') || /@supabase\//.test(pkg))
     info('Supabase (Kim): MFA, a second owner, new publishable/secret keys with the legacy ones off, Security Advisor clean, PITR for personal data');
