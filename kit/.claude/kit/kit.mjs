@@ -20,8 +20,8 @@ export const COMMANDS = {
   'push-gate': 'pre-push lock: "I authorize" and Kim-only commits',
   'install-tool': 'official toolchain installers (rustup, uv, bun, deno)',
   doctor: 'is the kit set up right? PASS / FIX lines with the command to run',
+  smoke: 'do the hooks run on this machine? (guard, Stop, status line through run.sh)',
 };
-const PLANNED = ['smoke'];
 
 // A command's usage is the comment block at the top of its module.
 const usage = name => readFileSync(new URL(`./cmd/${name}.mjs`, import.meta.url), 'utf8')
@@ -32,7 +32,6 @@ export async function dispatch([name, ...args]) {
     console.log(`usage: node .claude/kit/kit.mjs <command> [args]   (<command> --help: usage)\n${Object.entries(COMMANDS).map(([k, v]) => `  ${k.padEnd(13)} ${v}`).join('\n')}`);
     return name ? 0 : 2;
   }
-  if (PLANNED.includes(name)) { console.log(`kit: ${name} is not built yet`); return 2; }
   if (!Object.hasOwn(COMMANDS, name)) { console.error(`kit: unknown command "${name}" (see: node .claude/kit/kit.mjs help)`); return 2; }
   if (args[0] === '--help' || args[0] === '-h') { console.log(usage(name)); return 0; }
   try {

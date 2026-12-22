@@ -33,7 +33,7 @@ test('doctor: a fresh install passes, with INFO lines for Kim\'s own GitHub sett
   assert.doesNotMatch(r.stdout, /^FIX/m);
   for (const what of ['Node', 'Claude Code 2.1.400', 'kit files match the manifest', '.claude/kit.json valid', `git user.email = ${KIM.email}`,
     'git hooks in .githooks/ call the kit CLI', 'settings run the kit hooks', 'push asks Kim', 'worktrees start from HEAD', 'checks: lint, test',
-    'REVIEW.md present', '.gitignore has the kit block']) assert.match(r.stdout, new RegExp(`^PASS .*${what.replace(/[.*+?()[\]\\]/g, '\\$&')}`, 'm'), what);
+    'REVIEW.md present', '.gitignore has the kit block', 'hooks run here']) assert.match(r.stdout, new RegExp(`^PASS .*${what.replace(/[.*+?()[\]\\]/g, '\\$&')}`, 'm'), what);
   assert.match(r.stdout, /^INFO GitHub .*ruleset/m);
   assert.doesNotMatch(r.stdout, /^INFO Supabase/m);
   assert.match(r.stdout, /doctor: \d+ pass · 0 fix/);

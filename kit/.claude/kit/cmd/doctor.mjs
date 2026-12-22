@@ -132,6 +132,9 @@ export async function main(argv) {
   if (list.status !== 0) fix(`check --list failed: ${(list.stdout + list.stderr).trim().split('\n')[0].slice(0, 120)}`, 'fix the .claude/kit.json lines above, then node .claude/kit/kit.mjs check --list');
   else if (/^WARNING: no format/m.test(list.stdout)) fix('no format, lint, typecheck or test step: a full check fails', `add "checks": {"test": "<your test command>"} to .claude/kit.json, or "allowNone": true in checks for a repo with no code ${LOCK}`);
   else pass(`checks: ${list.stdout.split('\n').filter(l => /^(format|lint|typecheck|test)\b/.test(l)).map(l => l.split(/\s+/)[0]).join(', ') || 'allowNone'}`);
+  const sm = spawnSync(process.execPath, ['.claude/kit/kit.mjs', 'smoke'], { encoding: 'utf8', timeout: 120000 });
+  sm.status === 0 ? pass('hooks run here (smoke: guard, Stop, status line)')
+    : fix(`hooks misbehave: ${(String(sm.stdout).match(/^FAIL .*/gm) || ['smoke did not run']).join('; ').replace(/FAIL /g, '')}`, `Node where hooks find it (GUIDE section 6), else ${UPDATE}`);
   has('REVIEW.md') ? pass('REVIEW.md present') : fix('REVIEW.md missing (the review rules)', UPDATE);
   const gi = readText('.gitignore').split('\n').map(l => l.trim());
   const lost = GITIGNORE_BLOCK.filter(l => !l.startsWith('#') && !gi.includes(l));
