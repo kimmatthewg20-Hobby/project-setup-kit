@@ -263,6 +263,21 @@ test('run next --batch: swarm mode gives ready tickets only; a rate-limited work
   assert.match(repo.run('fail', '02', '--rate-limit').stdout, /no round counted.*normal mode/);
   assert.equal(repo.state().tickets[1].rounds, 0);
   assert.equal(repo.run('next', '--batch', '5').stdout.trim(), '02 B', 'normal mode: one ticket, the one in flight first');
+  assert.match(repo.run('start', '.scratch/f').stdout, /resumed .*mode normal/, 'a resume (the weekly job too) keeps the rate-limit fallback');
+  repo.cleanup();
+});
+
+test('run resume in swarm mode: every ticket in flight gets its locked check back, not only the last one', () => {
+  const repo = setup({ kitJson: { swarm: true }, tickets: { '01-a': ticket('01', 'A'), '02-b': ticket('02', 'B') } });
+  repo.run('start', '.scratch/f');
+  repo.write('test/a.test.js', 'a\n'); repo.write('test/b.test.js', 'b\n');
+  repo.run('red', '01', '--check', 'test/a.test.js'); repo.run('red', '02', '--check', 'test/b.test.js');
+  repo.write('test/a.test.js', 'weak\n'); repo.write('test/b.test.js', 'weak\n');
+  const r = repo.run('resume');
+  assert.match(r.stdout, /RESUME 02 B: red/);
+  assert.match(r.stdout, /Also in flight: 01 A \(red, test\/a\.test\.js restored\)/);
+  assert.equal(repo.read('test/a.test.js'), 'a\n');
+  assert.equal(repo.read('test/b.test.js'), 'b\n');
   repo.cleanup();
 });
 

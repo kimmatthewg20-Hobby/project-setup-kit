@@ -165,7 +165,7 @@ export async function main(argv) {
       return { id: t.id, file: t.file, title: t.title, deps: t.deps, status: t.mdStatus === 'done' ? 'done' : 'todo', rounds: 0 };
     });
     if (!tickets.length) say(`refused: no tickets in ${folder}/issues/`, 1);
-    const run = { folder, session, startCommit: (old && old.startCommit) || head, mode: cfg().swarm ? 'swarm' : 'normal',
+    const run = { folder, session, startCommit: (old && old.startCommit) || head, mode: cfg().swarm && !(old && !finished && old.rateLimited) ? 'swarm' : 'normal', rateLimited: !!(old && !finished && old.rateLimited),
       startedAt: (old && old.startedAt) || Date.now(), current: (old && old.current) || null, tickets, finishDone: old && !finished ? old.finishDone || [] : [] };
     writeJson(join(folder, 'run.json'), run);
     writeJson(ACTIVE, { folder });
@@ -242,7 +242,7 @@ export async function main(argv) {
     if (t.commit) say(`ticket ${t.id} is committed (${t.commit.slice(0, 7)}); a new problem is a new ticket`, 1);
     if (t.status === 'done') writeStatus(root, t, `red (fix round: ${why || 'the commit failed'})`);
     if (a.has('--rate-limit')) {
-      run.mode = 'normal';
+      Object.assign(run, { mode: 'normal', rateLimited: true }); // kept on resume
       checkpointed(t, `${t.id} back to build: a usage limit stopped its worker (no round counted). The run is in normal mode now, one ticket at a time`);
     }
     const cap = cfg().loops.fixRounds;
@@ -325,17 +325,22 @@ export async function main(argv) {
     say(`logged: ${line}`);
   }
 
-  if (cmd === 'resume') {
-    const cur = run.current, t = cur && run.tickets.find(x => x.id === cur.id);
-    if (!t || !(OPEN.has(t.status) || t.status === 'done')) say(`nothing in flight. Next: node .claude/kit/kit.mjs run next`);
+  if (cmd === 'resume') { // every ticket in flight (swarm has several): its locked check back; the tree checkpointed once
+    const live = run.tickets.filter(x => x.status === 'red' || x.status === 'green' || (x.status === 'done' && !x.commit));
+    const t = live.find(x => run.current && x.id === run.current.id) || live[0];
+    if (!t) say(`nothing in flight. Next: node .claude/kit/kit.mjs run next`);
+    const cur = run.current = run.current && run.current.id === t.id ? run.current : { id: t.id, phase: t.status, checkpoint: null };
     const dirty = (git(['status', '--porcelain', '--untracked-files=all']) || '').split('\n').filter(l => l && !/ (\.scratch|\.trash|\.claude\/(state|memory))\//.test(l)).length;
     const cp = dirty ? checkpoint(t.id) : { sha: null };
     if (cp.sha) cur.checkpoint = cp.ref;
-    let restored = '';
-    if (t.checkHash && (git(['hash-object', '--', t.checkFile]) || '').trim() !== t.checkHash) {
-      writeFileSync(t.checkFile, git(['cat-file', 'blob', t.checkHash]) || '');
-      restored = ` Restored ${t.checkFile} to its locked version.`;
-    }
+    const restore = x => {
+      if (!x.checkHash || (git(['hash-object', '--', x.checkFile]) || '').trim() === x.checkHash) return false;
+      writeFileSync(x.checkFile, git(['cat-file', 'blob', x.checkHash]) || '');
+      return true;
+    };
+    let restored = restore(t) ? ` Restored ${t.checkFile} to its locked version.` : '';
+    const others = live.filter(x => x !== t).map(x => `${x.id} ${x.title} (${x.status}${restore(x) ? `, ${x.checkFile} restored` : ''})`);
+    if (others.length) restored += ` Also in flight: ${others.join('; ')}.`;
     save();
     const step = { red: 'build it until its check passes, then run green', green: 'finish the ticket gate, then run done', done: `commit it as "${t.id}: ${t.title}"`, todo: 'write its check, then run red' }[t.status];
     say(`RESUME ${t.id} ${t.title}: ${t.status}, ${dirty} changed file(s) on disk${cur.checkpoint ? `, checkpoint ${cur.checkpoint}` : ''}.${restored} Continue from the files on disk: ${step}.`);
