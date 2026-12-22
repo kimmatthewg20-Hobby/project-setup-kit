@@ -339,8 +339,8 @@ expect('.gitignore: Write that drops .trash/', guard('s50', 'Write', { file_path
 
 // Push gate: Claude is spotted by its variables or by a Claude Code parent process; Kim's own push needs no unlock.
 const gate = (extraEnv, wrap) => {
-  const e = { ...process.env, ...extraEnv }; delete e.CLAUDE_CODE_ENTRYPOINT; delete e.CLAUDE_CODE_SESSION_ID; delete e.KIT_UNLOCK_DIR;
-  if (!('CLAUDECODE' in extraEnv)) delete e.CLAUDECODE;
+  const e = { ...process.env }; delete e.CLAUDE_CODE_ENTRYPOINT; delete e.CLAUDE_CODE_SESSION_ID; delete e.KIT_UNLOCK_DIR; delete e.CLAUDECODE;
+  Object.assign(e, extraEnv); // the case's own variables go in after the inherited ones are dropped
   return spawnSync(wrap ? wrap[0] : 'node', wrap ? [...wrap.slice(1)] : ['.claude/kit/kit.mjs', 'push-gate'], { cwd: dir, env: e, input: '', encoding: 'utf8' }).status;
 };
 expect('push gate: CLAUDECODE=1 without a signed unlock is refused', gate({ CLAUDECODE: '1' }), 1);
