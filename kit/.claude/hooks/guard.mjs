@@ -82,6 +82,22 @@ const unwrap = seg => {
 };
 // The wrappers the ask rule on `git push` sees through (Claude Code strips these before it matches Bash rules).
 const NATIVE_WRAP = /^(?:\S+=\S*\s+|(?:timeout(?:\s+-\S+)*\s+\S+|time|nice(?:\s+-n\s*\S+|\s+-\S+)*|nohup|stdbuf(?:\s+-\S+)*|command|builtin)\s+)/;
+// Shell words with their quotes, and top-level command segments (quotes and $(...) kept whole).
+const qwords = s => s.match(/(?:[^\s'"`\\]|\\.|'[^']*'?|"(?:[^"\\]|\\.)*"?|`[^`]*`?)+/g) || [];
+const topSegs = t => {
+  const out = []; let cur = '', q = '', depth = 0;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (q) { cur += ch; if (ch === '\\' && q === '"') cur += t[++i] || ''; else if (ch === q) q = ''; continue; }
+    if (ch === '\\') { cur += ch + (t[++i] || ''); continue; }
+    if (/['"`]/.test(ch)) q = ch;
+    else if (ch === '(' && t[i - 1] === '$') depth++;
+    else if (ch === ')' && depth) depth--;
+    else if (!depth && /[;&|\n]/.test(ch)) { out.push(cur.trim()); cur = ''; continue; }
+    cur += ch;
+  }
+  return [...out, cur.trim()].filter(Boolean);
+};
 const split0 = s => s.split(/\|\||&&|[;|\n`]|\$\(/).map(x => x.replace(/^[({\s]+/, '').replace(/[)}\s&]+$/, '').trim()).filter(Boolean);
 const RUNNER = /^(?:(?:npx|bunx|pnpx)(?:\s+-\S+)*\s+|(?:pnpm|yarn|npm)\s+(?:dlx|exec|x)\s+(?:--\s+)?|bun\s+x\s+)/;
 const INTERP = /^(?:node|nodejs|python[\d.]*|ruby|perl|bun|deno|tsx|ts-node|php|(?:ba|z|da|k)?sh)$/;
@@ -226,7 +242,7 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
     if (depth > 3) no('nested', 'a command nested more than three levels deep. Run it as one plain command.');
     if (UNLOCK_PATH.test(cmd)) no('unlock-key', keyMsg);
     // Shell quoting that only hides a word (git "push", --"force", g''it, gi\t) is undone first: the shell runs the plain word.
-    const noHeredoc = cmd.replace(HEREDOC, '<<HEREDOC').replace(/(\w)(''|"")(?=\w)/g, '$1').replace(/(['"])([\w@%+=:,./-]+)\1/g, '$2');
+    const noHeredoc = cmd.replace(HEREDOC, '<<HEREDOC').replace(/\$'([\w@%+=:,./-]+)'/g, '$1').replace(/(\w)(''|"")(?=\w)/g, '$1').replace(/(['"])([\w@%+=:,./-]+)\1/g, '$2');
     const bare = noHeredoc.replace(/'[^']*'/g, "''").replace(/"(?:[^"\\]|\\.)*"/g, '""').replace(/\\(?=[A-Za-z])/g, '');
     const raw = split0(bare), segs = raw.map(unwrap).filter(Boolean); // quoted text emptied: words and flags
     const fullRaw = split0(noHeredoc), full = fullRaw.map(unwrap).filter(Boolean); // quoted text kept: paths and values
@@ -299,6 +315,24 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
         if ((d.allow && !d.allow.test(args)) || (d.block && d.block.test(args)) || (d.test && d.test(args, fullSeg))) no(d.id, `${d.what}. Kim does this himself.`);
       }
       if (/^rm\s+-\w*r\w*\s+(\/|~\/?|\$HOME\/?)(\s|$)/.test(s)) no('rm-root', 'deleting the root or home folder.');
+    }
+    // A variable, $(...) or backticks where a guarded program takes its subcommand or an option hide what runs (R=reset; git $R
+    // --hard; gh api -X "$M"). Message values (-m "$(cat <<EOF...)") and read-only git commands may use them.
+    for (const seg of new Set([...topSegs(noHeredoc), ...fullRaw])) {
+      const u = unwrap(seg), w = qwords(u.replace(RUNNER, '')), prog = unq(w[0] || '').split('/').pop();
+      const hidden = t => /[$`]/.test(t.replace(/'[^']*'/g, '')), varw = t => /^"?[$`]/.test(t) || (t.startsWith('-') && hidden(t));
+      const pos = w.slice(1).filter(t => !t.startsWith('-'));
+      const free = (i, msg) => msg.test(w[i - 1] || '') || new RegExp(`^(${msg.source.slice(2, -2)})=?["$\`]`).test(w[i]);
+      let bad = RUNNER.test(u) && hidden(w[0] || ''); // npx "$T": the program itself
+      if (prog === 'git') {
+        const i = w.findIndex((t, k) => k > 0 && !t.startsWith('-') && !GLOBAL_VAL.test(w[k - 1]));
+        bad = i > 0 && (hidden(w[i]) || (!/^(diff|log|show|status|rev-parse|merge-base|ls-files|ls-tree|blame|cat-file|rev-list|describe|grep|shortlog|show-ref|for-each-ref)$/.test(w[i])
+          && w.some((t, k) => k > i && varw(t) && !free(k, /^(-[a-zA-Z]*[mFbBc]|--(message|file|format|pretty|grep|author|since|until))$/))));
+      } else if (prog === 'gh') bad ||= hidden(pos[0] || '') || (pos[0] === 'api' ? varw : hidden)(pos[1] || '') || w.some((t, k) => (t.startsWith('-') || /^(-X|--method)$/.test(w[k - 1])) && hidden(t));
+      else if (/^(npm|pnpm|yarn|bun|cargo|uv|pip3?|poetry|go|rustup)$/.test(prog)) bad ||= hidden(pos[0] || '') || w.some(t => t.startsWith('-') && hidden(t)) || (/^(run|run-script|exec|x|dlx|tool)$/.test(pos[0]) && hidden(pos[1] || ''));
+      else if (DANGER.some(d => d.cli.test(prog) && !d.test)) bad ||= w.slice(1).some(varw);
+      else if (DANGER.some(d => d.cli.test(prog))) bad ||= w.some((t, k) => /^(-X|--request|--method)$/.test(w[k - 1] || '') ? hidden(t) : /^(-X|--request|--method)./.test(t) && hidden(t));
+      if (bad) no('indirect-command', `a variable, $(...) or backticks in the subcommand or an option of ${prog} hide what runs. Write the words themselves.`);
     }
 
     // 2) Secrets: no .env reads, no printing secret variables, no environment dumps.
@@ -384,6 +418,8 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
             : /^(cp|install|rsync)$/.test(c) ? into() && dest : gitW ? args.slice(1).find(P) : trash ? args.slice(2).find(C)
               : of && P(of) ? of : '';
         if (hit) fail(hit);
+        const out = w.find((a, i) => i && /^(-o|-O|--output|--output-document|--out-file)$/.test(w[i - 1])) || (w.find(a => /^(--output(-document)?=|-o[^-])/.test(a)) || '').replace(/^(--output(-document)?=|-o)/, '');
+        if (out && P(out)) fail(out); // curl -o, wget -O, git show --output=, sort -o
         if (tarX) { const k = w.findIndex(a => /^(-C|--directory|-d)$/.test(a)), d = k > 0 ? w[k + 1] || '' : (w.find(a => /^--directory=/.test(a)) || '').slice(12); if (!d || C(d)) fail(`${d || 'the repo root'} (extract into a folder that holds no kit files, e.g. -C tmp/)`); }
         if ((c === 'git' && w[1] === 'apply' && !w.some(a => /^--(stat|check|numstat|summary)$/.test(a))) || c === 'patch') {
           const files = patchFiles(w, s);

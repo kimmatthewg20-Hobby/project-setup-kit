@@ -5,7 +5,7 @@ const LOCAL_HOST = /^(localhost|127(\.\d+){3}|\[?::1\]?|0\.0\.0\.0|host\.docker\
 const DB_ARGS = /\$\{?\w*(URL|DSN|HOST|DATABASE|CONN)\w*|(?:postgres(?:ql)?|mysql|mariadb):\/\/(?:[^@\s'"/]*@)?([^:/\s'"?]+)|(?:^|\s)(?:-h\s*|--host[=\s]+|PGHOST=)['"]?([^\s'"]+)/gi;
 const ghWrites = args => {
   const pos = args.split(/\s+/).filter(a => a && !a.startsWith('-')), [group = '', sub = ''] = pos;
-  if (group === 'api') return /(^|\s)(-X\s*|--method[=\s]+)(?!GET\b)\w/i.test(args) || /(^|\s)(-[fF]\S*|--field|--raw-field|--input)(?=[\s=]|$)/.test(args);
+  if (group === 'api') return /(^|\s)(-X\s*|--method[=\s]+)(?!GET(\s|$))\S/i.test(args) || /(^|\s)(-[fF]\S*|--field|--raw-field|--input)(?=[\s=]|$)/.test(args);
   return (group === 'auth' && /(^|\s)(--show-token|-t)(\s|$)/.test(args))
     || (pos.length > 0 && !/^(search|browse|help|version|completion|status)$/.test(group) && !/^(view|list|ls|status|diff|checks|watch|download|clone)$/.test(sub));
 };
