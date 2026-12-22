@@ -5,106 +5,100 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "version": { "type": "string", "pattern": "^\\d+\\.\\d+" },
-    "swarm": { "type": "boolean" },
-    "maxAgents": { "type": "integer", "minimum": 1, "maximum": 5 },
+    "version": { "description": "Written by the installer.", "type": "string", "pattern": "^\\d+\\.\\d+" },
+    "swarm": { "description": "Several workers at once, each in its own worktree: faster, and uses usage that much faster.", "type": "boolean" },
+    "maxAgents": { "description": "Workers at once in swarm mode.", "type": "integer", "minimum": 1, "maximum": 5 },
     "budget": {
-      "description": "Plan usage: an until-done run waits for the weekly reset once the 7-day use reaches stopAt7d (%), resuming resumeAfterMin minutes after it. The 5-hour limit is Claude Code's own auto-continue.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "stopAt7d": { "type": "integer", "minimum": 1, "maximum": 100 },
-        "resumeAfterMin": { "type": "integer", "minimum": 1, "maximum": 120 }
+        "stopAt7d": { "description": "Until done waits for the weekly reset at this 7-day %.", "type": "integer", "minimum": 1, "maximum": 100 },
+        "resumeAfterMin": { "description": "It resumes this many minutes after the reset.", "type": "integer", "minimum": 1, "maximum": 120 }
       }
     },
     "run": {
-      "description": "The /deliver Stop hook stops asking Claude to continue after stopBlocks continuations in a row with no ticket progress.",
       "type": "object",
       "additionalProperties": false,
-      "properties": { "stopBlocks": { "type": "integer", "minimum": 1, "maximum": 20 } }
+      "properties": { "stopBlocks": { "description": "Stop hook tries with no ticket progress before it gives up.", "type": "integer", "minimum": 1, "maximum": 20 } }
     },
     "autogrill": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "maxSlices": { "type": "integer", "minimum": 1, "maximum": 50 },
-        "maxTickets": { "type": "integer", "minimum": 1, "maximum": 500 }
+        "maxSlices": { "description": "Run cap (automate, autogrill): slices.", "type": "integer", "minimum": 1, "maximum": 50 },
+        "maxTickets": { "description": "Run cap (automate, autogrill): tickets.", "type": "integer", "minimum": 1, "maximum": 500 }
       }
     },
     "feature": {
       "type": "object",
       "additionalProperties": false,
-      "properties": { "afterGrill": { "enum": ["ask", "auto", "plan", "until-done"] } }
+      "properties": { "afterGrill": { "description": "Standing answer to the build question after the grill.", "enum": ["ask", "auto", "plan", "until-done"] } }
     },
     "fix": {
       "type": "object",
       "additionalProperties": false,
-      "properties": { "afterDiagnosis": { "enum": ["ask", "auto", "plan"] } }
+      "properties": { "afterDiagnosis": { "description": "The same after the /fix diagnosis.", "enum": ["ask", "auto", "plan"] } }
     },
     "stages": {
-      "description": "Switch per costly /deliver stage: mutation testing per ticket, per feature or off; the doubt review on or off; the code review per feature, per ticket or off.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "mutation": { "enum": ["ticket", "feature", "off"] },
-        "doubt": { "enum": ["on", "off"] },
-        "review": { "enum": ["feature", "ticket", "off"] }
+        "mutation": { "description": "Mutation testing.", "enum": ["ticket", "feature", "off"] },
+        "doubt": { "description": "Doubt review of risky tickets.", "enum": ["on", "off"] },
+        "review": { "description": "Bug-hunt review (kit-review).", "enum": ["feature", "ticket", "off"] }
       }
     },
     "loops": {
-      "description": "Caps on the build loops: fix rounds per ticket, doubt cycles, review rounds per feature.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "fixRounds": { "type": "integer", "minimum": 1, "maximum": 10 },
-        "doubtCycles": { "type": "integer", "minimum": 1, "maximum": 10 },
-        "reviewRounds": { "type": "integer", "minimum": 1, "maximum": 10 }
+        "fixRounds": { "description": "Fix rounds before a ticket is blocked.", "type": "integer", "minimum": 1, "maximum": 10 },
+        "doubtCycles": { "description": "Doubt rounds per risky ticket.", "type": "integer", "minimum": 1, "maximum": 10 },
+        "reviewRounds": { "description": "Review fix rounds per feature.", "type": "integer", "minimum": 1, "maximum": 10 }
       }
     },
     "mutation": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "max": { "type": "integer", "minimum": 1, "maximum": 1000 },
-        "test": { "type": ["string", "array"], "items": { "type": "string" } },
-        "exclude": { "type": "array", "items": { "type": "string" } }
+        "max": { "description": "Most built-in mutants per run.", "type": "integer", "minimum": 1, "maximum": 1000 },
+        "test": { "description": "Faster test command for mutation runs.", "type": ["string", "array"], "items": { "type": "string" } },
+        "exclude": { "description": "File patterns never mutated.", "type": "array", "items": { "type": "string" } }
       }
     },
     "deps": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "cacheDays": { "type": "integer", "minimum": 0, "maximum": 30 },
-        "minAgeDays": { "type": "integer", "minimum": 0, "maximum": 365 }
+        "cacheDays": { "description": "Days a passed package check is reused.", "type": "integer", "minimum": 0, "maximum": 30 },
+        "minAgeDays": { "description": "A package younger than this fails its check.", "type": "integer", "minimum": 0, "maximum": 365 }
       }
     },
     "checks": {
-      "description": "Overrides of the found check steps: a command string (split on spaces, no shell), an array, or false to drop a step.",
       "type": "object",
       "additionalProperties": false,
-      "properties": { "allowNone": { "type": "boolean" } },
+      "properties": { "allowNone": { "description": "Only for a repo with no code.", "type": "boolean" } },
       "patternProperties": {
-        "^(format|lint|typecheck|test|build|fix|e2e)(:[a-z0-9-]+)?$": { "type": ["string", "array", "boolean", "null"], "items": { "type": "string" } }
+        "^(format|lint|typecheck|test|build|fix|e2e)(:[a-z0-9-]+)?$": { "description": "A command the kit cannot guess (no shell), or false to drop a step; `test:rust` names one stack.", "type": ["string", "array", "boolean", "null"], "items": { "type": "string" } }
       }
     },
     "install": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "brewTaps": { "type": "array", "items": { "type": "string", "pattern": "^[\\w.-]+/[\\w.-]+$" } },
-        "allowPackages": { "type": "array", "items": { "type": "string", "pattern": "^(npm|cargo|pypi|go):\\S+$" } }
+        "brewTaps": { "description": "Homebrew taps beyond core (`owner/tap`).", "type": "array", "items": { "type": "string", "pattern": "^[\\w.-]+/[\\w.-]+$" } },
+        "allowPackages": { "description": "Packages allowed despite a failed check (`npm:x`).", "type": "array", "items": { "type": "string", "pattern": "^(npm|cargo|pypi|go):\\S+$" } }
       }
     },
     "data": {
-      "description": "kit.mjs data: RLS on new tables, no server secrets in client code, read-only database MCP servers, prod DATABASE_URL warning.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "rls": { "enum": ["required", "off"] },
-        "rlsExemptSchemas": { "type": "array", "items": { "type": "string" } },
-        "clientPaths": { "type": "array", "items": { "type": "string" } },
-        "allowNames": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" } },
-        "prodHosts": { "type": "array", "items": { "type": "string", "pattern": "^.{3,}$" } }
+        "rls": { "description": "A new table without RLS fails the commit.", "enum": ["required", "off"] },
+        "rlsExemptSchemas": { "description": "Schemas the RLS rule skips.", "type": "array", "items": { "type": "string" } },
+        "clientPaths": { "description": "Browser code paths: a server secret there fails the commit.", "type": "array", "items": { "type": "string" } },
+        "allowNames": { "description": "Names the client-secret rule allows.", "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" } },
+        "prodHosts": { "description": "Production hosts: a local DATABASE_URL there warns.", "type": "array", "items": { "type": "string", "pattern": "^.{3,}$" } }
       }
     }
   }

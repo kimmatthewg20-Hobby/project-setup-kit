@@ -49,6 +49,7 @@ const CAPS = [
   [/^kit\/\.claude\/kit\/cmd\//, 13500],
   [/^kit\/\.claude\/kit\/(lib|stacks)\.mjs$/, 14000],
   [/^kit\/\.claude\/kit\/manifest\.json$/, 8000], // generated: grows by a line per kit file
+  [/^kit\/\.claude\/kit\/kit\.schema\.json$/, 6000], // every key's description (the guide's table text) lives here
   [/^kit\/\.claude\/kit\//, 5200], // kit.mjs, danger.mjs, kit.schema.json, defaults.json
   [/^tools\/kit\.mjs$/, 18700],
   [/^tools\/migrate\.mjs$/, 12800],
