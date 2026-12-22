@@ -38,7 +38,7 @@
     ".claude/hooks/statusline.mjs": "02d88de988f5b18db89f4a66f22d780f993eb29087ee3765df66ed848d9e359d",
     ".claude/hooks/stop.mjs": "ac2ca1127ed12d3a6a70fd58dfb2d357a188158119c3113b30529e3d8657a6a2",
     ".claude/hooks/unlock.mjs": "232a6be5af4a98f34c60e00ce5e5f6d03ec2d61fb7fa509581c2dcf185d2f25f",
-    ".claude/kit/GUIDE.md": "e85e7d4167418f80ac2c5b3642fc73392cb76f7b060f53dfadafebee8be862af",
+    ".claude/kit/GUIDE.md": "f9b00d0b4b83ae566e29d7451af00b5262838eaa418565784e4079303e67b3af",
     ".claude/kit/cmd/check.mjs": "4371ce9c9527bf718167cc6ddf0960a44187e84975ad2e69843ad96e5d067c94",
     ".claude/kit/cmd/data.mjs": "085e9d7f278afe0deec3c6876c27ce2f1d2183fcbe3364c37218356cc50dc449",
     ".claude/kit/cmd/deps.mjs": "1a03ad58cad43e27d175e4e142046fcdba3fe3da14e785d672b668e719855c2f",
