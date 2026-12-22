@@ -138,7 +138,7 @@ export function run(cmd, argv) {
   const local = sandbox ? readObj('.claude/settings.local.json', "this machine's sandbox settings") : null;
   const manifest = JSON.parse(readFileSync(join(SRC, '.claude/kit/manifest.json'), 'utf8'));
   const keep = new Set(manifest.keep || []);
-  const oldManifest = exists('.claude/kit/manifest.json') ? JSON.parse(read('.claude/kit/manifest.json')) : null;
+  const oldManifest = exists('.claude/kit/manifest.json') ? (() => { try { return JSON.parse(read('.claude/kit/manifest.json')); } catch { return {}; } })() : null;
   // On a v6 layout (every v6 kit wrote its version; written last, so a cut-off update still counts as v6 next time).
   const preV7 = !!cfg.version && cmpVersion(cfg.version, '7.0-dev') < 0;
   if (update) {

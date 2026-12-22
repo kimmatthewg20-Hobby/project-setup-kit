@@ -105,6 +105,9 @@ export async function main(argv) {
     (s.permissions && s.permissions.ask || []).some(r => /^Bash\(git push\b/.test(r)) ? pass('push asks Kim (permissions.ask git push)')
       : fix('no ask rule on git push: Claude could push after a forged "I authorize"', UPDATE);
     s.worktree && s.worktree.baseRef === 'head' ? pass('swarm worktrees start from HEAD') : fix('worktree.baseRef is not "head": swarm workers miss unpushed commits', UPDATE);
+    const mode = s.permissions && s.permissions.defaultMode;
+    if (mode === 'acceptEdits') fix('permissions.defaultMode acceptEdits (an old kit default) switches auto mode off', UPDATE);
+    else if (mode) info(`permissions.defaultMode is "${mode}" (yours): it replaces auto mode in this repo`);
   }
   if (platform === 'darwin' && !cloud) {
     const sb = readJson('.claude/settings.local.json').sandbox || {};
@@ -124,9 +127,11 @@ export async function main(argv) {
   lost.length ? fix(`.gitignore lacks ${lost.join(' ')}`, UPDATE) : pass('.gitignore has the kit block');
 
   // Kim's own settings that no code here can see
-  info('GitHub (Kim, once per repo): ruleset on main (no force push, no delete), a v* tag ruleset, secret scanning and push protection on');
-  if (has('supabase') || /@supabase\//.test(readText('package.json')))
-    info('Supabase (Kim): MFA on the account, a second owner on the org, the new publishable/secret keys instead of anon/service_role');
+  const pkg = readText('package.json');
+  info('GitHub (Kim, once per repo): ruleset on main (no force push, no delete), a v* tag ruleset, secret scanning and push protection on, MFA');
+  if (has('supabase') || /@supabase\//.test(pkg))
+    info('Supabase (Kim): MFA, a second owner, new publishable/secret keys with the legacy ones off, Security Advisor clean, PITR for personal data');
+  if (/@neondatabase\//.test(pkg)) info('Neon (Kim): MFA, a second owner, the production branch marked protected');
 
   const fixes = lines.filter(l => l.startsWith('FIX')).length;
   console.log(`${lines.join('\n')}\ndoctor: ${lines.filter(l => l.startsWith('PASS')).length} pass · ${fixes} fix · ${lines.filter(l => l.startsWith('INFO')).length} info`);

@@ -67,7 +67,7 @@ test('doctor: broken setups give the exact FIX command', () => {
   repo.git('config', '--unset', 'core.hooksPath');
   writeFileSync(repo.path('.githooks/pre-push'), 'node scripts/push-gate.mjs\n');
   const s = JSON.parse(repo.read('.claude/settings.json'));
-  delete s.permissions.ask; delete s.worktree; s.hooks.PreToolUse = [];
+  delete s.permissions.ask; delete s.worktree; s.hooks.PreToolUse = []; s.permissions.defaultMode = 'acceptEdits';
   repo.write('.claude/settings.json', JSON.stringify(s));
   repo.write('.gitignore', 'node_modules/\n');
   rmSync(repo.path('REVIEW.md'));
@@ -92,6 +92,7 @@ test('doctor: broken setups give the exact FIX command', () => {
   fixLine(/no ask rule on git push/, UPDATE);
   fixLine(/worktree\.baseRef is not "head"/, UPDATE);
   fixLine(/REVIEW\.md missing/, UPDATE);
+  fixLine(/defaultMode acceptEdits/, UPDATE);
   fixLine(/\.gitignore lacks \.env/, UPDATE);
   assert.match(r.stdout, /^INFO Supabase \(Kim\): MFA/m);
   // the fixes the tool can make are made by update: run it, then doctor passes again (identity is Kim's own step)

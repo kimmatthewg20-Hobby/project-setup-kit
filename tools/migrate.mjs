@@ -102,8 +102,9 @@ export const MIGRATIONS = [
     }
   } },
 
-  { id: 'dead-state', legacy: true, run(io) { // files only removed kit features used: the ratchet baseline, apply-models' Fable choice
-    for (const rel of ['quality-baseline.json', '.claude/models.json']) if (io.exists(rel)) { io.trash(rel); io.say('REMOVED', `${rel} (its kit feature is gone)`); }
+  { id: 'dead-state', legacy: true, run(io) { // files only removed kit features used: ratchet baseline, Fable choice, usage guard
+    for (const rel of ['quality-baseline.json', '.claude/models.json', '.claude/state/surface.json', '.claude/state/budget.json'])
+      if (io.exists(rel)) { io.trash(rel); io.say('REMOVED', `${rel} (its kit feature is gone)`); }
   } },
 
   { id: 'matt-code-review', legacy: true, run(io) { // v6.8: Matt's code-review skill hid the built-in /code-review

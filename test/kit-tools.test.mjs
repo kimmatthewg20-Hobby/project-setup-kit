@@ -159,7 +159,7 @@ function v69Repo() {
   repo.write('.husky/post-commit', 'node scripts/trash.mjs --empty --quiet || true\n');
   repo.write('.claude/kit.json', JSON.stringify({ version: '6.9', swarm: false, maxAgents: 5,
     usageGuard: { normalAt5h: 80, normalAt7d: 90, smallAt5h: 60, smallBatch: 3 }, autogrill: { maxSlices: 6, maxTickets: 40 },
-    feature: { afterGrill: 'ask' }, fix: { afterDiagnosis: 'ask' }, untilDone: { stopAt5h: 85, stopAt7d: 90, weeklyNetAt: 70 },
+    feature: { afterGrill: 'ask' }, fix: { afterDiagnosis: 'ask' }, untilDone: { stopAt5h: 85, stopAt7d: 95, weeklyNetAt: 70 },
     mutation: { off: true }, review: { per: 'ticket' }, install: { brewTaps: [], allowPackages: [] } }, null, 2));
   repo.write('.claude/settings.json', JSON.stringify({
     model: 'sonnet', outputStyle: 'Caveman',
@@ -207,7 +207,10 @@ test('update: a v6.9 repo moves to the v7 layout; old files gone, learned rule, 
   assert.equal(cfg.version, VERSION);
   assert.equal(cfg.usageGuard, undefined);
   assert.equal(cfg.untilDone, undefined);
-  assert.deepEqual(cfg.budget, { smallBatch: 3, weeklyNetAt: 70 }); // only Kim's non-default values
+  const defaults = JSON.parse(readFileSync(join(KIT_REPO, 'kit/.claude/kit/defaults.json'), 'utf8')).budget;
+  const old = { normalAt5h: 80, normalAt7d: 90, smallAt5h: 60, smallBatch: 3, stopAt5h: 85, stopAt7d: 95, weeklyNetAt: 70 };
+  assert.deepEqual(cfg.budget, Object.fromEntries(Object.entries(old).filter(([k, v]) => k in defaults && v !== defaults[k]))); // only Kim's own values
+  assert.equal(cfg.budget.stopAt7d, 95);
   assert.deepEqual(cfg.stages, { mutation: 'off', review: 'ticket' });
   assert.equal(cfg.mutation, undefined);
   assert.equal(cfg.review, undefined);
@@ -223,6 +226,7 @@ test('update: a v6.9 repo moves to the v7 layout; old files gone, learned rule, 
   assert.match(s, /say done/);
   assert.match(s, /Bash\(make \*\)/);
   assert.match(s, /Bash\(git push \*\)/);
+  assert.equal(JSON.parse(s).permissions.defaultMode, undefined); // the old kit's acceptEdits switched auto mode off
   // CI points at the CLI, the ratchet step is gone; .gitignore block replaced in place
   const ci = repo.read('.github/workflows/ci.yml');
   assert.doesNotMatch(ci, /ratchet|scripts\//);

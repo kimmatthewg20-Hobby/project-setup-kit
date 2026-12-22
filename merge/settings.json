@@ -8,7 +8,6 @@
   "includeCoAuthoredBy": false,
   "statusLine": { "type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" statusline.mjs", "refreshInterval": 60 },
   "permissions": {
-    "defaultMode": "acceptEdits",
     "allow": [
       "Bash(git *)", "Bash(npm *)", "Bash(npx *)", "Bash(node .claude/kit/kit.mjs *)",
       "Bash(node .claude/skills/verify-*)", "Bash(node -e *)", "Bash(node --version)", "Bash(pnpm *)", "Bash(yarn *)",
