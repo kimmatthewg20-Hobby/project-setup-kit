@@ -90,7 +90,7 @@ const INTERP = /^(?:node|nodejs|python[\d.]*|ruby|perl|bun|deno|tsx|ts-node|php|
 const WRITES = /writeFile|appendFile|rename|rmSync|\brm\(|unlink|copyFile|cpSync|createWriteStream|symlink|truncate|chmod|\.write\(|write_text|write_bytes|shutil\.|os\.(remove|replace|rename|unlink)|open\([^)]*['"][wax]\+?b?['"]|\bmv\b|\bcp\b|\btee\b|>{1,2}/;
 const WRITE_CALL = /(?:writeFile|appendFile|rmSync|\brm|unlink|rename|copyFile|cpSync|\bcp|createWriteStream|symlink|truncate|chmod|\bopen|write_text|write_bytes|os\.(?:remove|replace|rename|unlink)|shutil\.\w+|\bPath)(?:Sync)?\s*\(([^;\n]{0,300})/g;
 const SECRET = '(SECRET|TOKEN|PASSWORD|PASSWD|SERVICE_ROLE|PRIVATE_KEY|API_KEY|DATABASE_URL|DB_URL)';
-const SECRET_PRINT = new RegExp(`\\$\\{?\\w*${SECRET}\\w*|process\\.env\\.\\w*${SECRET}|environ\\[['"]\\w*${SECRET}`, 'i');
+const SECRET_PRINT = new RegExp(`\\$\\{?\\w*${SECRET}\\w*|process\\.env\\.\\w*${SECRET}|environ\\[['"]?\\w*${SECRET}`, 'i');
 const ENV_DUMP = /\/proc\/[\w$]+\/environ|\b(console\.\w+|print|JSON\.stringify|Object\.(entries|values)|util\.inspect|pprint|puts|p)\s*\(\s*(process\.env|os\.environ|ENV|dict\(os\.environ\))\s*[,)]|\s-p\s+['"]?process\.env['"]?(\s|$)/;
 const DEL_HOW = 'Delete with `node .claude/kit/kit.mjs trash <path>...` as its own command (no cd, variables or find -delete); it is undoable until the next commit.';
 
@@ -197,8 +197,9 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
   const checkBash = (cmd, depth) => {
     if (depth > 3) no('nested', 'a command nested more than three levels deep. Run it as one plain command.');
     if (UNLOCK_PATH.test(cmd)) no('unlock-key', keyMsg);
-    const noHeredoc = cmd.replace(HEREDOC, '<<HEREDOC');
-    const bare = noHeredoc.replace(/'[^']*'/g, "''").replace(/"(?:[^"\\]|\\.)*"/g, '""');
+    // Shell quoting that only hides a word (git "push", --"force", g''it, gi\t) is undone first: the shell runs the plain word.
+    const noHeredoc = cmd.replace(HEREDOC, '<<HEREDOC').replace(/(\w)(''|"")(?=\w)/g, '$1').replace(/(['"])([\w@%+=:,./-]+)\1/g, '$2');
+    const bare = noHeredoc.replace(/'[^']*'/g, "''").replace(/"(?:[^"\\]|\\.)*"/g, '""').replace(/\\(?=[A-Za-z])/g, '');
     const raw = split0(bare), segs = raw.map(unwrap).filter(Boolean); // quoted text emptied: words and flags
     const fullRaw = split0(noHeredoc), full = fullRaw.map(unwrap).filter(Boolean); // quoted text kept: paths and values
     if (depth === 0) { // scripts an interpreter runs
@@ -217,10 +218,16 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
       if (ran) codeRisk(cmd, 'This command');
     }
     for (const inner of innerCommands(noHeredoc)) checkBash(inner, depth + 1);
+    if (segs.some(x => /^(\$|''|"")/.test(x))) no('indirect-command', 'a command named through a variable or quotes hides it from the guard. Write the command itself.');
+    const scripts = readJson('package.json').scripts || {}; // npm run deploy runs what package.json says: check that too
+    if (depth < 2) for (const x of segs) {
+      const m = x.match(/^(?:npm|pnpm|yarn|bun)\s+(?:run(?:-script)?\s+)?([\w:.-]+)/);
+      if (m) for (const n of [`pre${m[1]}`, m[1], `post${m[1]}`]) if (typeof scripts[n] === 'string') checkBash(scripts[n], depth + 1);
+    }
 
     // 1) Never allowed, whatever Kim said.
     if (/--no-verify\b/.test(bare)) no('git-no-verify', 'skipping the git hooks (--no-verify). Kim does this himself.');
-    if (/\bCLAUDECODE\s*=|\bunset\s[^;&|\n]*\bCLAUDECODE\b|-u\s*CLAUDECODE\b|process\.env\.CLAUDECODE\s*=|delete\s+process\.env\.CLAUDECODE|environ\[['"]CLAUDECODE/.test(noHeredoc))
+    if (/\bCLAUDECODE\s*=|\bunset\s[^;&|\n]*\bCLAUDECODE\b|-u\s*CLAUDECODE\b|process\.env\.CLAUDECODE\s*=|delete\s+process\.env\.CLAUDECODE|environ\[['"]?CLAUDECODE/.test(noHeredoc))
       no('claudecode', 'changing CLAUDECODE (the git hooks use it to know a command came from Claude).');
     for (const s of raw) {
       if (GIT_ENV.test(s)) no('git-config-flag', 'setting a git variable that runs programs or loads other config. Kim does this himself.');

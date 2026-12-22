@@ -9,7 +9,7 @@
     ".claude/agents/doubter.md": "1761c2e360a9570da20edc36763b4278748c0dcaded309d954c188bef9723558",
     ".claude/agents/worker-deep.md": "b87757444c72c78b2b31919a9340f4a82c370536d19155aee5d3b1a53f98c708",
     ".claude/agents/worker.md": "dae49f658b3f30bf5814eb3eef209c0e5f879964600e02f0754f879cc1a59d40",
-    ".claude/hooks/guard.mjs": "36d2474ad915f1016df2e38cce6ed0d8749296886050eacc8e99f693643d3092",
+    ".claude/hooks/guard.mjs": "a9807d1a262cd480c7311b8ceef5134ffaba5fcbe9efea949fb1438da2064b89",
     ".claude/hooks/prompt.mjs": "79a3aac4b20a1b1b0b9e3cc78a862d66be72b64542975286b4189b45c314df1e",
     ".claude/hooks/run.sh": "0d20309dbdefaadd0d1005e0942a3328dbbd0835296a77a665e168bb20140b27",
     ".claude/hooks/session.mjs": "d4c87eb25e61734f87855744f022ab8831e6de9b84387a67f9b9bde142c56682",

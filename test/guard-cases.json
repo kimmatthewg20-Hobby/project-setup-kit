@@ -1674,6 +1674,86 @@
    ]
   },
   {
+   "name": "hidden words: quotes, escapes and variables do not hide a command",
+   "session": "s66",
+   "prompt": "fix the export",
+   "block": [
+    [
+     "git \"push\" origin main",
+     "git-push-unlock"
+    ],
+    [
+     "g''it push",
+     "git-push-unlock"
+    ],
+    [
+     "gi\\t push",
+     "git-push-unlock"
+    ],
+    [
+     "'supabase' functions deploy x",
+     "live-supabase"
+    ],
+    [
+     "git commit --\"no-verify\" -m x",
+     "git-no-verify"
+    ],
+    [
+     "S=supabase; $S functions deploy x",
+     "indirect-command"
+    ],
+    [
+     "\"$G\" push",
+     "indirect-command"
+    ],
+    [
+     "${GIT} push origin main",
+     "indirect-command"
+    ]
+   ],
+   "allow": [
+    "git commit -m \"fix\" -m 'body'",
+    "echo \"done\"",
+    "NODE_ENV=test npm test"
+   ]
+  },
+  {
+   "name": "package scripts: npm run checks what the script runs",
+   "session": "s67",
+   "prompt": "ship the export",
+   "files": {
+    "package.json": "{\"type\":\"module\",\"scripts\":{\"test\":\"vitest run\",\"deploy\":\"vercel --prod\",\"release\":\"npm publish\",\"push-it\":\"git push origin main\",\"predb\":\"echo start\",\"db\":\"npx prisma migrate reset --force\",\"lint\":\"npm run test && eslint .\"}}"
+   },
+   "block": [
+    [
+     "npm run deploy",
+     "live-vercel"
+    ],
+    [
+     "yarn release",
+     "publish"
+    ],
+    [
+     "npm run push-it",
+     "git-push-unlock"
+    ],
+    [
+     "pnpm run db",
+     "live-prisma"
+    ],
+    [
+     "bun run deploy",
+     "live-vercel"
+    ]
+   ],
+   "allow": [
+    "npm test",
+    "npm run lint",
+    "npm run build",
+    "pnpm test -- --run src/a.test.ts"
+   ]
+  },
+  {
    "name": "cloud: optional backup push of the session's own claude/ branch",
    "session": "s8",
    "prompt": "fix the header",
