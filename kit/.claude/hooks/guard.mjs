@@ -268,10 +268,28 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
     }
     for (const inner of innerCommands(noHeredoc)) checkBash(inner, depth + 1);
     if (segs.some(x => /^(\$|''|"")/.test(x))) no('indirect-command', 'a command named through a variable or quotes hides it from the guard. Write the command itself.');
-    const scripts = readJson('package.json').scripts || {}; // npm run deploy runs what package.json says: check that too
-    if (depth < 2) for (const x of segs) {
-      const m = x.match(/^(?:npm|pnpm|yarn|bun)\s+(?:run(?:-script)?\s+)?([\w:.-]+)/);
-      if (m) for (const n of [`pre${m[1]}`, m[1], `post${m[1]}`]) if (typeof scripts[n] === 'string') checkBash(scripts[n], depth + 1);
+    // npm run deploy runs what package.json says: check that too. Options are skipped, a name may hold any character, node --run
+    // counts, install/ci/add check the lifecycle scripts, --prefix/-C/--dir/--cwd pick the folder, a workspace flag every workspace.
+    if (depth < 2) for (const x of fullRaw.map(unwrap)) {
+      const w = qwords(x).map(unq), dirs = [], pos = [];
+      if (!/^(npm|pnpm|yarn|bun)$/.test(w[0]) && !(w[0] === 'node' && w.some(a => /^--run(=|$)/.test(a)))) continue;
+      let ws = false;
+      for (let i = 1; i < w.length && w[i] !== '--'; i++) {
+        const [f, v] = w[i].split(/=(.*)/);
+        if (/^(--prefix|-C|--dir|--cwd)$/.test(f)) dirs.push(v ?? w[++i]);
+        else if (/^(--workspace|--filter|-F)$|^-w$/.test(f)) { ws = true; if (v === undefined && (f !== '-w' || w[0] === 'npm')) i++; }
+        else if (f === '--run') pos.push('run', v ?? w[++i]);
+        else if (!f.startsWith('-')) pos.push(w[i]);
+      }
+      const sub = pos[0] ?? (w[0] === 'yarn' ? 'install' : ''), name = /^(run|run-script|rum|urn)$/.test(sub) ? pos[1] || '' : sub;
+      const todo = /^(i|in|install|isntall|ci|add|it|install-test)$/.test(sub) ? ['preinstall', 'install', 'postinstall', 'prepublish', 'preprepare', 'prepare', 'postprepare'] : [`pre${name}`, name, `post${name}`];
+      const pj = readJson('package.json'), roots = dirs.length ? dirs : ['.'];
+      if (ws) {
+        let pats = [].concat(pj.workspaces?.packages || pj.workspaces || []);
+        try { pats = pats.concat([...fs.readFileSync(path.join(root, 'pnpm-workspace.yaml'), 'utf8').matchAll(/^\s*-\s*['"]?([^'"\n#]+)/gm)].map(m => m[1].trim())); } catch {}
+        for (const p of pats) if (typeof p === 'string') roots.push(...expand(p));
+      }
+      for (const d of roots) for (const n of todo) { const body = (readJson(path.join(d, 'package.json')).scripts || {})[n]; if (typeof body === 'string') checkBash(body, depth + 1); }
     }
 
     // 1) Never allowed, whatever Kim said.

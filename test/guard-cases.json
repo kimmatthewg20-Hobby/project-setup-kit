@@ -2235,6 +2235,85 @@
     "pnpm test",
     "corepack enable"
    ]
+  },
+  {
+   "name": "V-SEC-7 package scripts: options, any name, node --run, lifecycle scripts on install, folders and workspaces",
+   "session": "s85",
+   "prompt": "ship the export",
+   "files": {
+    "package.json": "{\"type\":\"module\",\"workspaces\":[\"packages/*\"],\"scripts\":{\"test\":\"vitest run\",\"deploy\":\"supabase db push --linked\",\"db/reset\":\"supabase db reset --linked\",\"db reset\":\"supabase db reset --linked\",\"prepare\":\"supabase db push --linked\"}}",
+    "packages/api/package.json": "{\"name\":\"api\",\"scripts\":{\"ship\":\"vercel --prod\",\"dev\":\"vite\"}}",
+    "sub/package.json": "{\"scripts\":{\"ship\":\"npx prisma migrate reset --force\"}}"
+   },
+   "block": [
+    [
+     "npm run -s deploy",
+     "live-supabase"
+    ],
+    [
+     "npm -s run deploy",
+     "live-supabase"
+    ],
+    [
+     "npm --prefix . run deploy",
+     "live-supabase"
+    ],
+    [
+     "pnpm --filter . run deploy",
+     "live-supabase"
+    ],
+    [
+     "node --run deploy",
+     "live-supabase"
+    ],
+    [
+     "node --run=deploy",
+     "live-supabase"
+    ],
+    [
+     "npm run db/reset",
+     "live-supabase"
+    ],
+    [
+     "npm run \"db reset\"",
+     "live-supabase"
+    ],
+    [
+     "npm ci",
+     "live-supabase"
+    ],
+    [
+     "npm install",
+     "live-supabase"
+    ],
+    [
+     "yarn",
+     "live-supabase"
+    ],
+    [
+     "npm -w api run ship",
+     "live-vercel"
+    ],
+    [
+     "pnpm --filter api ship",
+     "live-vercel"
+    ],
+    [
+     "npm --prefix sub run ship",
+     "live-prisma"
+    ],
+    [
+     "pnpm -C sub ship",
+     "live-prisma"
+    ]
+   ],
+   "allow": [
+    "npm test",
+    "npm run test -- --run x",
+    "pnpm --filter api dev",
+    "node --version",
+    "node --run test"
+   ]
   }
  ]
 }
