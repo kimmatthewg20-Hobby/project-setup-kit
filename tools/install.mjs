@@ -41,7 +41,9 @@ if (cfg.version && cmpVersion(cfg.version, version) > 0)
   bail(`this repo has kit v${cfg.version}, newer than this kit (v${version}). Update the kit first (git -C <KIT> pull --ff-only); installing would downgrade the repo.`);
 const only = listArg('--only').map(p => p.replace(/\\/g, '/').replace(/\/$/, ''));
 const dry = flag('--dry-run'), check = flag('--check');
-const KEEP_IF_PRESENT = new Set(['.claude/learned-checks.json']);
+let manifest = {};
+try { manifest = JSON.parse(readFileSync(join(SRC, '.claude', 'kit', 'manifest.json'), 'utf8')); } catch {}
+const KEEP_IF_PRESENT = new Set(manifest.keep || ['.claude/learned-checks.json']); // installed once, then the repo's own
 const SEED = { '.claude/learned-checks.json': 'scripts/learned-checks.json' }; // v6 location: its rules carry over
 const EXECUTABLE = /^\.claude\/(hooks\/[^/]+\.(mjs|sh)|kit\/kit\.mjs)$/;
 
