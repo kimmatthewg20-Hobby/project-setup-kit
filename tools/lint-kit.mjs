@@ -41,7 +41,7 @@ const CAPS = [
   [/^kit\/\.claude\/hooks\/guard\.mjs$/, 34300],
   [/^kit\/\.claude\/hooks\//, 10200],
   [/^kit\/\.claude\/kit\/cmd\/deps\.mjs$/, 24000],
-  [/^kit\/\.claude\/kit\/cmd\/run\.mjs$/, 20100],
+  [/^kit\/\.claude\/kit\/cmd\/run\.mjs$/, 24000],
   [/^kit\/\.claude\/kit\/cmd\/mutate\.mjs$/, 19500],
   [/^kit\/\.claude\/kit\/cmd\//, 13500],
   [/^kit\/\.claude\/kit\/(lib|stacks)\.mjs$/, 14000],

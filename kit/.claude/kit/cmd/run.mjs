@@ -5,6 +5,7 @@
 //   red <NN> [--check <file>]  check written and failing (--check locks its hash) · green <NN>: check passes (not if edited)
 //   fail <NN> [--why …] [--rate-limit]   a failed round (blocked after loops.fixRounds); --rate-limit: no round, mode normal
 //   done <NN> [--verified "<line>"] [--commit <sha>] · blocked <NN> --why "<reason>" · resume · status
+//   stop                       ends the run for Kim (the Stop hook lets go; /deliver <folder> starts it again)
 //   cost <NN> <usd> <tokens> <minutes> · log <NN> [--type --tiers 2>3 --verify --tags --doubt --mutation]
 // red, green and fail checkpoint the work (refs/kit/wip/<NN>); done with a commit drops it.
 import { existsSync, readdirSync, readFileSync, writeFileSync, appendFileSync, mkdirSync } from 'node:fs';
@@ -37,6 +38,20 @@ export function ownsRun(root, session, prompt = '') {
   const m = String(prompt).match(/^\s*\/(?:[\w-]+:)?deliver\s+(\S+)/) || String(prompt).match(/<command-name>\s*\/?(?:[\w-]+:)?deliver\s*<\/command-name>\s*(?:<command-args>\s*)?(\S+?)(?:<|\s|$)/);
   return !!m && readJson(join(root, m[1].replace(/\/+$/, ''), 'run.json'), {}).session === session;
 }
+
+// Kim's own words in the owning session (prompt hook): anything but a resume pauses the Stop hook for this run, so it never
+// takes over his turns; "continue", /deliver, /feature or run start resumes it. Returns a line for Claude, or ''.
+const RESUME = /\b(continue|continuing|keep going|go on|resume|carry on)\b/i;
+const HALT = /\b(stop|pause|halt|cancel|abort|wait|hold on)\b|\b(don'?t|do not|never)\s+(continue|go on|resume)\b/i;
+export function heard(root, session, text, kitCommand = false) {
+  const own = activeRun(root, session);
+  if (!own || !String(text).trim()) return '';
+  const act = readJson(join(root, ACTIVE), {}), pause = HALT.test(text) || !(kitCommand || RESUME.test(text));
+  if (!!act.paused === pause) return '';
+  writeJson(join(root, ACTIVE), pause ? { ...act, paused: session } : { folder: act.folder });
+  return pause ? `Run ${own.folder} paused: Kim spoke, so the Stop hook leaves this session alone. Answer him; the run goes on when he says continue or /deliver ${own.folder}.` : '';
+}
+export const paused = (root, session) => !!session && readJson(join(root, ACTIVE), {}).paused === session;
 
 // One-shot CronCreate schedule (local time): after t, never on :00 or :30 (one-shots there can fire early).
 export function cronAt(t) {
@@ -250,6 +265,12 @@ export async function main(argv) {
     say(`${t.id} blocked: ${why}`);
   }
 
+  if (cmd === 'stop') {
+    writeJson(ACTIVE, {});
+    problem(root, folder, `run stopped by Kim (run stop)${run.current ? ` during ticket ${run.current.id}` : ''}`);
+    say(`stopped ${folder}: the Stop hook lets go. Its tickets and checkpoints stay; /deliver ${folder} picks it up again.`);
+  }
+
   if (cmd === 'cost') {
     const t = ticket(new Set(['todo', 'red', 'green', 'done', 'blocked']));
     const [usd, tokens, minutes] = a._.slice(1).map(Number);
@@ -295,5 +316,5 @@ export async function main(argv) {
     return 0;
   }
 
-  say('usage: node .claude/kit/kit.mjs run start|next|red|green|fail|done|blocked|resume|cost|log|status ... (run --help)', 2);
+  say('usage: node .claude/kit/kit.mjs run start|next|red|green|fail|done|blocked|resume|stop|cost|log|status ... (run --help)', 2);
 }

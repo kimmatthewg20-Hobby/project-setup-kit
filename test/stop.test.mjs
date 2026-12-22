@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeRepo, cleanEnv, run } from './helpers.mjs';
+import { makeRepo, cleanEnv, run, tempDir } from './helpers.mjs';
 
 const ticket = (nn, title) => `# ${nn}: ${title}\n\n**Blocked by:** None\n\n**Status:** ready-for-agent\n`;
 
@@ -10,6 +10,8 @@ function setup({ start = true } = {}) {
   repo.run = (...args) => repo.kit(['run', ...args], { env: cleanEnv({ CLAUDE_CODE_SESSION_ID: 's1' }) });
   repo.hook = input => run(process.execPath, [repo.path('.claude/hooks/stop.mjs')], {
     cwd: repo.dir, input: JSON.stringify({ hook_event_name: 'Stop', stop_hook_active: false, ...input }), env: cleanEnv({ CLAUDE_PROJECT_DIR: repo.dir }) });
+  repo.prompt = (text, sid = 's1') => run(process.execPath, [repo.path('.claude/hooks/prompt.mjs')], {
+    cwd: repo.dir, input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: sid, prompt: text }), env: cleanEnv({ CLAUDE_PROJECT_DIR: repo.dir, KIT_UNLOCK_DIR: tempDir('stop-unlock-') }) });
   if (start) assert.equal(repo.run('start', '.scratch/f').rc, 0);
   return repo;
 }
@@ -43,6 +45,34 @@ test('stop hook: silent while a subagent or shell command still runs in the back
   assert.equal(repo.exists('.scratch/f/problems.md'), false, 'no false "gave up" line');
   for (const tasks of [[{ id: 'm', type: 'monitor', status: 'running' }], [{ id: 't', type: 'subagent', status: 'completed' }], []])
     assert.match(repo.hook({ session_id: 's1', background_tasks: tasks }).stdout, /"decision":"block"/, JSON.stringify(tasks));
+  repo.cleanup();
+});
+
+test('stop hook: Kim\'s own message that is not a resume pauses it; continue or /deliver resumes it; run stop ends the run', () => {
+  const repo = setup();
+  const blocks = () => /"decision":"block"/.test(repo.hook({ session_id: 's1' }).stdout);
+  assert.ok(blocks());
+  assert.match(repo.prompt('stop, explain what ticket 01 does').stdout, /paused/);
+  assert.equal(blocks(), false, 'Kim said stop: the hook leaves his turns alone');
+  repo.prompt('<task-notification>worker done</task-notification>');
+  assert.equal(blocks(), false, 'a subagent report is not Kim speaking: still paused');
+  repo.prompt('and what about the tests?', 's2');
+  assert.equal(blocks(), false, 'another session never resumes this one');
+  repo.prompt('ok, continue');
+  assert.ok(blocks(), '"continue" resumes it');
+  repo.prompt('why is 01 so slow?');
+  assert.equal(blocks(), false);
+  repo.prompt('/deliver .scratch/f');
+  assert.ok(blocks(), '/deliver resumes it (the cron prompt too)');
+  repo.prompt("don't continue, wait");
+  assert.equal(blocks(), false, 'a stop word wins over "continue"');
+  repo.run('start', '.scratch/f');
+  assert.ok(blocks(), 'run start (the skill resuming) clears the pause');
+  const r = repo.run('stop');
+  assert.equal(r.rc, 0, r.out);
+  assert.match(r.stdout, /stopped/);
+  assert.equal(blocks(), false, 'run stop: no run any more');
+  assert.match(repo.read('.scratch/f/problems.md'), /run stopped by Kim/);
   repo.cleanup();
 });
 

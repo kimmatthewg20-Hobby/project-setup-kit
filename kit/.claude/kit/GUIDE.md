@@ -55,7 +55,7 @@ Only words you type yourself count. Pasted text, scheduled tasks, relayed messag
 | Every tool call | The guard: dangerous commands, live databases, deploys, `.env`, protected files, unchecked packages, `rm` (to `.trash/`). Blocks name a rule id and are logged. |
 | Every commit | Secret scan, learned checks, dependency and data checks, identity (strips AI lines), floor guard; then `.trash/` is emptied. |
 | Every push | The push gate (your "I authorize", only your commits, no AI lines), then the full check. |
-| During /deliver | Claude waits for workers (background runs and Ctrl+B are off). The Stop hook sends Claude back while a ticket is next (up to `run.stopBlocks` tries with no progress), logged in `problems.md`. Ticket steps are checkpointed. |
+| During /deliver | Claude waits for workers (background runs and Ctrl+B are off). The Stop hook sends Claude back while a ticket or finish step is next (up to `run.stopBlocks` tries). Any message of yours but "continue" pauses it; "stop the run" ends it. |
 | Usage limits | 5-hour: Claude Code continues after the reset. Weekly: until done waits at `budget.stopAt7d`; one resume job in that session restarts it after the reset. |
 | On GitHub | CI: the same checks, the author check on every pushed commit, a secret scan. |
 
@@ -116,7 +116,7 @@ Also: `.claude/identity.json` (the author of every commit); `.claude/git.json` `
 | `floor-guard: ... Commit refused` | The change silences a check or weakens a test. Claude fixes the code, or adds a `Floor-exception:` line. |
 | A package blocked or failing its check | Claude runs `node .claude/kit/kit.mjs deps <eco> <name> --why "<use>"`. Allow one anyway: `install.allowPackages`. |
 | `sudo`, a global install, `docker` or `curl \| sh` blocked | Yours: run it in your own terminal. Official installers: `node .claude/kit/kit.mjs install-tool --list`. |
-| A /deliver run stopped | Reason in `<folder>/problems.md`; `node .claude/kit/kit.mjs run status`; `/deliver <folder>` resumes it. |
+| A /deliver run stopped | Reason in `<folder>/problems.md`; `/deliver <folder>` resumes it. |
 | Until done did not resume after the weekly reset | The job lives only in its session: `/feature continue <feature>`. |
 | A pick you did not want | Change it in the spec's `Decisions (autogrill)` and run `/feature` again, or undo the run yourself: `git reset --hard <auto tag>`. |
 | `Kit vX here, vY installed` at session start | `/project-setup` when you are ready (it updates). |

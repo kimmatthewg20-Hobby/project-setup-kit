@@ -20,7 +20,7 @@ process.stdin.on('data', d => (raw += d)).on('end', async () => {
       run.problem(root, own && own.folder, `turn stopped by an API error (${input.error || 'unknown'})${cur}: ${String(input.last_assistant_message || '').slice(0, 200)}`);
       return;
     }
-    if (!own) return;
+    if (!own || run.paused(root, input.session_id)) return; // paused: Kim spoke (prompt hook)
     const busy = t => /^(subagent|shell|workflow|teammate)$/.test(t.type) && !/^(completed|done|failed|killed|stopped|cancell?ed)$/i.test(t.status || '');
     if ((input.background_tasks || []).some(busy)) return;
     const cfg = config(root).value;

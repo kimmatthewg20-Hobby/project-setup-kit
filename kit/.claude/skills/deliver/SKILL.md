@@ -9,7 +9,8 @@ allowed-tools: Bash Edit Write MultiEdit NotebookEdit Read Glob Grep Agent Skill
 You orchestrate; workers build. Check first (red), build, prove it on the real app (green), gate it on the written criteria, commit it as Kim. A mistake made twice becomes a check.
 
 **Unattended, one turn.** `allowed-tools` pre-approves your tools for this turn only, so never end the turn to wait: run every agent and command in the foreground and go straight on.
-The Stop hook sends you back while `run next` still names a ticket. Everything you need is in files; after a compaction, run `node .claude/kit/kit.mjs run status` and carry on from **The run**.
+The Stop hook sends you back while `run next` still names a ticket; a message from Kim that is not a resume pauses it.
+Kim ends the run (stop, cancel): `node .claude/kit/kit.mjs run stop`, then answer him. Everything you need is in files; after a compaction, run `node .claude/kit/kit.mjs run status` and carry on from **The run**.
 
 **Arguments:** a folder (`.scratch/<feature>/`, a slice `.scratch/<feature>--NN-<slug>/`, `.scratch/fixes/<date>-<slug>/`) or a ticket in one (use its folder), then any of:
 - `quiet`: how /feature and /fix call it. No chat lines; the report goes only to `<folder>/report.md`.
