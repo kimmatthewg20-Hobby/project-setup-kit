@@ -1,6 +1,7 @@
 {
   "sandbox": {
     "enabled": true,
+    "failIfUnavailable": true,
     "allowUnsandboxedCommands": false,
     "excludedCommands": ["git push *", "git fetch *", "git pull *", "supabase *", "docker *", "git -C <KIT> pull --ff-only",
       "brew install *", "brew tap *", "brew update", "node .claude/kit/kit.mjs install-tool *", "rustup *",

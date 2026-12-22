@@ -22,7 +22,17 @@ export function buildManifest() {
     if (rel === MANIFEST) continue;
     files[rel] = createHash('sha256').update(readFileSync(p)).digest('hex');
   }
-  return { version: readFileSync(join(KIT, 'VERSION'), 'utf8').trim(), keep: KEEP, files };
+  return { version: readFileSync(join(KIT, 'VERSION'), 'utf8').trim(), keep: KEEP, hooks: kitHooks(), files };
+}
+// The kit's hooks per settings event (from merge/settings.json), so doctor can check them in a repo with no KIT clone.
+function kitHooks() {
+  const s = JSON.parse(readFileSync(join(KIT, 'merge', 'settings.json'), 'utf8'));
+  const name = c => (String(c || '').match(/run\.sh"?\s+([\w.-]+\.mjs)/) || [])[1];
+  const out = {};
+  const add = (ev, n) => { if (n && !(out[ev] ||= []).includes(n)) out[ev].push(n); };
+  for (const [ev, entries] of Object.entries(s.hooks || {})) for (const e of entries) for (const h of e.hooks || []) add(ev, name(h.command));
+  if (s.statusLine) add('statusLine', name(s.statusLine.command));
+  return out;
 }
 export const manifestText = () => `${JSON.stringify(buildManifest(), null, 2)}\n`;
 

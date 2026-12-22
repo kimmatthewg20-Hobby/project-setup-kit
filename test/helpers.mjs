@@ -31,7 +31,8 @@ export function makeRepo({ files = {}, install = true, identity = true, commit =
     exists: rel => existsSync(join(dir, rel)),
     git: (...args) => spawnSync('git', args, { cwd: dir, encoding: 'utf8', env: cleanEnv() }),
     kit: (args, opts) => kit(dir, args, opts),
-    install: (args = []) => run(process.execPath, [join(KIT_REPO, 'tools/install.mjs'), '.', ...args], { cwd: dir }),
+    install: (args = []) => run(process.execPath, [join(KIT_REPO, 'tools/kit.mjs'), 'install', '.', '--no-sandbox', ...args], { cwd: dir }),
+    tool: (cmd, args = [], opts = {}) => run(process.execPath, [join(KIT_REPO, 'tools/kit.mjs'), cmd, '.', ...args], { cwd: dir, ...opts }),
     commit(msg = 'base') { repo.git('add', '-A'); return repo.git('-c', 'core.hooksPath=/dev/null', 'commit', '-qm', msg); },
     cleanup: () => rmSync(dir, { recursive: true, force: true }),
   };

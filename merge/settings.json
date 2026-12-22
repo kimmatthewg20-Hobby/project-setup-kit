@@ -19,8 +19,10 @@
       "Bash(brew install *)", "Bash(brew info *)", "Bash(brew list *)", "Bash(brew search *)", "Bash(brew update)", "Bash(brew tap *)",
       "Bash(rustup *)", "Bash(winget install *)", "Bash(apt-get install *)", "Bash(apt-get update)"
     ],
+    "ask": ["Bash(git push *)"],
     "deny": ["Read(./.env)", "Read(./.env.*)", "Read(**/*.pem)", "Read(**/*.key)"]
   },
+  "worktree": { "baseRef": "head" },
   "hooks": {
     "SessionStart": [
       { "hooks": [{ "type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" session.mjs", "timeout": 600 }] }

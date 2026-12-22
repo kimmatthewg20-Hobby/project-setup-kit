@@ -14,6 +14,7 @@
   "autogrill": { "maxSlices": 6, "maxTickets": 40 },
   "feature": { "afterGrill": "ask" },
   "fix": { "afterDiagnosis": "ask" },
+  "stages": { "mutation": "feature", "doubt": "on", "review": "feature" },
   "loops": { "fixRounds": 3, "doubtCycles": 3, "reviewRounds": 2 },
   "mutation": { "max": 60, "exclude": [] },
   "deps": { "cacheDays": 7, "minAgeDays": 30 },

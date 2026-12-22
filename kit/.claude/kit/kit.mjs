@@ -16,8 +16,9 @@ export const COMMANDS = {
   trash: 'delete to .trash/ instead of rm',
   'push-gate': 'pre-push lock: "I authorize" and Kim-only commits',
   'install-tool': 'official toolchain installers (rustup, uv, bun, deno)',
+  doctor: 'is the kit set up right? PASS / FIX lines with the command to run',
 };
-const PLANNED = ['data', 'run', 'doctor', 'smoke'];
+const PLANNED = ['data', 'run', 'smoke'];
 
 export async function dispatch([name, ...args]) {
   if (!name || name === '--help' || name === 'help') {

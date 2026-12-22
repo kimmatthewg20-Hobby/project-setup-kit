@@ -3,6 +3,23 @@
   "keep": [
     ".claude/learned-checks.json"
   ],
+  "hooks": {
+    "SessionStart": [
+      "session.mjs"
+    ],
+    "SessionEnd": [
+      "session.mjs"
+    ],
+    "UserPromptSubmit": [
+      "prompt.mjs"
+    ],
+    "PreToolUse": [
+      "guard.mjs"
+    ],
+    "statusLine": [
+      "statusline.mjs"
+    ]
+  },
   "files": {
     ".claude/KIT-GUIDE.md": "5e71e7bd50a4e09ac65f47fd590213da2277a61625c01f1086e1725458e1e3bd",
     ".claude/agents/Explore.md": "3d8bd365bca80b30f09ef24e378f5232800dc7117a1040ffdfce3b7985e6e468",
@@ -17,6 +34,7 @@
     ".claude/hooks/unlock.mjs": "8a95e6bebee37291e237787a99e6d557d41a433ec885117620d81bfc79770576",
     ".claude/kit/cmd/check.mjs": "5f8d90c918079e1820266fe1b1295dcea1619bb93a9d360f43a328e2dd9656e3",
     ".claude/kit/cmd/deps.mjs": "7ccb45943c38cec07db999d34c83d048e6b83b35447084b40a9bb79babcb6b0b",
+    ".claude/kit/cmd/doctor.mjs": "4b6322c038ea4e8cbd01f93d779acbe1317f06ffa34a98c3191e0b2d6d78ff28",
     ".claude/kit/cmd/floor.mjs": "eb1b24e8e175ec9e55c88f81d1d0f733c369df44d373af0cc78592a4240392ea",
     ".claude/kit/cmd/identity.mjs": "2d55868f2d5b45e2e7eff04075a2e8484b048503de3e381b68916bb7c8d8fc12",
     ".claude/kit/cmd/install-tool.mjs": "9ee0e628fa25d79744b0e6b8ce5bcd69207f01b94b2dc6292ffe1f04b292aaae",
@@ -27,10 +45,10 @@
     ".claude/kit/cmd/secrets.mjs": "a4c715454e1a2cfa3ad7c6a46665f29be5fa8b2fba4f5b83b2b739fb086c9622",
     ".claude/kit/cmd/swarm.mjs": "156e10b5d4112ee5d2c2aa1b076d435c6217a0f6fd961862c33695d2a5a12245",
     ".claude/kit/cmd/trash.mjs": "348c6b88791999be264c712581f51bb654025e2791b943cc33347089273f30e4",
-    ".claude/kit/defaults.json": "2faf4a02dc7faa013210992de5eb633f0e044d7889b0e8852c53a710adb4f100",
-    ".claude/kit/kit.mjs": "c9ea5fe3c8ae0fa5abc32536c7b7f99056bc2d9e08aca062bb93ab8404e9d3ec",
-    ".claude/kit/kit.schema.json": "7f49cd35229a2381cddefcecadc2260d8189fb51ca2c9ff392d1110eeeb94c57",
-    ".claude/kit/lib.mjs": "900bfdc2d2caef1cd010f36f5c5b627886af2481454c650d4ee832fa5b1ccbd1",
+    ".claude/kit/defaults.json": "a241d71503d17079fdb4786f89d4c665351e166b158afb5c19ef8a7148d8978a",
+    ".claude/kit/kit.mjs": "a3934468f8bdf2e6d5bac93af0df337455f06814502f9f18d34600e0068050a5",
+    ".claude/kit/kit.schema.json": "a09bbe70563ba252d06d1a86c1e7c843aafad10a3677487d0ab16ec2e046e568",
+    ".claude/kit/lib.mjs": "872d9a3c689fe9580a58ec8e6121d6a8f16ddb2a8999f2236ee9c3c353c99756",
     ".claude/kit/stacks.mjs": "e11fccf8436edb7ba69c844b04ed7d9222c082624b3d8945fdd42b0ff5db6782",
     ".claude/learned-checks.json": "e1095bab5e6ca59b7c8d3fa2b164bfe7f831c9eb6c81a66bff22811276e35d99",
     ".claude/output-styles/caveman.md": "f05ee7829f6eb5a241495be8f4b5f22e9a2fc035aeab8a7809df38f02cf3021d",
