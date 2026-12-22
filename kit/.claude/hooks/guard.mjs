@@ -9,7 +9,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import * as unlock from './unlock.mjs';
-import { KIT_PREFIXES } from '../kit/lib.mjs';
+import { KIT_PREFIXES, readJson as readJsonAt, words, unq } from '../kit/lib.mjs';
 import { DANGER } from '../kit/danger.mjs';
 import { installRisk } from '../kit/cmd/deps.mjs';
 
@@ -23,8 +23,6 @@ const UNLOCK_WORDS = /\bi\s+authori[sz]e\b|(^|\n|<command-name>)\s*\/?(?:[\w-]+:
 const ENV_FILE = /(^|[\s'"=:(,/])\.env(?!\.example\b)(\.[\w*.-]*|\*)?(?=$|[\s'"),;|&])/;
 const isEnvPath = p => /^\.env(?!\.example$)/.test(String(p).replace(/\\/g, '/').split('/').pop());
 const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[^\n]*\n([\s\S]*?)\n\s*\2(?=\s|$)/g;
-const words = s => s.split(/\s+/).filter(Boolean);
-const unq = a => a.replace(/^['"]|['"]$/g, '');
 const strings = v => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(strings) : []);
 
 // Git flags: ab('--no-verify', 6) matches every abbreviation git accepts from 6 characters on (--no-v, --no-ve, ...).
@@ -97,7 +95,7 @@ const DEL_HOW = 'Delete with `node .claude/kit/kit.mjs trash <path>...` as its o
 export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd(), env = process.env, now = Date.now() } = {}) {
   const tool = input.tool_name || '';
   const ti = input.tool_input || {};
-  const readJson = f => { try { return JSON.parse(fs.readFileSync(path.join(root, f), 'utf8')); } catch { return {}; } };
+  const readJson = f => readJsonAt(path.join(root, f));
   const auth = unlock.read(root, String(input.session_id || ''), { allowEnv: true });
   const within = (t, min) => typeof t === 'number' && now - t < min * 60 * 1000;
   const canPush = !!auth.session && within(auth.authorizeAt, 30);

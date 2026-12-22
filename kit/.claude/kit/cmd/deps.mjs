@@ -8,7 +8,7 @@
 import { readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { exit, readJson, readText, writeJson, git, parseArgs, isClaude, settings } from '../lib.mjs';
+import { exit, readJson, readText, writeJson, git, parseArgs, isClaude, settings, words, unq } from '../lib.mjs';
 import { STACKS, depsFor } from '../stacks.mjs';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -163,8 +163,6 @@ export async function main(argv) {
 // nothing piped into a shell, and a NEW package only after `deps` passed it (deps-ok.json, 7 days) or Kim allowed it.
 // segs: the command's segments (quoted text emptied, wrappers removed), raw: the same before unwrapping, text: the whole
 // command. Returns [rule id, message] for the first problem, or null.
-const words = s => s.split(/\s+/).filter(Boolean);
-const unq = a => a.replace(/^['"]|['"]$/g, '');
 const SOURCE = 'pointing installs at another package source. Installs use the public registries (npm, crates.io, PyPI, the Go proxy, Homebrew core); Kim adds another source himself.';
 const GLOBAL = 'a global install (it changes Kim\'s whole machine, outside the sandbox). Use npx/uvx, a dev dependency or `node .claude/kit/kit.mjs install-tool`; Kim installs global tools himself.';
 export function installRisk({ segs, raw, text, root = '.', canPush = false, now = Date.now() }) {

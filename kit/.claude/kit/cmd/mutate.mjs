@@ -8,7 +8,7 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import { relative, resolve } from 'node:path';
-import { exit, readJson, readText, parseArgs, git as runGit, isTestFile, settings } from '../lib.mjs';
+import { exit, readJson, readText, parseArgs, git as runGit, isTestFile, settings, cmdWords } from '../lib.mjs';
 import { LANGS } from '../stacks.mjs';
 
 const OUT = '.trash/mutation';
@@ -150,7 +150,7 @@ function runCargo(files, targets, base, results, failures) {
 
 // Built-in engine: tests once clean (baseline), then once per mutant, the file restored after each.
 async function runBuiltin(plan, cfg, results, failures) {
-  const testCmd = cfg.test ? (Array.isArray(cfg.test) ? cfg.test.map(String) : String(cfg.test).trim().split(/\s+/)) : ['node', '.claude/kit/kit.mjs', 'check', '--only', 'test'];
+  const testCmd = cfg.test ? cmdWords(cfg.test) : ['node', '.claude/kit/kit.mjs', 'check', '--only', 'test'];
   let current = null;
   const stop = c => { try { process.kill(-c.pid, 'SIGKILL'); } catch { c.kill('SIGKILL'); } };
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { if (current) stop(current); restore(); process.exit(130); });

@@ -51,6 +51,10 @@ export const repoRoot = (cwd = '.') => (git(['rev-parse', '--show-toplevel'], { 
 export const readJson = (path, fallback = {}) => { try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return fallback; } };
 export const writeJson = (path, obj) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, `${JSON.stringify(obj, null, 2)}\n`); };
 export const readText = path => { try { return readFileSync(path, 'utf8'); } catch { return ''; } };
+// Shell-ish words: split on spaces; unq drops one pair of outer quotes. cmdWords: a command from settings (an array as is, a string split).
+export const words = s => s.split(/\s+/).filter(Boolean);
+export const unq = a => a.replace(/^['"]|['"]$/g, '');
+export const cmdWords = v => (Array.isArray(v) ? v.map(String) : words(String(v).trim()));
 
 // Flags: `values` take the next word, `lists` a comma list, `multi` may repeat. Anything else starting with -- is a flag;
 // the rest is positional (_).
