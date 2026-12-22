@@ -450,11 +450,6 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
           const f = files.find(P);
           if (f) fail(f);
         }
-        if (/^(node|python3?|ruby|perl|deno|bun)$/.test(c) && /\s(-e|-c|-p|--eval)\s/.test(` ${s} `)
-          && /(writeFile|appendFile|unlink|rmSync|renameSync|copyFile|createWriteStream|open\([^)]*['"][wa]\+?['"]|\.write\()/.test(s)) {
-          const target = s.split(/[\s'"`(),]+/).find(isProtected);
-          if (target) fail(target);
-        }
         if (args.some(isGitignore) && (/^(rm|unlink|truncate|shred|ln|mv|dd)$/.test(c) || (c === 'tee' && !w.includes('-a')) || inPlace
           || (/^(cp|install|rsync)$/.test(c) && isGitignore(dest)) || (c === 'git' && /^(checkout|restore|rm|mv)$/.test(w[1] || '')) || trash)) fail(IGN);
       }
