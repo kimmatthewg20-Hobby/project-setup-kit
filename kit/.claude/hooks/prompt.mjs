@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-// UserPromptSubmit hook (project-setup v6.9): runs only on Kim's own messages, never on tool output.
+// UserPromptSubmit hook. It also fires on scheduled tasks, subagent reports and messages from other sessions, so only Kim's
+// own typed text counts: quoted blocks (pasted text, notifications, relays) are cut before looking for "I authorize",
+// /project-setup, autogrill or "go anyway" (the guard also refuses scheduled or relayed prompts that carry them).
 // Writes this session's signed unlock (unlock.mjs: ~/.config/project-setup-kit, outside the repo), which the guard and the push
 // gate check. One file per session, so a message in another Claude session on this repo never clears this session's unlock:
 //   authorizeAt - Kim's CURRENT message says "I authorize": push + protected edits, this message only (cleared by the next one)
@@ -18,7 +20,9 @@ let raw = '';
 process.stdin.on('data', d => (raw += d)).on('end', () => {
   let input = {};
   try { input = JSON.parse(raw); } catch {}
-  const text = String(input.prompt || input.user_prompt || '');
+  const all = String(input.prompt || input.user_prompt || '');
+  // Kim's own words: everything outside quoted or relayed blocks (an unclosed block runs to the end of the message).
+  const text = all.replace(/<(pasted_content|task-notification|system-reminder|cross-session-message|coordinator-relay)\b[^>]*>[\s\S]*?(<\/\1\s*>|$)|\[SYSTEM NOTIFICATION[\s\S]*$/gi, ' ');
   const session = input.session_id || '';
   const root = process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd();
   const dir = path.join(root, '.claude/state/auth'); // before v6.9
