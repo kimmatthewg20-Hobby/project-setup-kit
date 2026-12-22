@@ -60,6 +60,24 @@ test('install: fresh Rust repo gets .githooks, target/ ignored, and real check s
   repo.cleanup();
 });
 
+test('install: fresh Python repo gets every kit file, .githooks, .venv/ and __pycache__/ ignored, and pytest as its test step', () => {
+  const repo = makeRepo({ install: false, files: { 'pyproject.toml': '[project]\nname = "app"\nversion = "0.1.0"\n', 'tests/test_app.py': 'def test_ok():\n    assert True\n' } });
+  const r = repo.install();
+  assert.equal(r.rc, 0, r.out);
+  for (const f of Object.keys(manifest.files)) assert.ok(repo.exists(f), f);
+  assert.match(repo.read('.gitignore'), /^\.venv\/\n__pycache__\/\n/m);
+  assert.ok(repo.exists('.githooks/pre-commit'));
+  assert.match(repo.kit(['check', '--list']).stdout, /^test .*pytest/m);
+  repo.cleanup();
+});
+
+test('Node floor: doctor\'s NODE_MIN is the lowest Node the kit CI tests, and the docs say the same', () => {
+  const min = Number(readFileSync(join(KIT_REPO, 'kit/.claude/kit/cmd/doctor.mjs'), 'utf8').match(/NODE_MIN = (\d+)/)[1]);
+  const ci = readFileSync(join(KIT_REPO, '.github/workflows/ci.yml'), 'utf8');
+  assert.equal(Math.min(...[...ci.matchAll(/node(?:-version)?: \$?\{?\{?[^\n]*?(\d{2})\b/g)].map(m => Number(m[1]))), min, 'CI runs the oldest Node doctor accepts');
+  for (const f of ['SKILL.md', 'kit/.claude/kit/GUIDE.md']) assert.match(readFileSync(join(KIT_REPO, f), 'utf8'), new RegExp(`Node ${min}\\+`), f);
+});
+
 test('install: the setup commit of every kit file passes the kit\'s own git hooks (secret scan included)', () => {
   const repo = makeRepo({ files: { 'package.json': '{"name":"app","type":"module","scripts":{"lint":"node -e 0","test":"node --test"}}\n' } });
   repo.git('add', '-A');

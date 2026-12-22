@@ -27,7 +27,7 @@ A fresh repo gets its hooks at step 11, unlocked by nothing: Setup writes every 
 ## Preflight (Setup and Update)
 
 1. `git rev-parse --show-toplevel`. Not a git repo: ask Kim before `git init`. Never run in the home folder.
-2. Need git, Node 18+ and the stack's toolchain (Rust: clippy, rustfmt). Missing: say which, stop.
+2. Need git, Node 20+ and the stack's toolchain (Rust: clippy, rustfmt). Missing: say which, stop.
 3. Kim's changed files (`git status --porcelain`): never staged or edited; in `.gitignore`, `package.json` or `.claude/kit.json`, ask him to commit first. Stay on the branch.
 4. `gh repo view --json visibility -q .visibility`. `PUBLIC`: tell Kim specs, notes and the codemap would be public; go on only if he makes it private or says so. Unknown: ask him to confirm it is private.
 

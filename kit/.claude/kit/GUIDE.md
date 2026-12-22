@@ -108,7 +108,7 @@ Also: `.claude/identity.json` (the author of every commit); `.claude/git.json` `
 | You see | Do this |
 |---|---|
 | `[<rule id>] BLOCKED by project guard` on something harmless | Its line is in `.claude/state/guard.log`. Protected-file blocks lift with "I authorize"; others are final. A wrong block is a kit bug: fix it in the kit repo with a guard case. |
-| `Kit hooks cannot run: Node.js was not found` | Install Node 18+, restart Claude Code. Until then the guard blocks every tool on purpose. |
+| `Kit hooks cannot run: Node.js was not found` | Install Node 20+, restart Claude Code. Until then the guard blocks every tool on purpose. |
 | `Push gate: ...` | Say "push it, I authorize", or push from your own terminal (not one inside Claude Code). |
 | `Unlock NOT saved` | Fix the owner of `~/.config/project-setup-kit` (or delete it), then say "I authorize" again. |
 | Push gate lists someone else's commits or AI lines | Those commits stay local. See section 10. |
