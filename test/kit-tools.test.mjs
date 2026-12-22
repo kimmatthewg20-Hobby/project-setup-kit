@@ -1,7 +1,7 @@
 // tools/kit.mjs install and update: byte-exact copy, git hooks, settings merge, .gitignore, migrations from v6.x.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { makeRepo, KIT_REPO, KIM } from './helpers.mjs';
@@ -444,4 +444,14 @@ test('tools/kit.mjs --help prints usage on stdout and exits 0; an unknown comman
     assert.match(r.stdout, /^usage: node <KIT>\/tools\/kit\.mjs <install\|update\|doctor>/);
   }
   assert.equal(spawnSync(process.execPath, [join(KIT_REPO, 'tools/kit.mjs'), 'nope'], { encoding: 'utf8' }).status, 2);
+});
+
+test('adding a stack: the stacks.mjs header names every other file a stack touches, and no doc says it is one table row', () => {
+  const head = readFileSync(join(KIT_REPO, 'kit/.claude/kit/stacks.mjs'), 'utf8').split('\nimport')[0];
+  const named = [...head.matchAll(/\b((?:merge\/|cmd\/|hooks\/|rules\/)?[\w-]+(?:\.[\w-]+)*\.(?:mjs|json|yml|md))\b/g)].map(m => m[1]);
+  for (const f of ['cmd/deps.mjs', 'kit.schema.json', 'hooks/session.mjs', 'merge/settings.json', 'merge/settings.local.json', 'merge/ci.yml', 'danger.mjs', 'hooks/guard.mjs'])
+    assert.ok(named.includes(f), `header names ${f}`);
+  const where = f => (f.startsWith('merge/') ? join(KIT_REPO, f) : /^(hooks|rules)\//.test(f) ? join(KIT_REPO, 'kit/.claude', f) : join(KIT_REPO, 'kit/.claude/kit', f));
+  for (const f of named.filter(n => !n.includes('<'))) assert.ok(existsSync(where(f)), `${f} exists`);
+  for (const f of ['CHANGELOG.md', 'README.md', 'kit/.claude/kit/GUIDE.md']) assert.doesNotMatch(readFileSync(join(KIT_REPO, f), 'utf8'), /stack is one (table )?(row|entry)/i, f);
 });

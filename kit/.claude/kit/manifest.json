@@ -60,7 +60,7 @@
     ".claude/kit/kit.mjs": "e4e4a1504108d03a3faa67555b96f01f011700a26916ca9ee7545f31dbe4d874",
     ".claude/kit/kit.schema.json": "f190eedcaefc28e51052045f02ff8f5b3c4ccfe93c47ac92eb5b18fc1bd4fb15",
     ".claude/kit/lib.mjs": "9d4bc11573f8235e4ff6002a39fe2280461912d7b297f2fb0901e9736df50aed",
-    ".claude/kit/stacks.mjs": "934d9911447a4a745c7fcde4310a0cc8d850eadcbf3f9ff346d9e3c4f20fd42c",
+    ".claude/kit/stacks.mjs": "0cf49c956f580303913cd6e2dd27f74b0de12ce50e3d23d4d01e011378643dfb",
     ".claude/learned-checks.json": "e1095bab5e6ca59b7c8d3fa2b164bfe7f831c9eb6c81a66bff22811276e35d99",
     ".claude/output-styles/caveman.md": "f05ee7829f6eb5a241495be8f4b5f22e9a2fc035aeab8a7809df38f02cf3021d",
     ".claude/rules/kit-nextjs.md": "00c66b246c897904f4451e2667236f64327d26636e36d16dddcc47110494b799",
