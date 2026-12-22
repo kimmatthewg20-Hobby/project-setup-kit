@@ -8,10 +8,13 @@
 //   node .claude/kit/kit.mjs deps --list         what was checked (for the /deliver end report)
 // FAIL = do not use it: pick a well-known package, or Kim adds it to .claude/kit.json "install": {"allowPackages": ["npm:x"]}.
 // Network: curl (it follows the sandbox proxy). Offline = UNCHECKED, which counts as not passed.
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync, readdirSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { exit, readJson, git as runGit, parseArgs, isClaude, settings } from '../lib.mjs';
 import { STACKS, depsFor } from '../stacks.mjs';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export async function main(argv) {
   const STATE = '.claude/state/deps-ok.json';
@@ -177,4 +180,125 @@ export async function main(argv) {
   if (!names.length) { console.log('dep-check: name at least one package'); exit(2); }
   exit(run(eco, names, false) ? 1 : 0);
   return 0;
+}
+
+// The guard's install rule (hooks/guard.mjs calls it for every Bash command): what the build needs installs without asking,
+// from the official sources only, nothing global, nothing piped into a shell, and a NEW package only after this check passed
+// it (deps-ok.json, 7 days) or Kim allowed it. segs: the command's segments (quoted text emptied, wrappers removed), raw: the
+// same before unwrapping, text: the whole command. Returns [rule id, message] for the first problem, or null.
+const words = s => s.split(/\s+/).filter(Boolean);
+const unq = a => a.replace(/^['"]|['"]$/g, '');
+const SOURCE = 'pointing installs at another package source. Installs use the public registries (npm, crates.io, PyPI, the Go proxy, Homebrew core); Kim adds another source himself.';
+const GLOBAL = 'a global install (it changes Kim\'s whole machine, outside the sandbox). Use npx/uvx, a dev dependency or `node .claude/kit/kit.mjs install-tool`; Kim installs global tools himself.';
+export function installRisk({ segs, raw, text, root = '.', canPush = false, now = Date.now() }) {
+  const no = (id, msg) => { throw Object.assign(new Error(msg), { rule: id }); };
+  const readJson = f => { try { return JSON.parse(readFileSync(join(root, f), 'utf8')); } catch { return {}; } };
+  try {
+    const getter = '\\b(curl|wget|fetch|http|https|xh|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\\b';
+    if (new RegExp(`${getter}[^;&\\n]*\\|\\s*(?:env\\s+(?:\\S+=\\S*\\s+)*)?(?:\\/\\S*\\/)?((ba|z|da|k|fi)?sh|python3?|node|perl|ruby|bun|deno|iex|Invoke-Expression)\\b`, 'i').test(text)
+      || /\b(?:ba|z|da|k)?sh\b[^;&|\n]*(?:<\(\s*|\$\(\s*|`\s*)(?:curl|wget)\b/.test(text)
+      || /\b(iex|Invoke-Expression)\b[^\n]*\b(irm|iwr|Invoke-RestMethod|Invoke-WebRequest|curl|wget)\b/i.test(text))
+      no('curl-pipe-sh', 'running a downloaded script (curl | sh). Official installers: `node .claude/kit/kit.mjs install-tool <rustup|uv|bun|deno>`; anything else through its package manager.');
+    const kitCfg = readJson('.claude/kit.json').install || {};
+    const taps = new Set(['homebrew/core', 'homebrew/cask', 'supabase/tap', ...(kitCfg.brewTaps || [])].map(t => String(t).toLowerCase()));
+    for (const s of raw)
+      if (/(^|\s)(NPM_CONFIG_REGISTRY|npm_config_registry|YARN_NPM_REGISTRY_SERVER|PIP_INDEX_URL|PIP_EXTRA_INDEX_URL|PIP_FIND_LINKS|PIP_TRUSTED_HOST|UV_INDEX_URL|UV_EXTRA_INDEX_URL|UV_INDEX|UV_DEFAULT_INDEX|CARGO_REGISTRIES_\w+|CARGO_REGISTRY_\w+|GOPROXY|GOSUMDB|GONOSUMDB|GONOSUMCHECK|GOINSECURE|GOFLAGS|HOMEBREW_\w*(URL|DOMAIN|TAP)\w*)=/.test(s)) no('package-source', SOURCE);
+    const VALUE_FLAGS = /^(--registry|--prefix|-w|--workspace|--filter|-F|--features|--tag|-C|--dir|--cwd|--save-prefix|--rename|-p|--package|--manifest-path|--vers|--version|--target|--root|--branch|--rev|--path|-r|--requirement|-c|--constraint|-e|--editable|--python|--index|--index-url|--extra-index-url|-i|-f|--find-links|--trusted-host|--from|--with|--group|-G|--optional|--source|--target-dir|--config|--call|--profile|--bin|--example|--jobs|-j)$/;
+    const positional = rest => { const out = [], w = words(rest); for (let i = 0; i < w.length; i++) { const a = w[i]; if (a === '--') continue; if (a.startsWith('-')) { if (!a.includes('=') && VALUE_FLAGS.test(a)) i++; continue; } out.push(unq(a)); } return out; };
+    const flagValues = (rest, re) => { const out = [], w = words(rest); for (let i = 0; i < w.length; i++) { const m = w[i].match(re); if (m) out.push(unq(m[2] !== undefined && m[2] !== '' ? m[2] : (w[++i] || ''))); } return out; };
+    const LOCAL = /^(\.{1,2}(\/|$)|\/|~|file:|link:|workspace:|portal:)/;
+    const npmName = spec => {
+      if (/^npm:/.test(spec)) spec = spec.slice(4);
+      if (LOCAL.test(spec)) return { local: true };
+      if (/^[a-z+]+:|\.(tgz|tar\.gz)$|^[^@\s][^\s]*\/[^\s]*$/i.test(spec)) return { bad: spec };
+      return { name: spec.startsWith('@') ? `@${spec.slice(1).split('@')[0]}` : spec.split('@')[0] };
+    };
+    const pyName = spec => {
+      if (LOCAL.test(spec) || (/^[\w.-]+\.(whl|tar\.gz|zip)$/.test(spec) && !/:\/\//.test(spec))) return { local: true };
+      if (/:\/\/|^git\+|@\s*(https?|git|file):/.test(spec)) return { bad: spec };
+      const m = spec.match(/^[A-Za-z0-9][A-Za-z0-9._-]*/);
+      return m ? { name: m[0] } : { local: true };
+    };
+    const installs = [];
+    for (const s of segs) {
+      let m;
+      if ((m = s.match(/^brew\s+(\S+)(.*)$/))) {
+        const sub = m[1], args = positional(m[2]);
+        if (/^(upgrade|uninstall|remove|rm|untap|cleanup|autoremove)$/.test(sub)) no('brew-system', `brew ${sub} changes what is installed on Kim's whole Mac. Kim runs it himself.`);
+        if (sub === 'tap' && (args.length > 1 || (args[0] && !taps.has(args[0].toLowerCase()))))
+          no('package-source', `brew tap ${args.join(' ')}: only Homebrew core and the taps in .claude/kit.json "install": {"brewTaps": [...]}.`);
+        if (/^(install|reinstall|fetch)$/.test(sub)) for (const a of args) {
+          if (/:\/\/|\.rb$/.test(a)) no('package-source', 'brew install from a URL or a formula file. Only Homebrew core and allowed taps.');
+          const parts = a.split('/');
+          if (parts.length === 3 && !taps.has(parts.slice(0, 2).join('/').toLowerCase())) no('package-source', `brew install ${a}: a third-party tap. Only Homebrew core and the taps in .claude/kit.json "install": {"brewTaps": [...]}.`);
+        }
+        continue;
+      }
+      if (/^(npm|pnpm|yarn|bun|npx|bunx|pnpx)\b/.test(s)) {
+        if (flagValues(s, /^--registry(=(.*))?$/).some(r => !/^(https?:\/\/)?registry\.(npmjs\.org|yarnpkg\.com)\/?$/.test(r))) no('package-source', SOURCE);
+        if (/^(npm|pnpm|yarn)\s+config\s+set\s+(\S*registry|@[\w-]+:registry)\b/.test(s)) no('package-source', SOURCE);
+        if (/^yarn\s+global\b|^(npm|pnpm|bun)\s+(i|install|add|in|isntall|link)\b.*\s(-g|--global)(\s|=|$)/.test(s)) no('global-install', GLOBAL);
+      }
+      if (/^(pip3?|python3?\s+-m\s+pip|uv|pipx|poetry|pdm)\b/.test(s) && (/\s(-i|--index-url|--extra-index-url|-f|--find-links|--trusted-host|--index|--default-index)(\s|=)/.test(` ${s} `) || /^(pip3?|python3?\s+-m\s+pip)\s+config\s+set\b/.test(s) || /^poetry\s+source\s+add\b/.test(s)))
+        no('package-source', SOURCE);
+      if (/^cargo\b/.test(s) && /\s--(git|registry|index)\b/.test(` ${s}`)) no('package-source', 'cargo install or add from git or another registry. Only crates.io.');
+      if (/^(add-apt-repository|apt-key)\b/.test(s) || /^winget\s+source\s+add\b/.test(s)) no('package-source', SOURCE);
+      if ((m = s.match(/^(?:npm\s+(?:i|install|add|in|isntall)|pnpm\s+(?:add|i|install)|yarn\s+(?:global\s+)?add|bun\s+(?:add|i|install))\b(.*)$/)))
+        installs.push({ eco: 'npm', specs: positional(m[1]).map(npmName) });
+      else if ((m = s.match(/^(?:npx|bunx|pnpx|npm\s+(?:exec|x)|pnpm\s+(?:dlx|exec)|yarn\s+dlx|bun\s+x)\b(.*)$/))) {
+        if (/\s--no-install\b|\s--offline\b/.test(` ${m[1]}`) || /^pnpm\s+exec\b/.test(s)) continue;
+        const pkgs = []; let first = ''; // npx's own flags come before the command
+        for (let i = 0, w = words(m[1]); i < w.length && !first; i++) {
+          const pm = w[i].match(/^(-p|--package)(=(.*))?$/);
+          if (pm) pkgs.push(unq(pm[3] !== undefined ? pm[3] : (w[++i] || '')));
+          else if (/^(-c|--call)$/.test(w[i])) i++;
+          else if (!w[i].startsWith('-')) first = unq(w[i]);
+        }
+        installs.push({ eco: 'npm', runner: true, specs: (pkgs.length ? pkgs : first ? [first] : []).map(npmName) });
+      } else if ((m = s.match(/^cargo(?:\s+\+\S+)?\s+(add|install)\b(.*)$/))) {
+        if (m[1] === 'install' && /\s--list\b/.test(` ${m[2]}`)) continue;
+        if (m[1] === 'install' && (/\s--path\b/.test(` ${m[2]}`) || positional(m[2]).some(a => LOCAL.test(a)))) no('global-install', GLOBAL);
+        installs.push({ eco: 'cargo', specs: positional(m[2]).map(a => ({ name: a.split('@')[0] })) });
+      } else if ((m = s.match(/^(?:(?:python3?\s+-m\s+)?pip3?\s+install|uv\s+pip\s+install|uv\s+add|uv\s+tool\s+(?:install|run)|pipx\s+(?:install|run)|poetry\s+add|pdm\s+add)\b(.*)$/))) {
+        const specs = positional(m[1]).map(pyName);
+        if (/^(uv\s+tool|pipx)\s+install\b/.test(s) && specs.some(x => x.local)) no('global-install', GLOBAL);
+        installs.push({ eco: 'pypi', specs });
+      } else if ((m = s.match(/^uvx\b(.*)$/))) {
+        const from = flagValues(m[1], /^--from(=(.*))?$/), first = positional(m[1])[0];
+        installs.push({ eco: 'pypi', specs: (from.length ? from : first ? [first] : []).map(pyName) });
+      } else if ((m = s.match(/^go\s+(get|install)\b(.*)$/))) {
+        installs.push({ eco: 'go', specs: positional(m[2]).filter(a => !/^(all|\.\.\.)$/.test(a)).map(a => (LOCAL.test(a) || !/^[\w-]+\.[\w.-]+\//.test(a) ? { local: true } : { name: a.split('@')[0] })) });
+      }
+    }
+    if (installs.length) {
+      const pyNorm = x => x.toLowerCase().replace(/[-_.]+/g, '-');
+      const declared = {}; // eco -> names in the repo's manifests, parsed by stacks.mjs
+      const ls = d => { try { return readdirSync(join(root, d)).map(f => (d ? `${d}/${f}` : f)); } catch { return []; } };
+      for (const f of [...ls(''), ...ls('src-tauri')]) {
+        const dep = depsFor(f);
+        if (!dep) continue;
+        let text = '';
+        try { text = readFileSync(join(root, f), 'utf8'); } catch {}
+        (declared[dep.eco] ||= []).push(...dep.parse(text));
+      }
+      const inManifest = (eco, n) => (declared[eco] || []).some(x => (eco === 'pypi' ? pyNorm(x) === pyNorm(n) : eco === 'go' ? n === x || n.startsWith(`${x}/`) : x === n));
+      const KNOWN_RUNNERS = new Set('skills playwright @playwright/test husky prettier typescript tsc eslint vercel supabase create-next-app shadcn shadcn-ui lighthouse @lhci/cli tsx vitest jest @biomejs/biome biome lint-staged prisma drizzle-kit wrangler npm-check-updates knip serve http-server turbo create-vite create-tauri-app @tauri-apps/cli tauri pip-audit ruff'.split(' '));
+      const okFile = readJson('.claude/state/deps-ok.json');
+      const allowPk = new Set((kitCfg.allowPackages || []).map(String));
+      const checked = (eco, n) => { const e = okFile[`${eco}:${n}`]; return allowPk.has(`${eco}:${n}`) || (e && /^(PASS|WARN)$/.test(e.verdict) && now - e.at < 7 * DAY_MS); };
+      for (const inst of installs) for (const sp of inst.specs) {
+        if (sp.local) continue;
+        if (sp.bad) no('package-source', `installing from a URL, git or a tarball (${sp.bad}). Only the public registry; Kim installs anything else himself.`);
+        const n = sp.name;
+        if (!n || canPush || inManifest(inst.eco, n) || checked(inst.eco, n)) continue;
+        if (inst.runner && (KNOWN_RUNNERS.has(n) || existsSync(join(root, 'node_modules', '.bin', n)))) continue;
+        no('deps-unchecked', `installing the new ${inst.eco} package "${n}" before its safety check. Run \`node .claude/kit/kit.mjs deps ${inst.eco} ${n} --why "<what it is for>"\` as its own command first: PASS or WARN lets this install run. FAIL: pick a well-known package (Kim can allow one in .claude/kit.json "install": {"allowPackages": ["${inst.eco}:${n}"]}).`);
+      }
+    }
+
+  } catch (e) {
+    if (e.rule) return [e.rule, e.message];
+    throw e;
+  }
+  return null;
 }

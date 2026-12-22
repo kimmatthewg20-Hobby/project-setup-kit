@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { makeRepo, cleanEnv, KIM } from './helpers.mjs';
 
 const AI = 'Co-Authored-By: Claude <noreply@anthropic.com>';
@@ -49,5 +50,17 @@ test('identity: --range checks authors and AI lines of every commit', () => {
 test('identity: no message file is a usage error (exit 2)', () => {
   const repo = makeRepo();
   assert.equal(repo.kit(['identity']).rc, 2);
+  repo.cleanup();
+});
+
+test('identity: --range also checks the committer (S-12)', () => {
+  const repo = makeRepo({ commit: true });
+  repo.write('a.txt', '1\n');
+  repo.git('add', '-A');
+  spawnSync('git', ['-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'one'], { cwd: repo.dir, env: cleanEnv({ GIT_COMMITTER_EMAIL: 'bot@x.y', GIT_COMMITTER_NAME: 'Bot' }) });
+  const r = repo.kit(['identity', '--range', 'HEAD~1..HEAD']);
+  assert.equal(r.rc, 1);
+  assert.match(r.stderr, /committer is bot@x\.y, expected/);
+  assert.doesNotMatch(r.stderr, /author is/);
   repo.cleanup();
 });
