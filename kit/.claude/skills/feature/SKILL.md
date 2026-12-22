@@ -1,7 +1,7 @@
 ---
 name: feature
 description: Take a feature from idea to committed, verified code - grill Kim with Matt Pocock's grill-with-docs (the only part that needs him), then ask him once whether to automate the rest or plan only. Automate - Claude writes the spec and tickets without stopping, decides between one /deliver run and slices, answers any wayfinder map's decision tickets itself one at a time (risky picks flagged), runs /deliver on every ticket and every slice, and stays quiet until one final report when the build is done; until done drops the run cap, pauses cleanly before the plan limit and resumes itself once, just after the reset. Plan only - the spec and tickets are written and committed, and Kim runs /deliver. Autogrill (a message that starts with "autogrill" or "/feature autogrill") answers the grill too and builds in swarm mode. Use for /feature, autogrill, /feature continue, or when Kim asks for a new feature, a big change, or anything not yet specified. A bug goes to the fix skill instead.
-allowed-tools: Bash Edit Write MultiEdit NotebookEdit Read Glob Grep Agent Skill TodoWrite AskUserQuestion CronCreate CronList CronDelete
+allowed-tools: Bash Edit Write MultiEdit NotebookEdit Read Glob Grep Agent Skill AskUserQuestion CronCreate CronList CronDelete
 ---
 
 # Feature: idea to shipped

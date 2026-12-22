@@ -1,7 +1,7 @@
 ---
 name: deliver
 description: Build one ticket or a whole feature's tickets, fully automatic - writes each ticket's check first (red), builds it on the worker tier the task needs (Sonnet low up to Fable), or up to 5 tickets at once in swarm mode (fewer when plan usage runs low), proves it green on the real app (verify-ticket) and its tests real with mutation testing (survivors killed with tests), commits as Kim (risky tickets after a fresh-eyes doubt review), then reviews the finished feature once and updates the notes, the verify map and the learned checks. Use when Kim runs /deliver with a ticket file or a .scratch folder, or when /feature or /fix hands over its tickets.
-allowed-tools: Bash Edit Write MultiEdit NotebookEdit Read Glob Grep Agent Skill TodoWrite CronCreate CronList CronDelete
+allowed-tools: Bash Edit Write MultiEdit NotebookEdit Read Glob Grep Agent Skill CronCreate CronList CronDelete
 ---
 
 # Ship

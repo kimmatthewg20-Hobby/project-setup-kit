@@ -1,0 +1,310 @@
+// Ticket state for one /deliver run: <folder>/run.json, changed only through these subcommands (the agent never edits it).
+//   run start <folder> [--fresh]    a new run needs a green smoke check (check --fast); records session, start commit, mode and the
+//                                   folder's tickets (issues/NN-*.md). A folder with a run.json keeps its start commit and
+//                                   ticket states (a resume); --fresh starts over
+//   run next [--batch N]            NN <title> (one line per ticket), DONE, BLOCKED <why> or WAIT-WEEKLY <cron>
+//   run red <NN> [--check <file>]   check written and failing; --check locks the check file's hash
+//   run green <NN>                  check passes (refused when the locked check file changed)
+//   run fail <NN> [--why …] [--rate-limit]   a failed round: after loops.fixRounds fix rounds the ticket is blocked.
+//                                   --rate-limit: a worker stopped by a usage limit; no round counted, the run goes normal
+//   run done <NN> [--verified "<line>"] [--commit <sha>]   writes Status: done and Verified: into the ticket
+//   run blocked <NN> --why "<reason>"
+//   run resume                      after a cut-off: the ticket in flight, its checkpoint, what to do
+//   run cost <NN> <usd> <tokens> <minutes> · run log <NN> [--type … --tiers 2>3 --verify … --tags … --doubt … --mutation …]
+//   run status                      start commit, mode and every ticket
+// red, green and fail checkpoint the work (refs/kit/wip/<NN>); done with a commit drops it.
+import { existsSync, readdirSync, readFileSync, writeFileSync, appendFileSync, mkdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { join, dirname, basename, relative } from 'node:path';
+import { exit, git, readJson, writeJson, parseArgs, settings, KIT_HOME } from '../lib.mjs';
+import { checkpoint } from './swarm.mjs';
+
+export const ACTIVE = '.claude/state/active-run.json';
+export const USAGE = '.claude/state/usage.json';
+const OPEN = new Set(['todo', 'red', 'green']);
+const STATUS = /^(\*\*)?Status:(?:\*\*)?\s*([\w-]+).*$/m; // "Status: done" or to-tickets' "**Status:** ready-for-agent"
+const pad = n => String(n).padStart(2, '0');
+
+export function problem(root, folder, text) {
+  const file = folder ? join(root, folder, 'problems.md') : join(root, '.claude/state/problems.md');
+  try { mkdirSync(dirname(file), { recursive: true }); appendFileSync(file, `- ${new Date().toISOString()} ${text}\n`); } catch {}
+}
+
+// The run this session owns, if any: { folder, run } or null.
+export function activeRun(root, session) {
+  const folder = readJson(join(root, ACTIVE), {}).folder;
+  const run = folder ? readJson(join(root, folder, 'run.json'), null) : null;
+  return run && session && run.session === session ? { folder, run } : null;
+}
+// Session lock (prompt hook): this session's own run resuming, or a "/deliver <folder>" prompt for a run this session owns.
+export function ownsRun(root, session, prompt = '') {
+  if (!session) return false;
+  if (activeRun(root, session)) return true;
+  const m = String(prompt).match(/^\s*\/(?:[\w-]+:)?deliver\s+(\S+)/) || String(prompt).match(/<command-name>\s*\/?(?:[\w-]+:)?deliver\s*<\/command-name>\s*(?:<command-args>\s*)?(\S+?)(?:<|\s|$)/);
+  return !!m && readJson(join(root, m[1].replace(/\/+$/, ''), 'run.json'), {}).session === session;
+}
+
+// One-shot CronCreate schedule (local time): after t, never on :00 or :30 (one-shots there can fire early).
+export function cronAt(t) {
+  const d = new Date(Math.ceil(t / 60000) * 60000);
+  if (d.getMinutes() % 30 === 0) d.setMinutes(d.getMinutes() + 2);
+  return { cron: `${d.getMinutes()} ${d.getHours()} ${d.getDate()} ${d.getMonth() + 1} *`, at: d.getTime() };
+}
+
+// The weekly limit binds: 7-day use at budget.stopAt7d or more and its reset still ahead (a passed reset is ignored).
+export function weekly(usage, budget, now = Date.now()) {
+  const pct = usage && usage.sevenDay, r = usage && Number(usage.sevenDayResets) * 1000;
+  if (typeof pct !== 'number' || pct < budget.stopAt7d || !(r > now)) return null;
+  return { ...cronAt(Math.max(r, now) + budget.resumeAfterMin * 60000), pct, resets: r };
+}
+
+// What comes next, from the state alone (no git, no checks): the Stop hook uses this too.
+export function nextOf(run, { usage = {}, budget = { stopAt7d: 90, resumeAfterMin: 5 }, now = Date.now(), batch = 1 } = {}) {
+  const byId = new Map(run.tickets.map(t => [t.id, t]));
+  const open = run.tickets.filter(t => OPEN.has(t.status) || (t.status === 'done' && !t.commit));
+  const ready = open.filter(t => t.deps.every(d => !byId.has(d) || (byId.get(d).status === 'done')));
+  const count = s => run.tickets.filter(t => t.status === s).length;
+  if (!open.length) return { kind: 'DONE', text: `DONE (${count('done')} done, ${count('blocked')} blocked${count('blocked') ? `: ${run.tickets.filter(t => t.status === 'blocked').map(t => t.id).join(', ')}` : ''})` };
+  if (!ready.length) {
+    const t = open[0], waits = t.deps.filter(d => byId.get(d) && byId.get(d).status !== 'done');
+    return { kind: 'BLOCKED', text: `BLOCKED ${t.id} waits on ${waits.map(d => `${d} (${byId.get(d).status})`).join(', ')}` };
+  }
+  const w = weekly(usage, budget, now);
+  if (w) return { kind: 'WAIT-WEEKLY', text: `WAIT-WEEKLY ${w.cron} (weekly use ${w.pct}%, resets ${new Date(w.resets).toLocaleString()}): one one-shot CronCreate at this schedule with the prompt "/deliver ${run.folder}", then end the turn`, ...w };
+  const n = run.mode === 'swarm' ? Math.max(1, batch) : 1;
+  const pick = [...ready.filter(t => t.status !== 'todo'), ...ready.filter(t => t.status === 'todo')].slice(0, n); // in flight first
+  return { kind: 'TICKET', tickets: pick, text: pick.map(t => `${t.id} ${t.title}${t.status === 'done' ? ` (marked done, no commit "${t.id}:" yet: rerun its check and commit it)` : ''}`).join('\n') };
+}
+
+// What counts as progress for the Stop hook: a ticket moved (status, round or commit). Reading state never counts.
+export const progress = run => run.tickets.map(t => `${t.id}:${t.status}:${t.rounds || 0}:${t.commit || ''}`).join(' ');
+
+// Tickets: <folder>/issues/NN-<slug>.md. Title from the first heading, deps from a "Blocked by" line or section.
+export function parseTickets(root, folder) {
+  const dir = join(root, folder, 'issues');
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter(f => /^\d+-.+\.md$/.test(f)).sort((a, b) => parseInt(a, 10) - parseInt(b, 10)).map(f => {
+    const text = readFileSync(join(dir, f), 'utf8'), id = f.match(/^\d+/)[0];
+    const title = ((text.match(/^#\s+(.+)$/m) || [])[1] || f.replace(/^\d+-|\.md$/g, '').replace(/-/g, ' ')).replace(/^\d+\s*[:.-]\s*/, '').trim();
+    const lines = text.split('\n'), i = lines.findIndex(l => /^[#*\s]*Blocked by\b/i.test(l));
+    let block = i < 0 ? '' : lines[i].replace(/^[#*\s]*Blocked by\b[*:\s]*/i, '');
+    if (i >= 0 && /^#/.test(lines[i])) for (let j = i + 1; j < lines.length && !/^#/.test(lines[j]); j++) block += ` ${lines[j]}`;
+    const deps = [...new Set((block.match(/\b\d{1,3}\b/g) || []).map(d => d.padStart(id.length, '0')).filter(d => d !== id))];
+    const status = ((text.match(STATUS) || [])[2] || 'todo').toLowerCase();
+    return { id, file: relative(root, join(dir, f)), title, deps, mdStatus: status };
+  });
+}
+
+// Writes "Status: <text>" (and a Verified: line) into the ticket file, replacing old ones.
+function writeStatus(root, t, status, verified) {
+  const file = join(root, t.file);
+  let text = readFileSync(file, 'utf8');
+  if (STATUS.test(text)) text = text.replace(STATUS, `Status: ${status}`);
+  else if (/^#\s.*$/m.test(text)) text = text.replace(/^(#\s.*)$/m, `$1\n\nStatus: ${status}`);
+  else text = `Status: ${status}\n\n${text}`;
+  if (verified) {
+    text = text.replace(/^Verified:.*\n?/gm, '');
+    text = text.replace(/^(Status:.*)$/m, `$1\nVerified: ${verified}`);
+  }
+  writeFileSync(file, text);
+}
+
+const sessionCost = (root, session) => { const u = readJson(join(root, USAGE), {}); return u.session === session && typeof u.costUsd === 'number' ? { usd: u.costUsd, ms: u.durationMs } : null; };
+
+export async function main(argv) {
+  const [cmd, ...rest] = argv;
+  const a = parseArgs(rest, { values: ['--batch', '--check', '--why', '--verified', '--commit', '--type', '--tiers', '--verify', '--tags', '--doubt', '--mutation'] });
+  const root = '.';
+  const say = (msg, code = 0) => { console.log(`run: ${msg}`); exit(code); };
+  const cfg = () => settings('run').value;
+  const session = process.env.CLAUDE_CODE_SESSION_ID || null;
+
+  if (cmd === 'start') {
+    const folder = String(a._[0] || '').replace(/\/+$/, '');
+    if (!folder || !existsSync(join(folder, 'issues'))) say(`usage: run start <folder> (a folder with issues/NN-*.md; got "${folder}")`, 2);
+    const old = a.has('--fresh') ? null : readJson(join(folder, 'run.json'), null);
+    const finished = old && !old.tickets.some(t => OPEN.has(t.status));
+    // A new run proves the tree is green first; a resume skips it (the ticket in flight is red on purpose).
+    const smoke = old && !finished ? { status: 0 } : spawnSync(process.execPath, [join(KIT_HOME, 'kit.mjs'), 'check', '--fast'], { encoding: 'utf8', timeout: 30 * 60000 });
+    if (smoke.status !== 0) {
+      const fail = `${smoke.stdout || ''}${smoke.stderr || ''}`.split('\n').filter(l => /FAIL|MISSING|error/i.test(l)).slice(0, 3).join(' · ') || `exit ${smoke.status}`;
+      problem(root, folder, `run start refused: smoke check (check --fast) is red: ${fail}`);
+      say(`refused: the smoke check (check --fast) is red before any ticket, so nothing would be proven. ${fail}. Fix it or tell Kim (problems.md).`, 1);
+    }
+    const head = (git(['rev-parse', 'HEAD']) || '').trim() || null;
+    const tickets = parseTickets(root, folder).map(t => {
+      const prev = old && old.tickets.find(x => x.id === t.id);
+      if (prev && !(finished && prev.status === 'blocked')) return { ...prev, title: t.title, deps: t.deps, file: t.file };
+      return { id: t.id, file: t.file, title: t.title, deps: t.deps, status: t.mdStatus === 'done' ? 'done' : 'todo', rounds: 0 };
+    });
+    if (!tickets.length) say(`refused: no tickets in ${folder}/issues/`, 1);
+    const run = { folder, session, startCommit: (old && old.startCommit) || head, mode: cfg().swarm ? 'swarm' : 'normal',
+      startedAt: (old && old.startedAt) || Date.now(), current: (old && old.current) || null, tickets };
+    writeJson(join(folder, 'run.json'), run);
+    writeJson(ACTIVE, { folder });
+    say(`${old ? 'resumed' : 'started'} ${folder}: ${tickets.length} tickets, ${tickets.filter(t => t.status === 'done').length} done, mode ${run.mode}, start commit ${String(run.startCommit).slice(0, 7)}. Next: node .claude/kit/kit.mjs run next`);
+  }
+
+  const folder = readJson(ACTIVE, {}).folder;
+  const run = folder ? readJson(join(folder, 'run.json'), null) : null;
+  if (!run) say('no run here: start one with node .claude/kit/kit.mjs run start <folder>', 2);
+  const save = () => { run.updatedAt = Date.now(); writeJson(join(folder, 'run.json'), run); };
+  const ticket = (want = OPEN) => {
+    const id = String(a._[0] || ''), t = run.tickets.find(x => x.id === id || x.id === pad(id));
+    if (!t) say(`no ticket "${id}" in ${folder} (tickets: ${run.tickets.map(x => x.id).join(' ')})`, 2);
+    if (!want.has(t.status)) say(`ticket ${t.id} is ${t.status}; ${cmd} needs ${[...want].join(' or ')}`, 1);
+    return t;
+  };
+  const commitOf = id => {
+    const log = git(['log', '--format=%H %s', run.startCommit ? `${run.startCommit}..HEAD` : 'HEAD']) || '';
+    const line = log.split('\n').find(l => new RegExp(`^\\S+ ${id}:`).test(l));
+    return line ? line.split(' ')[0] : null;
+  };
+  const save_cp = t => {
+    const c = checkpoint(t.id);
+    run.current = { id: t.id, phase: t.status, checkpoint: c.sha ? c.ref : (run.current && run.current.id === t.id ? run.current.checkpoint : null) };
+    return c.sha ? ` · checkpoint ${c.ref}` : '';
+  };
+  const finish = t => { // the ticket's commit landed: record time and cost, drop its checkpoint
+    const now = Date.now();
+    if (!t.cost && t.startCost) { const c = sessionCost(root, run.session); if (c) t.cost = { usd: +(c.usd - t.startCost.usd).toFixed(4), tokens: null, minutes: null }; }
+    t.minutes = t.minutes ?? (t.startedAt ? Math.round((now - t.startedAt) / 60000) : null);
+    spawnSync('git', ['update-ref', '-d', `refs/kit/wip/${t.id}`], { stdio: 'ignore' });
+    if (run.current && run.current.id === t.id) run.current = null;
+  };
+
+  if (cmd === 'next') {
+    let found = 0;
+    for (const t of run.tickets) if (t.status === 'done' && !t.commit) { const c = commitOf(t.id); if (c) { t.commit = c; finish(t); found++; } }
+    if (found) save();
+    const c = cfg(), n = nextOf(run, { usage: readJson(USAGE, {}), budget: c.budget, batch: Math.min(Number(a.values['--batch']) || 1, c.maxAgents) });
+    console.log(n.text);
+    exit(0);
+  }
+
+  if (cmd === 'red') {
+    const t = ticket();
+    if (a.values['--check']) {
+      const f = a.values['--check'];
+      const h = (git(['hash-object', '-w', '--', f]) || '').trim();
+      if (!h) say(`cannot read the check file ${f}`, 2);
+      Object.assign(t, { checkFile: f, checkHash: h });
+    }
+    t.status = 'red';
+    t.startedAt ||= Date.now();
+    t.startCost ||= sessionCost(root, run.session);
+    const cp = save_cp(t);
+    save();
+    say(`${t.id} red${t.checkHash ? ` (check ${t.checkFile} locked at ${t.checkHash.slice(0, 7)})` : ''}${cp}`);
+  }
+
+  if (cmd === 'green') {
+    const t = ticket(new Set(['red', 'green']));
+    if (t.checkHash) {
+      const now = (git(['hash-object', '--', t.checkFile]) || '').trim();
+      if (now !== t.checkHash) say(`refused: ${t.checkFile} changed since red (locked ${t.checkHash.slice(0, 7)}, now ${now.slice(0, 7) || 'missing'}). A check is never edited to pass: run resume to restore it, then fix the code.`, 1);
+    }
+    t.status = 'green';
+    const cp = save_cp(t);
+    save();
+    say(`${t.id} green${cp}`);
+  }
+
+  if (cmd === 'fail') {
+    const t = ticket(), why = a.values['--why'] || '';
+    if (a.has('--rate-limit')) {
+      run.mode = 'normal';
+      const cp = save_cp(t);
+      save();
+      say(`${t.id} back to build: a usage limit stopped its worker (no round counted). The run is in normal mode now, one ticket at a time${cp}`);
+    }
+    const cap = cfg().loops.fixRounds;
+    t.rounds = (t.rounds || 0) + 1;
+    if (t.rounds > cap) {
+      t.status = 'blocked';
+      t.why = `${cap} fix rounds failed${why ? `: ${why}` : ''}`;
+      writeStatus(root, t, `blocked (${t.why})`);
+      if (run.current && run.current.id === t.id) run.current = null;
+      save();
+      say(`${t.id} BLOCKED after ${cap} fix rounds (its work is kept in refs/kit/wip/${t.id}). Put its files back, then: run next`);
+    }
+    t.status = 'red';
+    const cp = save_cp(t);
+    save();
+    say(`${t.id} fix round ${t.rounds} of ${cap}${why ? ` (${why})` : ''}${cp}`);
+  }
+
+  if (cmd === 'done') {
+    const t = ticket(new Set(['green', 'done']));
+    const sha = a.values['--commit'];
+    if (sha && t.status === 'green') say(`refused: run done ${t.id} first (it writes Status: done into the ticket), commit the ticket file with the code, then done ${t.id} --commit <sha>`, 1);
+    if (t.status === 'green') { writeStatus(root, t, 'done', a.values['--verified']); t.status = 'done'; t.doneAt = Date.now(); }
+    else if (a.values['--verified']) writeStatus(root, t, 'done', a.values['--verified']);
+    if (sha) {
+      const subject = (git(['log', '-1', '--format=%s', sha]) || '').trim();
+      if (!new RegExp(`^${t.id}:`).test(subject)) say(`refused: ${sha} is not a commit "${t.id}: …" (${subject || 'not found'})`, 1);
+      t.commit = (git(['rev-parse', sha]) || sha).trim();
+      finish(t);
+    } else run.current = { id: t.id, phase: 'done', checkpoint: run.current && run.current.checkpoint };
+    save();
+    say(sha ? `${t.id} done (${t.commit.slice(0, 7)})` : `${t.id} done in its ticket file: commit it now as "${t.id}: ${t.title}" (next records the commit)`);
+  }
+
+  if (cmd === 'blocked') {
+    const t = ticket(), why = a.values['--why'];
+    if (!why) say('usage: run blocked <NN> --why "<reason>"', 2);
+    Object.assign(t, { status: 'blocked', why });
+    writeStatus(root, t, `blocked (${why})`);
+    if (run.current && run.current.id === t.id) run.current = null;
+    save();
+    say(`${t.id} blocked: ${why}`);
+  }
+
+  if (cmd === 'cost') {
+    const t = ticket(new Set(['todo', 'red', 'green', 'done', 'blocked']));
+    const [usd, tokens, minutes] = a._.slice(1).map(Number);
+    if (![usd, tokens, minutes].every(Number.isFinite)) say('usage: run cost <NN> <usd> <tokens> <minutes>', 2);
+    Object.assign(t, { cost: { usd, tokens, minutes }, minutes });
+    save();
+    say(`${t.id} cost $${usd} · ${tokens} tokens · ${minutes} min`);
+  }
+
+  if (cmd === 'log') {
+    const t = ticket(new Set(['done', 'blocked']));
+    const v = k => a.values[`--${k}`];
+    const [s, e] = String(v('tiers') || '?').split(/>|→/).map(x => x.trim());
+    const c = t.cost || {}, mins = c.minutes ?? t.minutes;
+    const cost = [c.usd != null ? `$${c.usd}` : null, c.tokens ? `${c.tokens} tokens` : null, mins != null ? `${mins} min` : null].filter(Boolean).join(' ') || 'unknown';
+    const line = [new Date().toISOString().slice(0, 10), basename(folder), t.id, v('type') || 'normal', `start tier ${s} → end tier ${e || s}`,
+      `rounds ${t.rounds || 0}`, `verify ${v('verify') || (t.status === 'done' ? 'pass' : 'none')}`, t.status, `tags ${v('tags') || '-'}`,
+      `swarm ${run.mode === 'swarm' ? 'yes' : 'no'}`, `doubt ${v('doubt') || 'skip'}`, `mutation ${v('mutation') || 'skip'}`, `cost ${cost}`].join(' | ');
+    mkdirSync('.claude/memory', { recursive: true });
+    appendFileSync('.claude/memory/runs.log', `${line}\n`);
+    say(`logged: ${line}`);
+  }
+
+  if (cmd === 'resume') {
+    const cur = run.current, t = cur && run.tickets.find(x => x.id === cur.id);
+    if (!t || !(OPEN.has(t.status) || t.status === 'done')) say(`nothing in flight. Next: node .claude/kit/kit.mjs run next`);
+    const dirty = (git(['status', '--porcelain', '--untracked-files=all']) || '').split('\n').filter(l => l && !/ (\.scratch|\.trash|\.claude\/(state|memory))\//.test(l)).length;
+    const cp = dirty ? checkpoint(t.id) : { sha: null };
+    if (cp.sha) cur.checkpoint = cp.ref;
+    let restored = '';
+    if (t.checkHash && (git(['hash-object', '--', t.checkFile]) || '').trim() !== t.checkHash) {
+      writeFileSync(t.checkFile, git(['cat-file', 'blob', t.checkHash]) || '');
+      restored = ` Restored ${t.checkFile} to its locked version.`;
+    }
+    save();
+    const step = { red: 'build it until its check passes, then run green', green: 'finish the ticket gate, then run done', done: `commit it as "${t.id}: ${t.title}"`, todo: 'write its check, then run red' }[t.status];
+    say(`RESUME ${t.id} ${t.title}: ${t.status}, ${dirty} changed file(s) on disk${cur.checkpoint ? `, checkpoint ${cur.checkpoint}` : ''}.${restored} Continue from the files on disk: ${step}.`);
+  }
+
+  if (cmd === 'status') {
+    console.log(`run: ${folder} · start commit ${run.startCommit} · mode ${run.mode} · session ${run.session || 'none'}`);
+    for (const t of run.tickets) console.log(`${t.id} ${t.status.padEnd(7)} ${t.title}${t.commit ? ` (${t.commit.slice(0, 7)})` : ''}${t.why ? ` - ${t.why}` : ''}`);
+    exit(0);
+  }
+
+  say('usage: node .claude/kit/kit.mjs run start <folder> [--fresh] | next [--batch N] | red <NN> [--check <file>] | green <NN> | fail <NN> [--why …] [--rate-limit] | done <NN> [--verified …] [--commit <sha>] | blocked <NN> --why … | resume | cost <NN> <usd> <tokens> <minutes> | log <NN> [...] | status', 2);
+  return 0;
+}

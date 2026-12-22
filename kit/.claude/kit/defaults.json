@@ -1,16 +1,8 @@
 {
   "swarm": false,
   "maxAgents": 5,
-  "budget": {
-    "normalAt5h": 80,
-    "normalAt7d": 90,
-    "smallAt5h": 60,
-    "smallBatch": 2,
-    "stopAt5h": 85,
-    "stopAt7d": 90,
-    "weeklyNetAt": 75,
-    "freshMinutes": 15
-  },
+  "budget": { "stopAt7d": 90, "resumeAfterMin": 5 },
+  "run": { "stopBlocks": 5 },
   "autogrill": { "maxSlices": 6, "maxTickets": 40 },
   "feature": { "afterGrill": "ask" },
   "fix": { "afterDiagnosis": "ask" },

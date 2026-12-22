@@ -6,9 +6,10 @@
   "fallbackModel": ["opus", "sonnet"],
   "attribution": { "commit": "", "pr": "", "sessionUrl": false },
   "includeCoAuthoredBy": false,
+  "env": { "BASH_DEFAULT_TIMEOUT_MS": "600000", "BASH_MAX_TIMEOUT_MS": "1800000" },
+  "worktree": { "baseRef": "head" },
   "statusLine": { "type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" statusline.mjs", "refreshInterval": 60 },
   "permissions": {
-    "defaultMode": "acceptEdits",
     "allow": [
       "Bash(git *)", "Bash(npm *)", "Bash(npx *)", "Bash(node .claude/kit/kit.mjs *)",
       "Bash(node .claude/skills/verify-*)", "Bash(node --version)", "Bash(pnpm *)", "Bash(yarn *)",
@@ -36,6 +37,12 @@
     ],
     "SessionEnd": [
       { "hooks": [{ "type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" session.mjs --end" }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" stop.mjs" }] }
+    ],
+    "StopFailure": [
+      { "hooks": [{ "type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" stop.mjs" }] }
     ],
     "UserPromptSubmit": [
       { "hooks": [{ "type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" prompt.mjs" }] }

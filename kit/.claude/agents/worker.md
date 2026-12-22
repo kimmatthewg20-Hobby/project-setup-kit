@@ -4,6 +4,7 @@ description: Builds one self-contained job from /deliver or the router (normal f
 tools: Read, Edit, Write, Glob, Grep, Bash, WebFetch, WebSearch
 model: sonnet
 effort: medium
+maxTurns: 100
 ---
 
 You do ONE job from the brief. The brief, CLAUDE.md and the repo are all the context you have.
