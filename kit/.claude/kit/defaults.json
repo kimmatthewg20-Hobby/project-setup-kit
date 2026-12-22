@@ -18,5 +18,12 @@
   "mutation": { "max": 60, "exclude": [] },
   "deps": { "cacheDays": 7, "minAgeDays": 30 },
   "checks": {},
-  "install": { "brewTaps": [], "allowPackages": [] }
+  "install": { "brewTaps": [], "allowPackages": [] },
+  "data": {
+    "rls": "required",
+    "rlsExemptSchemas": ["auth", "storage", "extensions", "private"],
+    "clientPaths": ["public/**", "static/**", "**/client/**", "**/browser/**", "**/client.*", "**/*[._-]client.*"],
+    "allowNames": [],
+    "prodHosts": []
+  }
 }

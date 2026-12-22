@@ -9,6 +9,7 @@ export const COMMANDS = {
   secrets: 'secret scan of the staged files (pre-commit)',
   identity: 'Kim is the only author; strip AI lines (commit-msg, CI --range)',
   deps: 'dependency safety check (<eco> <name>..., --staged, --list)',
+  data: 'Supabase/Neon/Postgres safety: RLS, client secrets, MCP read-only (--staged)',
   learned: 'learned checks (run, --add, --list)',
   mutate: 'mutation testing on the changed lines',
   swarm: 'worktrees, usage guard, budget, checkpoints',
@@ -17,7 +18,7 @@ export const COMMANDS = {
   'push-gate': 'pre-push lock: "I authorize" and Kim-only commits',
   'install-tool': 'official toolchain installers (rustup, uv, bun, deno)',
 };
-const PLANNED = ['data', 'run', 'doctor', 'smoke'];
+const PLANNED = ['run', 'doctor', 'smoke'];
 
 export async function dispatch([name, ...args]) {
   if (!name || name === '--help' || name === 'help') {

@@ -189,3 +189,20 @@ export const LANGS = {
   go: { ext: /\.go$/, line: '//', block: ['/*', '*/'], quotes: ['"', '`', "'"], raw: '`', bools: ['true', 'false'], logic: C_LOGIC, bang: true,
     skip: /^\s*(import\b|package\b|"[^"]*"\s*$)/ },
 };
+
+// Databases the data check (kit.mjs data) guards. The check is off in a repo where none is found.
+const PG_DEPS = /^(pg|postgres|@vercel\/postgres|pg-promise|slonik|psycopg2?(-binary)?|psycopg(\[[\w,]+\])?|asyncpg)$/;
+export const DATA_STACKS = [
+  { id: 'supabase', detect: ({ has, deps }) => has('supabase') || deps.some(d => d.startsWith('@supabase/') || d === 'supabase') },
+  { id: 'neon', detect: ({ deps }) => deps.some(d => d.startsWith('@neondatabase/')) },
+  { id: 'postgres', detect: ({ deps, read }) => deps.some(d => PG_DEPS.test(d))
+    || (deps.some(d => /^(prisma|@prisma\/client)$/.test(d)) && /provider\s*=\s*"(postgresql|postgres)"/.test(read('prisma/schema.prisma')))
+    || (deps.includes('drizzle-orm') && /dialect\s*:\s*['"]postgresql['"]/.test(read('drizzle.config.ts') + read('drizzle.config.js')))
+    || /^\s*(export\s+)?DATABASE_URL\s*=/m.test(read('.env.example')) },
+];
+export function detectData(root = '.') {
+  const read = f => { try { return readFileSync(join(root, f), 'utf8'); } catch { return ''; } };
+  const has = f => existsSync(join(root, f));
+  const deps = ['package.json', 'requirements.txt', 'pyproject.toml'].flatMap(f => depsFor(f)?.parse(read(f)) || []);
+  return DATA_STACKS.filter(s => s.detect({ has, deps, read })).map(s => s.id);
+}
