@@ -35,11 +35,18 @@ const CAPS = [
   [/^templates\/REVIEW\.md$/, K(2)],
   [/^templates\/health\.md$/, K(1.5)],
   [/^kit\/\.claude\/kit\/GUIDE\.md$/, K(14)],
-  [/^kit\/\.claude\/hooks\/guard\.mjs$/, 34000],
-  [/^kit\/\.claude\/hooks\//, 15000],
-  [/^kit\/\.claude\/kit\/cmd\//, 25000],
-  [/^kit\/\.claude\/kit\/(lib|stacks)\.mjs$/, 15000],
-  [/^kit\/\.claude\/kit\//, 12000],
+  // Code: the sizes after the v7 trim plus about 5% (raise a cap only with a reason in the commit message).
+  [/^kit\/\.claude\/hooks\/guard\.mjs$/, 34300],
+  [/^kit\/\.claude\/hooks\//, 10200],
+  [/^kit\/\.claude\/kit\/cmd\/deps\.mjs$/, 24000],
+  [/^kit\/\.claude\/kit\/cmd\/run\.mjs$/, 20100],
+  [/^kit\/\.claude\/kit\/cmd\/mutate\.mjs$/, 19500],
+  [/^kit\/\.claude\/kit\/cmd\//, 13500],
+  [/^kit\/\.claude\/kit\/(lib|stacks)\.mjs$/, 14000],
+  [/^kit\/\.claude\/kit\/manifest\.json$/, 8000], // generated: grows by a line per kit file
+  [/^kit\/\.claude\/kit\//, 5200], // kit.mjs, danger.mjs, kit.schema.json, defaults.json
+  [/^tools\/kit\.mjs$/, 18700],
+  [/^tools\/.*\.mjs$/, 9800],
   [/^kit\//, 35000],
   [/^SKILL\.md$/, K(12)],
   [/^README\.md$/, K(4)],

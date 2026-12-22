@@ -1,9 +1,9 @@
 // Daily report: what shipped, what is blocked and how the debt moved. Reads git history, runs.log, ticket files and the Debt
 // list in .claude/memory/health.md; changes nothing.
 //   node .claude/kit/kit.mjs report [--days N] [--save]   the last 24 hours (or N days); --save also writes .claude/state/reports/<date>.md
-import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { exit, git as runGit, parseArgs } from '../lib.mjs';
+import { git as runGit, parseArgs, readText as read } from '../lib.mjs';
 
 export async function main(argv) {
   const args = parseArgs(argv, { values: ['--days'] });
@@ -12,24 +12,25 @@ export async function main(argv) {
   const sinceDay = new Date(since).toISOString().slice(0, 10);
   const today = new Date().toISOString().slice(0, 10);
   const git = a => runGit(a);
-  const read = f => (existsSync(f) ? readFileSync(f, 'utf8') : '');
   const cap = (list, n = 8) => (list.length > n ? [...list.slice(0, n), `- ... and ${list.length - n} more`] : list);
-  if (git(['rev-parse', '--show-toplevel']) === null) { console.log('report: not a git repo'); exit(2); }
+  if (git(['rev-parse', '--show-toplevel']) === null) { console.log('report: not a git repo'); return 2; }
 
   // Commits in the window.
   const commits = (git(['log', `--since=@${Math.floor(since / 1000)}`, '--format=%h%x1f%s%x1f%b%x1e']) || '')
     .split('\x1e').map(r => r.trim()).filter(Boolean).map(r => { const [sha, subject, body] = r.split('\x1f'); return { sha, subject, body: body || '' }; });
   const runs = read('.claude/memory/runs.log').split('\n').map(l => l.split('|').map(x => x.trim())).filter(p => p.length >= 8);
   const run = (feature, nn) => runs.filter(p => p[1] === feature && p[2] === nn).pop();
-  const ticketFolder = (nn, title) => { // commit without its ticket file: find the ticket by number and title
-    const hits = [];
-    const walk = dir => { if (!existsSync(dir)) return; for (const d of readdirSync(dir, { withFileTypes: true })) {
-      const p = join(dir, d.name);
-      if (d.isDirectory() && d.name === 'issues') { for (const f of readdirSync(p)) if (f.startsWith(`${nn}-`) && read(join(p, f)).includes(title)) hits.push(dir.replace(/^\.scratch\//, '')); }
-      else if (d.isDirectory()) walk(p);
-    } };
-    walk('.scratch');
-    return hits.length === 1 ? hits[0] : '';
+  // Every ticket file under .scratch/: { folder (without .scratch/), name, text }.
+  const issues = [];
+  const walk = dir => { for (const d of existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : []) {
+    const p = join(dir, d.name);
+    if (d.isDirectory() && d.name === 'issues') for (const f of readdirSync(p).filter(x => x.endsWith('.md'))) issues.push({ folder: dir.replace(/^\.scratch\//, ''), name: f, text: read(join(p, f)) });
+    else if (d.isDirectory()) walk(p);
+  } };
+  walk('.scratch');
+  const ticketFolder = (nn, title) => { // a commit without its ticket file: find the ticket by number and title
+    const hits = issues.filter(i => i.name.startsWith(`${nn}-`) && i.text.includes(title));
+    return hits.length === 1 ? hits[0].folder : '';
   };
   const tickets = [], learned = [], other = { chore: 0, plan: 0, other: 0 };
   for (const c of commits) {
@@ -48,22 +49,9 @@ export async function main(argv) {
   }
   const fixes = tickets.filter(t => /^- fixes\//.test(t)).length;
 
-  // Blocked tickets (any time), newest folders first.
-  const blocked = [];
-  const scan = dir => {
-    if (!existsSync(dir)) return;
-    for (const d of readdirSync(dir, { withFileTypes: true })) {
-      const p = join(dir, d.name);
-      if (d.isDirectory() && d.name === 'issues') {
-        for (const f of readdirSync(p).filter(x => x.endsWith('.md'))) {
-          const text = read(join(p, f));
-          const st = text.match(/^Status:\s*blocked\b(.*)$/im);
-          if (st) blocked.push(`- ${dir.replace(/^\.scratch\//, '')}/${f.replace(/\.md$/, '')}: ${(st[1] || '').replace(/^[\s:(-]+|\)$/g, '') || 'no reason given'}`);
-        }
-      } else if (d.isDirectory()) scan(p);
-    }
-  };
-  scan('.scratch');
+  // Blocked tickets (any time).
+  const blocked = issues.map(i => ({ i, st: i.text.match(/^Status:\s*blocked\b(.*)$/im) })).filter(x => x.st)
+    .map(({ i, st }) => `- ${i.folder}/${i.name.replace(/\.md$/, '')}: ${(st[1] || '').replace(/^[\s:(-]+|\)$/g, '') || 'no reason given'}`);
 
   // Debt list: now vs at the start of the window.
   const debtRows = text => {

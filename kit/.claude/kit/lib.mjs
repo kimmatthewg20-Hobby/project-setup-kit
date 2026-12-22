@@ -1,18 +1,17 @@
-// Shared helpers for the kit's commands and hooks. One copy of each: git, JSON files, flags, "is this Claude", AI lines.
+// Shared helpers for the kit's commands and hooks: git, JSON files, flags, "is this Claude", AI lines, kit.json.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 export { isTestFile, detectStacks } from './stacks.mjs';
 
-export const KIT_DIR = '.claude/kit';
 export const KIT_HOME = dirname(fileURLToPath(import.meta.url)); // this installed kit folder (absolute)
 // Folders the kit installs and owns: the guard protects them and the floor guard skips them.
 export const KIT_PREFIXES = ['.claude/kit/', '.claude/hooks/', '.claude/agents/', '.claude/rules/', '.claude/skills/', '.claude/output-styles/', '.claude/tools/'];
 
-// The lines the kit's git hooks run (the installer writes them into .husky/ or .githooks/).
+// The lines the kit's git hooks run (the installer writes them into .husky/ or .githooks/). data --staged exits 0 at once in a
+// repo with no database, so one added later is covered too.
 export const GIT_HOOKS = {
-  // data --staged exits 0 at once in a repo with no Supabase, Neon or Postgres, so a database added later is covered too.
   'pre-commit': ['node .claude/kit/kit.mjs secrets', 'node .claude/kit/kit.mjs learned', 'node .claude/kit/kit.mjs deps --staged', 'node .claude/kit/kit.mjs data --staged'],
   'commit-msg': ['node .claude/kit/kit.mjs identity "$1"', 'node .claude/kit/kit.mjs floor "$1"'],
   'pre-push': ['node .claude/kit/kit.mjs push-gate', 'node .claude/kit/kit.mjs check'],
@@ -45,7 +44,6 @@ export function git(args, { cwd, env, input, okCodes = [0], throws = false } = {
   e.stderr = r.stderr; e.status = r.status;
   throw e;
 }
-export const gitOk = (args, opts) => git(args, opts) !== null;
 export const repoRoot = (cwd = '.') => (git(['rev-parse', '--show-toplevel'], { cwd }) || '').trim() || null;
 
 export const readJson = (path, fallback = {}) => { try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return fallback; } };
@@ -56,8 +54,7 @@ export const words = s => s.split(/\s+/).filter(Boolean);
 export const unq = a => a.replace(/^['"]|['"]$/g, '');
 export const cmdWords = v => (Array.isArray(v) ? v.map(String) : words(String(v).trim()));
 
-// Flags: `values` take the next word, `lists` a comma list, `multi` may repeat. Anything else starting with -- is a flag;
-// the rest is positional (_).
+// Flags: `values` take the next word, `lists` a comma list, `multi` may repeat; other --words are flags; the rest is positional (_).
 export function parseArgs(argv, { values = [], lists = [], multi = [] } = {}) {
   const out = { _: [], flags: new Set(), values: {} };
   for (let i = 0; i < argv.length; i++) {
@@ -81,12 +78,11 @@ export const AI_LINE = [
 ];
 export const hasAiLine = text => String(text).split('\n').some(l => AI_LINE.some(re => re.test(l)));
 
-// Was this command started by Claude Code? Its variables, or a Claude Code process among the parents (a script that drops
-// the variables is still caught). One process-table read on every platform (ps, or PowerShell on Windows); a table that
-// cannot be read counts as "not Claude": the variables already said no.
+// Was this command started by Claude Code? Its variables, or a Claude Code process among the parents (so a script that drops
+// the variables is still caught): one process-table read (ps, or PowerShell on Windows); an unreadable table counts as no.
 const claudeProc = (name, args = '') => /^claude(-code)?(\.exe)?$/i.test(name) || /@anthropic-ai[\\/]claude-code\b/.test(args)
   || args.split(/\s+/).slice(0, 2).some(a => /^claude(-code)?(\.exe)?$/i.test(a.split(/[\\/]/).pop()));
-// procs: Map(pid -> { ppid, name, args }). True when a Claude Code process is among pid's ancestors (40 levels at most).
+// procs: Map(pid -> { ppid, name, args }); true when a Claude Code process is among pid's ancestors (40 levels at most).
 export function claudeInChain(procs, pid) {
   for (let i = 0; i < 40 && procs.has(pid); i++) {
     const p = procs.get(pid);
@@ -109,8 +105,8 @@ const claudeParent = () => { const t = processTable(); return !!t && claudeInCha
 export const isClaude = (env = process.env) =>
   env.CLAUDECODE === '1' || !!env.CLAUDE_CODE_ENTRYPOINT || !!env.CLAUDE_CODE_SESSION_ID || claudeParent();
 
-// A small JSON Schema check (the subset kit.schema.json uses): type (or a list of types), enum, minimum, maximum, pattern,
-// items, properties, required, patternProperties, additionalProperties. Returns ["path: what is wrong", ...].
+// The JSON Schema subset kit.schema.json uses (type, enum, minimum, maximum, pattern, items, properties, required,
+// patternProperties, additionalProperties). Returns ["path: what is wrong", ...].
 const typeOf = v => (v === null ? 'null' : Array.isArray(v) ? 'array' : Number.isInteger(v) ? 'integer' : typeof v);
 export function validate(value, schema, path = '') {
   const errs = [], at = path || '(top)';
@@ -146,7 +142,7 @@ const merge = (base, over) => {
   return out;
 };
 
-// Settings: defaults.json, overridden by the repo's .claude/kit.json, checked against kit.schema.json. A key with an error
+// defaults.json overridden by the repo's .claude/kit.json, checked against kit.schema.json. A top-level key with an error
 // keeps its default, so a typo never turns into a setting. Commands print the errors; doctor fails on them.
 export function config(root = '.') {
   const defaults = readJson(join(KIT_HOME, 'defaults.json'));
