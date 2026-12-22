@@ -9,19 +9,19 @@
     "swarm": { "type": "boolean" },
     "maxAgents": { "type": "integer", "minimum": 1, "maximum": 5 },
     "budget": {
-      "description": "Plan-usage percentages: the swarm batch size (normal*, small*) and where an until-done run stops (stop*).",
+      "description": "Plan usage: an until-done run waits for the weekly reset once the 7-day use reaches stopAt7d (%), resuming resumeAfterMin minutes after it. The 5-hour limit is Claude Code's own auto-continue.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "normalAt5h": { "type": "integer", "minimum": 0, "maximum": 100 },
-        "normalAt7d": { "type": "integer", "minimum": 0, "maximum": 100 },
-        "smallAt5h": { "type": "integer", "minimum": 0, "maximum": 100 },
-        "smallBatch": { "type": "integer", "minimum": 1, "maximum": 5 },
-        "stopAt5h": { "type": "integer", "minimum": 0, "maximum": 100 },
-        "stopAt7d": { "type": "integer", "minimum": 0, "maximum": 100 },
-        "weeklyNetAt": { "type": "integer", "minimum": 0, "maximum": 100 },
-        "freshMinutes": { "type": "integer", "minimum": 1, "maximum": 120 }
+        "stopAt7d": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "resumeAfterMin": { "type": "integer", "minimum": 1, "maximum": 120 }
       }
+    },
+    "run": {
+      "description": "The /deliver Stop hook stops asking Claude to continue after stopBlocks continuations in a row with no ticket progress.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "stopBlocks": { "type": "integer", "minimum": 1, "maximum": 20 } }
     },
     "autogrill": {
       "type": "object",

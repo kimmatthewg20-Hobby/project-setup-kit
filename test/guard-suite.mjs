@@ -286,12 +286,12 @@ expect('a session quiet for 4 hours does not count', lockLine(said('s30', '/deli
 const manual = spawnSync('node', [join(dir, '.claude/hooks/session.mjs')], { env, encoding: 'utf8', cwd: dir, stdio: ['pipe', 'pipe', 'pipe'], timeout: 10000 });
 expect('session.mjs run by hand (no input) finishes', manual.status, 0);
 
-// M) Status line: saves plan usage for the swarm usage guard.
+// M) Status line: shows plan usage and saves the 7-day numbers for kit.mjs run (test/statusline.test.mjs has the rest).
 const sl = spawnSync('node', [join(dir, '.claude/hooks/statusline.mjs')], { input: JSON.stringify({ model: { display_name: 'Sonnet' }, rate_limits: { five_hour: { used_percentage: 42.4, resets_at: 1 }, seven_day: { used_percentage: 18 } } }), env, encoding: 'utf8' });
 let usage = {};
 try { usage = JSON.parse(readFileSync(join(dir, '.claude/state/usage.json'), 'utf8')); } catch {}
 expect('status line shows usage', /5h 42% · 7d 18%/.test(String(sl.stdout)), true);
-expect('status line saves usage.json', `${usage.fiveHour}/${usage.sevenDay}`, '42/18');
+expect('status line saves the 7-day numbers only', `${usage.fiveHour}/${usage.sevenDay}`, 'undefined/18');
 
 // N) Installs (v6.2): what the build needs installs without asking, from official sources only, new packages after dep-check.
 prompt('s40', 'build the export ticket');
@@ -364,59 +364,8 @@ spawnSync('node', [join(dir, '.claude/hooks/session.mjs')], { input: JSON.string
 expect('autogrill waits for the session lock like /feature', /Do not start deliver, feature or fix/.test(said('s41', 'autogrill: csv export')), true);
 spawnSync('node', [join(dir, '.claude/hooks/session.mjs'), '--end'], { input: JSON.stringify({ session_id: 's42' }), env, cwd: dir });
 
-// P) Surface (v6.2): session.mjs records the app; the usage guard runs small batches where no status line runs.
-const surf = entry => { const r = spawnSync('node', [join(dir, '.claude/hooks/session.mjs')], { input: JSON.stringify({ session_id: 's43', source: 'startup' }), env: { ...env, CLAUDE_CODE_ENTRYPOINT: entry }, encoding: 'utf8', cwd: dir });
-  spawnSync('node', [join(dir, '.claude/hooks/session.mjs'), '--end'], { input: JSON.stringify({ session_id: 's43' }), env, cwd: dir });
-  let j = {}; try { j = JSON.parse(readFileSync(join(dir, '.claude/state/surface.json'), 'utf8')); } catch {} return `${j.surface}|${/Surface: /.test(r.stdout)}`; };
-expect('surface: cli', surf('cli'), 'cli|true');
-expect('surface: desktop app', surf('claude-desktop'), 'desktop|true');
-expect('surface: VS Code', surf('claude-vscode'), 'ide|true');
-expect('surface: unset', surf(''), 'unknown|true');
-expect('surface: cloud wins', (() => { spawnSync('node', [join(dir, '.claude/hooks/session.mjs')], { input: JSON.stringify({ session_id: 's44' }), env: { ...env, CLAUDE_CODE_REMOTE: 'true', CLAUDE_CODE_ENTRYPOINT: 'remote_desktop' }, encoding: 'utf8', cwd: dir, timeout: 60000 });
-  spawnSync('node', [join(dir, '.claude/hooks/session.mjs'), '--end'], { input: JSON.stringify({ session_id: 's44' }), env, cwd: dir });
-  try { return JSON.parse(readFileSync(join(dir, '.claude/state/surface.json'), 'utf8')).surface; } catch { return ''; } })(), 'cloud');
+// P) Swarm checkpoints (the usage guard, budget and surface detection are gone in v7: test/run.test.mjs, stop.test.mjs).
 {
-  rmSync(join(dir, '.claude/state/usage.json'), { force: true });
-  const usageFor = s => { writeFileSync(join(dir, '.claude/state/surface.json'), JSON.stringify({ surface: s })); return String(spawnSync('node', ['.claude/kit/kit.mjs', 'swarm', 'usage'], { cwd: dir, encoding: 'utf8' }).stdout); };
-  expect('usage guard: no numbers in the CLI keeps maxAgents', /-> batch 5\b/.test(usageFor('cli')), true);
-  expect('usage guard: no numbers in the desktop app runs 2', /-> batch 2\b/.test(usageFor('desktop')), true);
-  expect('usage guard: no numbers in the cloud runs 2', /-> batch 2\b/.test(usageFor('cloud')), true);
-  // Until done (v6.5, v6.7): the budget stops a run cleanly before the plan limit, says when it resets and gives the one-shot
-  // resume time; it learns what a ticket costs and stops when the next one would not fit.
-  const budgetRun = () => String(spawnSync('node', ['.claude/kit/kit.mjs', 'swarm', 'budget'], { cwd: dir, encoding: 'utf8' }).stdout);
-  const budgetFor = (five, week, resets, { at = Date.now(), fresh = true } = {}) => {
-    if (fresh) rmSync(join(dir, '.claude/state/budget.json'), { force: true });
-    writeFileSync(join(dir, '.claude/state/usage.json'), JSON.stringify({ at, fiveHour: five, sevenDay: week, fiveHourResets: resets, sevenDayResets: resets }));
-    return budgetRun(); };
-  const soon = Math.floor(Date.now() / 1000) + 90 * 60;
-  const cron = /^swarm: (resume-at|safety-net): (\d+) (\d+) (\d+) (\d+) \* \(/m;
-  expect('budget: low usage goes on', /^swarm: budget: go \(5h 40%/.test(budgetFor(40, 20, soon)), true);
-  expect('budget: go gives a one-shot safety net after the 5-hour reset', cron.test(budgetFor(40, 20, soon)) && /safety-net: .*one-shot/.test(budgetFor(40, 20, soon)), true);
-  expect('budget: 5-hour at 85% stops', /^swarm: budget: stop .*5-hour at 85%\+\) resets (?:\w{3} \w{3} \d\d )?\d\d:\d\d \(in 1h 30m\)/.test(budgetFor(86, 20, soon)), true);
-  expect('budget: stop gives the one-shot resume time', (() => { const m = budgetFor(86, 20, soon).match(cron); if (!m || m[1] !== 'resume-at') return false;
-    const want = new Date(Math.ceil((soon * 1000 + 5 * 60000) / 60000) * 60000); if (want.getMinutes() % 30 === 0) want.setMinutes(want.getMinutes() + 2);
-    return `${m[2]} ${m[3]} ${m[4]} ${m[5]}` === `${want.getMinutes()} ${want.getHours()} ${want.getDate()} ${want.getMonth() + 1}`; })(), true);
-  expect('budget: the resume never lands on :00 or :30', (() => { const top = new Date(); top.setHours(top.getHours() + 2, 55, 0, 0); // reset at :55 -> :00 + 2
-    const m = budgetFor(90, 20, Math.floor(top.getTime() / 1000)).match(cron); return !!m && Number(m[2]) % 30 !== 0; })(), true);
-  expect('budget: weekly at 90% stops', /^swarm: budget: stop .*weekly at 90%\+/.test(budgetFor(10, 91, soon)), true);
-  expect('budget: weekly limit waits for the weekly reset', (() => { const wk = Math.floor(Date.now() / 1000) + 4 * 86400;
-    writeFileSync(join(dir, '.claude/state/usage.json'), JSON.stringify({ at: Date.now(), fiveHour: 90, sevenDay: 95, fiveHourResets: soon, sevenDayResets: wk }));
-    rmSync(join(dir, '.claude/state/budget.json'), { force: true });
-    const m = budgetRun().match(cron); return !!m && Number(m[4]) === new Date(wk * 1000 + 5 * 60000).getDate(); })(), true);
-  expect('budget: weekly safety net from 75%', /safety-net-weekly: /.test(budgetFor(10, 80, soon)), true);
-  expect('budget: no weekly net below 75%', /safety-net-weekly/.test(budgetFor(10, 50, soon)), false);
-  expect('budget: ISO reset time is read', /resets (?:\w{3} \w{3} \d\d )?\d\d:\d\d/.test(budgetFor(99, 5, new Date(Date.now() + 3600e3).toISOString())), true);
-  expect('budget: kit.json thresholds win', (() => { writeFileSync(join(dir, '.claude/kit.json'), JSON.stringify({ budget: { stopAt5h: 50 } })); const o = budgetFor(60, 5, soon); rmSync(join(dir, '.claude/kit.json'), { force: true }); return /^swarm: budget: stop .*5-hour at 50%/.test(o); })(), true);
-  expect('budget: learns a ticket cost and stops when the next would not fit', (() => { budgetFor(40, 20, soon); budgetFor(62, 22, soon, { fresh: false });
-    const o = budgetFor(80, 24, soon, { fresh: false }); return /^swarm: budget: stop .*next ticket \(~22%\) would pass/.test(o); })(), true);
-  expect('budget: a new window does not count as a ticket cost', (() => { budgetFor(80, 20, soon); return /^swarm: budget: go \(5h 5% · 7d 20%\)$/m.test(budgetFor(5, 20, soon + 5 * 3600, { fresh: false })); })(), true);
-  expect('budget: stale numbers in the CLI stop and check again', (() => { writeFileSync(join(dir, '.claude/state/surface.json'), JSON.stringify({ surface: 'cli' }));
-    const o = budgetFor(40, 20, soon, { at: Date.now() - 40 * 60000 }); return /^swarm: budget: stop \(usage unknown/.test(o) && /^swarm: resume-at: .*one-shot/m.test(o); })(), true);
-  expect('budget: stale numbers in the desktop app go on (hourly net)', (() => { writeFileSync(join(dir, '.claude/state/surface.json'), JSON.stringify({ surface: 'desktop' }));
-    const o = budgetFor(40, 20, soon, { at: Date.now() - 40 * 60000 }); return /^swarm: budget: go \(usage unknown/.test(o) && /^swarm: safety-net: hourly/m.test(o); })(), true);
-  rmSync(join(dir, '.claude/state/usage.json'), { force: true });
-  writeFileSync(join(dir, '.claude/state/surface.json'), JSON.stringify({ surface: 'cli' }));
-  expect('budget: no numbers ever (plan sends none) goes on', /^swarm: budget: go \(usage unknown/.test(budgetRun()), true);
   // Checkpoints (v6.7): every change saved off-branch, files, index and HEAD untouched.
   const c = mkdtempSync(join(tmpdir(), 'checkpoint-test-'));
   const cg = (...a) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'core.hooksPath=/dev/null', ...a], { cwd: c, encoding: 'utf8' });

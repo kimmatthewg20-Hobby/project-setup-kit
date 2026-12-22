@@ -4,8 +4,6 @@
 // 2) Session lock: notes this session in .claude/state/sessions/ and warns when another Claude session is open
 //    on the same folder. `session.mjs --end` (SessionEnd hook) removes the note again.
 // 3) Git hooks in .githooks/ (repos without Husky): point git at them on every machine; a fresh clone has them off.
-// 0) Where this session runs (CLI, desktop app, IDE, cloud), saved to .claude/state/surface.json for the swarm usage guard
-//    and the /deliver end report. Read from CLAUDE_CODE_ENTRYPOINT; the raw value is printed so Kim can check it.
 // 4) Cloud only: install what the repo needs (npm packages, Rust crates, Go modules, git hooks, Playwright browser). Safe to re-run.
 // Whatever it prints becomes context for Claude at the start of the session.
 import fs from 'node:fs';
@@ -26,7 +24,7 @@ const begin = () => { if (started) return; started = true; let input = {}; try {
 if (process.stdin.isTTY) begin();
 else { process.stdin.on('data', d => (raw += d)).on('end', begin).on('error', begin); setTimeout(begin, 1000).unref(); }
 
-function main(input) {
+async function main(input) {
 const sid = input.session_id || '';
 if (process.argv.includes('--end')) { // SessionEnd: this session is gone, drop its note
   if (sid) try { fs.rmSync(sidFile(sid), { force: true }); } catch {}
@@ -35,24 +33,6 @@ if (process.argv.includes('--end')) { // SessionEnd: this session is gone, drop 
 const run = (cmd, args, timeout = 300000) =>
   spawnSync(cmd, args, { cwd: root, encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'pipe'] });
 const has = f => fs.existsSync(path.join(root, f));
-
-// 0) Surface. The desktop app and IDEs show no status line, so the usage guard cannot see plan usage there.
-const entry = String(process.env.CLAUDE_CODE_ENTRYPOINT || '');
-const surface = cloud ? 'cloud' : /desktop/i.test(entry) ? 'desktop' : /vscode|jetbrains|ide/i.test(entry) ? 'ide'
-  : /^cli$/i.test(entry) ? 'cli' : /sdk/i.test(entry) ? 'sdk' : 'unknown';
-try {
-  fs.mkdirSync(path.join(root, '.claude/state'), { recursive: true });
-  fs.writeFileSync(path.join(root, '.claude/state/surface.json'), JSON.stringify({ surface, entrypoint: entry, at: Date.now() }));
-} catch {}
-const surfaceNote = {
-  cli: 'the status line feeds the swarm usage guard.',
-  desktop: 'no status line here, so the swarm usage guard runs small batches. TEST IT YOURSELF items can open in the built-in browser pane (preview) when its tools are available.',
-  ide: 'no status line here, so the swarm usage guard runs small batches.',
-  cloud: 'cloud VM: only pushed work is here; the swarm usage guard runs small batches.',
-  sdk: 'SDK run: the swarm usage guard runs small batches.',
-  unknown: 'unknown app: the swarm usage guard runs small batches.',
-}[surface];
-out.push(`Surface: ${surface} (CLAUDE_CODE_ENTRYPOINT=${entry || 'unset'}): ${surfaceNote}`);
 
 // 1) Identity. Local repo config only (wins over the global one, e.g. the cloud default "Claude").
 let id = null;
@@ -168,7 +148,9 @@ if (sid) {
     try { mine = JSON.parse(fs.readFileSync(sidFile(sid), 'utf8')); } catch {}
     fs.writeFileSync(sidFile(sid), JSON.stringify({ ...mine, session: sid, startedAt: mine.startedAt || now, seenAt: now,
       warned: others.map(o => o.session) }));
-    if (others.length) {
+    let own = false; // this session's own /deliver run resuming (kit.mjs run) is not a second session
+    try { own = (await import('../kit/cmd/run.mjs')).ownsRun(root, sid); } catch {}
+    if (others.length && !own) {
       const ago = Math.round((now - Math.max(...others.map(o => o.seenAt))) / 60000);
       out.push(`Session lock: ${others.length} other Claude session(s) open on this folder (last active ${ago} min ago). Before other work, tell Kim in one line: two sessions in one folder edit the same files and mix their commits; close the other one, or say "go anyway". /deliver, /feature and /fix wait for that answer.`);
     }

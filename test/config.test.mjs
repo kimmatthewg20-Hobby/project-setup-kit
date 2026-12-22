@@ -13,18 +13,18 @@ test('config: defaults.json passes its own schema', () => assert.deepEqual(lib.v
 
 test('config: unknown keys, wrong types, ranges, enums and patterns are errors', () => {
   const errs = lib.validate({ swarm: 'yes', mutaton: {}, maxAgents: 9, feature: { afterGrill: 'later' }, checks: { tset: 'x', 'test:rust': false },
-    install: { allowPackages: ['left-pad'] }, budget: { stopAt5h: 85.5 } }, schema);
+    install: { allowPackages: ['left-pad'] }, budget: { stopAt7d: 85.5 } }, schema);
   for (const want of [/^swarm: .*expected boolean/, /^mutaton: unknown key/, /^maxAgents: 9 is above 5/, /^feature\.afterGrill: .*not one of/,
-    /^checks\.tset: unknown key/, /^install\.allowPackages\[0\]: .*does not match/, /^budget\.stopAt5h: .*expected integer/])
+    /^checks\.tset: unknown key/, /^install\.allowPackages\[0\]: .*does not match/, /^budget\.stopAt7d: .*expected integer/])
     assert.ok(errs.some(e => want.test(e)), `missing ${want}`);
   assert.ok(!errs.some(e => /test:rust/.test(e)), 'a stack-suffixed step is allowed');
 });
 
 test('config: kit.json wins over defaults; a key with an error keeps its default', () => {
-  const { value, errors } = lib.config(repoWith(JSON.stringify({ maxAgents: 3, budget: { stopAt5h: 50 }, swarm: 'yes' })));
+  const { value, errors } = lib.config(repoWith(JSON.stringify({ maxAgents: 3, budget: { stopAt7d: 50 }, swarm: 'yes' })));
   assert.equal(value.maxAgents, 3);
-  assert.equal(value.budget.stopAt5h, 50);
-  assert.equal(value.budget.stopAt7d, defaults.budget.stopAt7d);
+  assert.equal(value.budget.stopAt7d, 50);
+  assert.equal(value.budget.resumeAfterMin, defaults.budget.resumeAfterMin);
   assert.equal(value.swarm, false);
   assert.equal(errors.length, 1);
 });

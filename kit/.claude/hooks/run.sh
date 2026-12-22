@@ -28,6 +28,7 @@ if [ -z "$node_bin" ]; then
   msg="Kit hooks cannot run: Node.js was not found (PATH, /opt/homebrew/bin, /usr/local/bin, nvm, fnm, Volta). The guard is failing closed, so every tool is blocked. Fix: install Node (brew install node, or the LTS installer from nodejs.org), then restart claude. Check: which node."
   case "$hook" in
     statusline.mjs) echo "kit: Node missing - brew install node"; exit 0 ;;
+    stop.mjs) exit 0 ;; # exit 2 here would keep a Stop hook blocking
     session.mjs)
       case " $* " in *" --end "*) exit 0 ;; esac
       echo "$msg Tell Kim this first, in one line."; exit 0 ;;

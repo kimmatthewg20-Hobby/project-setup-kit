@@ -11,13 +11,14 @@ export const COMMANDS = {
   deps: 'dependency safety check (<eco> <name>..., --staged, --list)',
   learned: 'learned checks (run, --add, --list)',
   mutate: 'mutation testing on the changed lines',
-  swarm: 'worktrees, usage guard, budget, checkpoints',
+  run: '/deliver ticket state: start, next, red, green, fail, done, blocked, resume, log',
+  swarm: 'swarm worktrees and checkpoints',
   report: 'daily report',
   trash: 'delete to .trash/ instead of rm',
   'push-gate': 'pre-push lock: "I authorize" and Kim-only commits',
   'install-tool': 'official toolchain installers (rustup, uv, bun, deno)',
 };
-const PLANNED = ['data', 'run', 'doctor', 'smoke'];
+const PLANNED = ['data', 'doctor', 'smoke'];
 
 export async function dispatch([name, ...args]) {
   if (!name || name === '--help' || name === 'help') {

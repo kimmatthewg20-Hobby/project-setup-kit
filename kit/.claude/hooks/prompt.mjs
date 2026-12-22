@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as unlock from './unlock.mjs';
 let raw = '';
-process.stdin.on('data', d => (raw += d)).on('end', () => {
+process.stdin.on('data', d => (raw += d)).on('end', async () => {
   let input = {};
   try { input = JSON.parse(raw); } catch {}
   const text = String(input.prompt || input.user_prompt || '');
@@ -57,7 +57,9 @@ process.stdin.on('data', d => (raw += d)).on('end', () => {
     if (/\bgo anyway\b/i.test(text)) mine.goAnyway = true;
     const fresh = others.filter(o => !(mine.warned || []).includes(o.session));
     const build = autogrill || /(^\s*\/(?:[\w-]+:)?|<command-name>\s*\/?(?:[\w-]+:)?)(deliver|feature|fix)\b/i.test(text);
-    if (others.length && !mine.goAnyway && (fresh.length || build))
+    let own = false; // this session's own /deliver run (kit.mjs run: auto-continue, weekly resume, /deliver <its folder>)
+    try { own = (await import('../kit/cmd/run.mjs')).ownsRun(root, session, text); } catch {}
+    if (others.length && !mine.goAnyway && !own && (fresh.length || build))
       lock.push(`Session lock: another Claude session is open on this folder. ${build ? 'Do not start deliver, feature or fix: ' : ''}Tell Kim in one line to close the other session, or to say "go anyway" (two sessions in one folder edit the same files and mix commits).`);
     mine.warned = [...new Set([...(mine.warned || []), ...others.map(o => o.session)])];
     fs.writeFileSync(mineFile, JSON.stringify({ ...mine, session, seenAt: now }));

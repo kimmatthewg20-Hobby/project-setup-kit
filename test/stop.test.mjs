@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeRepo, cleanEnv, run } from './helpers.mjs';
+
+const ticket = (nn, title) => `# ${nn}: ${title}\n\n**Blocked by:** None\n\n**Status:** ready-for-agent\n`;
+
+function setup({ start = true } = {}) {
+  const repo = makeRepo({ files: { 'package.json': JSON.stringify({ type: 'module', scripts: { test: 'node -e 0' } }),
+    '.scratch/f/issues/01-a.md': ticket('01', 'First'), '.scratch/f/issues/02-b.md': ticket('02', 'Second') }, commit: true });
+  repo.run = (...args) => repo.kit(['run', ...args], { env: cleanEnv({ CLAUDE_CODE_SESSION_ID: 's1' }) });
+  repo.hook = input => run(process.execPath, [repo.path('.claude/hooks/stop.mjs')], {
+    cwd: repo.dir, input: JSON.stringify({ hook_event_name: 'Stop', stop_hook_active: false, ...input }), env: cleanEnv({ CLAUDE_PROJECT_DIR: repo.dir }) });
+  if (start) assert.equal(repo.run('start', '.scratch/f').rc, 0);
+  return repo;
+}
+
+test('stop hook: silent with no run, and for a session that does not own the run', () => {
+  const none = setup({ start: false });
+  const r = none.hook({ session_id: 's1' });
+  assert.equal(r.rc, 0);
+  assert.equal(r.stdout, '');
+  none.cleanup();
+  const repo = setup();
+  const other = repo.hook({ session_id: 's2' });
+  assert.equal(other.rc, 0);
+  assert.equal(other.stdout, '');
+  repo.cleanup();
+});
+
+test('stop hook: blocks with the next ticket while this session\'s run has one', () => {
+  const repo = setup();
+  const r = repo.hook({ session_id: 's1' });
+  assert.equal(r.rc, 0);
+  assert.deepEqual(JSON.parse(r.stdout), { decision: 'block', reason: 'Ticket 01 (First) is next. Continue /deliver .scratch/f: node .claude/kit/kit.mjs run next.' });
+  repo.cleanup();
+});
+
+test('stop hook: gives up after run.stopBlocks continuations with no progress (reading state is not progress), resets on progress', () => {
+  const repo = setup();
+  repo.write('.claude/kit.json', JSON.stringify({ run: { stopBlocks: 3 } }));
+  const blocks = [0, 1, 2, 3, 4].map(i => { repo.run('next'); repo.run('status'); return repo.hook({ session_id: 's1', stop_hook_active: i > 0 }).stdout !== ''; });
+  assert.deepEqual(blocks, [true, true, true, false, false]);
+  assert.equal((repo.read('.scratch/f/problems.md').match(/stop hook gave up/g) || []).length, 1, 'one problems line, not one per stop');
+  assert.match(repo.hook({ session_id: 's1', stop_hook_active: false }).stdout, /"decision":"block"/, 'a fresh stop (not a continuation) starts a new chain');
+  for (let i = 0; i < 3; i++) repo.hook({ session_id: 's1', stop_hook_active: true });
+  assert.equal(repo.hook({ session_id: 's1', stop_hook_active: true }).stdout, '');
+  repo.run('red', '01');
+  assert.match(repo.hook({ session_id: 's1', stop_hook_active: true }).stdout, /"decision":"block"/, 'a ticket moved on: blocking again');
+  repo.cleanup();
+});
+
+test('stop hook: silent when the run is DONE, BLOCKED or waiting for the weekly reset', () => {
+  const repo = setup();
+  repo.write('.claude/state/usage.json', JSON.stringify({ sevenDay: 95, sevenDayResets: Math.floor(Date.now() / 1000) + 86400 }));
+  assert.equal(repo.hook({ session_id: 's1' }).stdout, '', 'WAIT-WEEKLY');
+  repo.write('.claude/state/usage.json', '{}');
+  repo.run('blocked', '01', '--why', 'x');
+  repo.run('blocked', '02', '--why', 'y');
+  assert.equal(repo.hook({ session_id: 's1' }).stdout, '', 'DONE');
+  repo.cleanup();
+});
+
+test('stop hook: a broken run.json never traps the session', () => {
+  const repo = setup();
+  repo.write('.scratch/f/run.json', '{"session":"s1","tickets":');
+  const r = repo.hook({ session_id: 's1' });
+  assert.equal(r.rc, 0);
+  assert.equal(r.stdout, '');
+  repo.cleanup();
+});
+
+test('StopFailure: a line in the run\'s problems.md, or in .claude/state/problems.md with no run of this session', () => {
+  const repo = setup();
+  repo.run('red', '01');
+  const r = repo.hook({ hook_event_name: 'StopFailure', session_id: 's1', error: 'rate_limit', last_assistant_message: 'API Error: Rate limit reached' });
+  assert.equal(r.rc, 0);
+  assert.equal(r.stdout, '');
+  assert.match(repo.read('.scratch/f/problems.md'), /API error \(rate_limit\) during ticket 01: API Error: Rate limit reached/);
+  repo.hook({ hook_event_name: 'StopFailure', session_id: 'zz', error: 'server_error' });
+  assert.match(repo.read('.claude/state/problems.md'), /API error \(server_error\)/);
+  repo.cleanup();
+});

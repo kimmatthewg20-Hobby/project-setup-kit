@@ -18,7 +18,8 @@
         "github.com", "*.github.com", "*.githubusercontent.com", "codeload.github.com",
         "cdn.playwright.dev", "playwright.download.prss.microsoft.com", "playwright.azureedge.net",
         "crates.io", "index.crates.io", "static.crates.io", "static.rust-lang.org",
-        "proxy.golang.org", "sum.golang.org", "pypi.org", "files.pythonhosted.org"
+        "proxy.golang.org", "sum.golang.org", "pypi.org", "files.pythonhosted.org",
+        "*.supabase.co", "*.supabase.com", "*.neon.tech", "fonts.googleapis.com", "fonts.gstatic.com"
       ]
     }
   }

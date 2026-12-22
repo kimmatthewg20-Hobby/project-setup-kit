@@ -1,7 +1,7 @@
 ---
 name: fix
 description: Take a bug from report to committed fix in one go - find the root cause (Matt Pocock's diagnosing-bugs), prove it with a test that fails because of the bug (Addy Osmani's Prove-It rule), then ask Kim once whether to automate the rest (the fix is built through /deliver with no stops, one report when it is done) or plan only (the fix ticket is committed and Kim runs /deliver). Use for /fix, or when Kim reports something broken, an error, a wrong result or a regression.
-allowed-tools: Bash Edit Write MultiEdit NotebookEdit Read Glob Grep Agent Skill TodoWrite WebFetch WebSearch AskUserQuestion
+allowed-tools: Bash Edit Write MultiEdit NotebookEdit Read Glob Grep Agent Skill WebFetch WebSearch AskUserQuestion
 ---
 
 # Fix: bug to committed fix
