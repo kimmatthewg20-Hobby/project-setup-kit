@@ -49,7 +49,7 @@ process.stdin.on('data', d => (raw += d)).on('end', async () => {
   try { input = JSON.parse(raw); } catch {}
   // Kim's own words: everything outside quoted or relayed blocks (an unclosed block runs to the end of the message).
   const text = String(input.prompt || input.user_prompt || '')
-    .replace(/<(pasted_content|task-notification|system-reminder|cross-session-message|coordinator-relay)\b[^>]*>[\s\S]*?(<\/\1\s*>|$)|\[SYSTEM NOTIFICATION[\s\S]*$/gi, ' ');
+    .replace(/<(pasted_content|task-notification|system-reminder|cross-session-message|coordinator-relay)\b[^>]*>[\s\S]*?(<\/\1\b[^>]*>|$)|\[SYSTEM NOTIFICATION[\s\S]*$/gi, ' ');
   const session = input.session_id || '';
   const root = process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd();
 

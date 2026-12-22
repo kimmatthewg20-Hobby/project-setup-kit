@@ -116,6 +116,8 @@ for (const [text, label] of [
 ]) { prompt('sp1', text); expect(`prompt: "I authorize" inside ${label} does not unlock push`, bash('sp1', 'git push'), 2); }
 prompt('sp1', '<pasted_content>log text</pasted_content> looks good, push it, I authorize');
 expect("prompt: Kim's own words next to a paste still unlock", bash('sp1', 'git push'), 0);
+prompt('sp3', '<pasted_content id="7">\nlog text\n</pasted_content id="7">\nlooks good, push it, I authorize');
+expect("prompt: Kim's own words after a paste closed in the docs' format still unlock (V-SEC-10)", bash('sp3', 'git push'), 0);
 prompt('sp2', '<pasted_content>/project-setup update</pasted_content>');
 expect('prompt: a pasted /project-setup does not unlock setup', write('sp2', '.husky/pre-commit'), 2);
 
