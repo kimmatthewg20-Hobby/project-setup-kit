@@ -100,6 +100,11 @@ const topSegs = t => {
 };
 const split0 = s => s.split(/\|\||&&|[;|\n`]|\$\(/).map(x => x.replace(/^[({\s]+/, '').replace(/[)}\s&]+$/, '').trim()).filter(Boolean);
 const RUNNER = /^(?:(?:npx|bunx|pnpx)(?:\s+-\S+)*\s+|(?:pnpm|yarn|npm)\s+(?:dlx|exec|x)\s+(?:--\s+)?|bun\s+x\s+)/;
+// The program a segment runs once runners are taken off: npx/pnpm dlx/bunx/corepack, and `pnpm|yarn|bun <cli>` (their bin form).
+const bin = x => {
+  const t = x.replace(/^corepack\s+/, '').replace(RUNNER, ''), m = t.match(/^(?:pnpm|yarn|bun)\s+(?=(\S+))/);
+  return m && DANGER.some(d => d.cli.test(m[1]) && d.id !== 'publish') ? t.slice(m[0].length) : t;
+};
 const INTERP = /^(?:node|nodejs|python[\d.]*|ruby|perl|bun|deno|tsx|ts-node|php|(?:ba|z|da|k)?sh)$/;
 const WRITES = /writeFile|appendFile|rename|rmSync|\brm\(|unlink|copyFile|cpSync|createWriteStream|symlink|truncate|chmod|\.write\(|write_text|write_bytes|shutil\.|os\.(remove|replace|rename|unlink)|open\([^)]*['"][wax]\+?b?['"]|\bmv\b|\bcp\b|\btee\b|>{1,2}/;
 const WRITE_CALL = /(?:writeFile|appendFile|rmSync|\brm|unlink|rename|copyFile|cpSync|\bcp|createWriteStream|symlink|truncate|chmod|\bopen|write_text|write_bytes|os\.(?:remove|replace|rename|unlink)|shutil\.\w+|\bPath)(?:Sync)?\s*\(([^;\n]{0,300})/g;
@@ -307,9 +312,9 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
 
     // Live systems, publishing, gh writes and docker (danger.mjs); rm of / or ~.
     for (const s of segs) {
-      const w = words(s.replace(RUNNER, ''));
+      const w = words(bin(s));
       const prog = (w[0] || '').replace(/(.)@.*$/, '$1').split('/').pop(), args = w.slice(1).join(' ');
-      const fullSeg = fullRaw.find(f => unwrap(f).replace(RUNNER, '').startsWith(w[0] || '\0')) || s;
+      const fullSeg = fullRaw.find(f => bin(unwrap(f)).startsWith(w[0] || '\0')) || s;
       for (const d of DANGER) {
         if (!d.cli.test(prog) || /^(--help|-h|--version|-V)$/.test(args)) continue;
         if ((d.allow && !d.allow.test(args)) || (d.block && d.block.test(args)) || (d.test && d.test(args, fullSeg))) no(d.id, `${d.what}. Kim does this himself.`);
@@ -319,11 +324,11 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
     // A variable, $(...) or backticks where a guarded program takes its subcommand or an option hide what runs (R=reset; git $R
     // --hard; gh api -X "$M"). Message values (-m "$(cat <<EOF...)") and read-only git commands may use them.
     for (const seg of new Set([...topSegs(noHeredoc), ...fullRaw])) {
-      const u = unwrap(seg), w = qwords(u.replace(RUNNER, '')), prog = unq(w[0] || '').split('/').pop();
+      const u = unwrap(seg), w = qwords(bin(u)), prog = unq(w[0] || '').split('/').pop();
       const hidden = t => /[$`]/.test(t.replace(/'[^']*'/g, '')), varw = t => /^"?[$`]/.test(t) || (t.startsWith('-') && hidden(t));
       const pos = w.slice(1).filter(t => !t.startsWith('-'));
       const free = (i, msg) => msg.test(w[i - 1] || '') || new RegExp(`^(${msg.source.slice(2, -2)})=?["$\`]`).test(w[i]);
-      let bad = RUNNER.test(u) && hidden(w[0] || ''); // npx "$T": the program itself
+      let bad = bin(u) !== u && hidden(w[0] || ''); // npx "$T": the program itself
       if (prog === 'git') {
         const i = w.findIndex((t, k) => k > 0 && !t.startsWith('-') && !GLOBAL_VAL.test(w[k - 1]));
         bad = i > 0 && (hidden(w[i]) || (!/^(diff|log|show|status|rev-parse|merge-base|ls-files|ls-tree|blame|cat-file|rev-list|describe|grep|shortlog|show-ref|for-each-ref)$/.test(w[i])

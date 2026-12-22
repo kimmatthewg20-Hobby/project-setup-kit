@@ -2190,6 +2190,51 @@
     "x=$(git rev-parse HEAD); echo $x",
     "ps -o pid"
    ]
+  },
+  {
+   "name": "V-SEC-6 live systems through a package manager's bin form (pnpm/yarn/bun <cli>, corepack)",
+   "session": "s84",
+   "prompt": "ship it, I authorize",
+   "block": [
+    [
+     "pnpm supabase db push --linked",
+     "live-supabase"
+    ],
+    [
+     "yarn supabase db reset --linked",
+     "live-supabase"
+    ],
+    [
+     "pnpm supabase functions deploy x",
+     "live-supabase"
+    ],
+    [
+     "corepack pnpm dlx supabase functions deploy x",
+     "live-supabase"
+    ],
+    [
+     "bun supabase db push",
+     "live-supabase"
+    ],
+    [
+     "pnpm vercel --prod",
+     "live-vercel"
+    ],
+    [
+     "pnpm psql \"$DATABASE_URL\"",
+     "live-database"
+    ],
+    [
+     "yarn npm publish",
+     "publish"
+    ]
+   ],
+   "allow": [
+    "pnpm supabase start",
+    "yarn supabase status",
+    "pnpm test",
+    "corepack enable"
+   ]
   }
  ]
 }
