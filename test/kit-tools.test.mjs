@@ -200,10 +200,11 @@ test('update: a v6.9 repo moves to the v7 layout; old files gone, learned rule, 
   assert.equal(r.rc, 0, r.out);
   // kit files that left the kit are in .trash/kit-update/, not deleted for good
   for (const gone of ['scripts/check.mjs', 'scripts/quality-ratchet.mjs', '.claude/hooks/guard.js', '.claude/hooks/package.json',
-    '.claude/tools/test-hooks.mjs', '.claude/tools/apply-models.mjs', '.claude/agents/worker-opus.md', '.claude/models.json', 'quality-baseline.json', 'scripts/learned-checks.json']) {
+    '.claude/tools/test-hooks.mjs', '.claude/tools/apply-models.mjs', '.claude/agents/worker-opus.md', '.claude/models.json', 'quality-baseline.json', 'scripts/learned-checks.json', '.claude/KIT-GUIDE.md']) {
     assert.equal(repo.exists(gone), false, gone);
   }
   assert.ok(repo.exists('.trash/kit-update/scripts/check.mjs'));
+  assert.ok(repo.exists('.claude/kit/GUIDE.md')); // the guide moved into the kit folder
   assert.equal(repo.exists('scripts'), false); // emptied folder removed
   assert.equal(repo.exists('.claude/tools'), false);
   assert.match(r.stdout, /REMOVED +\.claude\/hooks\/guard\.js/);

@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, dirname, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { GUIDE, guideText } from './gen-guide.mjs';
 
 export const KIT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const MANIFEST = '.claude/kit/manifest.json';
@@ -40,11 +41,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const file = join(KIT, 'kit', MANIFEST);
   let now = '';
   try { now = readFileSync(file, 'utf8'); } catch {}
-  const want = manifestText();
+  let want = manifestText();
   if (process.argv.includes('--check')) {
     console.log(now === want ? 'manifest: up to date' : 'manifest: OUT OF DATE (run node tools/gen-manifest.mjs)');
     process.exit(now === want ? 0 : 1);
   }
+  const guide = guideText(); // the guide's kit.json table first: the guide is a kit file, so its hash is in the manifest
+  if (readFileSync(GUIDE, 'utf8') !== guide) { writeFileSync(GUIDE, guide); console.log('guide: kit.json key table written'); }
+  want = manifestText();
   if (now !== want) writeFileSync(file, want);
   console.log(`manifest: ${Object.keys(JSON.parse(want).files).length} files, v${JSON.parse(want).version}${now === want ? ' (unchanged)' : ' (written)'}`);
 }

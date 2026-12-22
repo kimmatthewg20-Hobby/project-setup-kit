@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 // Lint for the kit repo itself (CI runs it): fails when the kit drifts from its own rules.
 //   1. kit/.claude/kit/manifest.json is up to date, and VERSION equals its version
-//   2. no Markdown line over 300 characters (files still waiting for their rewrite are listed in PENDING below)
-//   3. no file over its byte cap (CAPS below; step C tightens them)
-//   4. every skill's description is at most 250 bytes and no skill sets model: (models live on the agents)
+//   2. no Markdown line over 300 characters
+//   3. no file over its byte cap (CAPS below)
+//   4. every skill's description (the setup skill's too) is at most 250 bytes and no skill sets model: (models live on agents)
 //   5. no AI attribution line (Co-Authored-By Claude, Claude-Session, "Generated with Claude Code") in any kit file
+//   6. GUIDE.md's kit.json table matches kit.schema.json and defaults.json (tools/gen-guide.mjs)
 // Exit 0 = clean, 1 = findings, 2 = could not run.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { KIT, MANIFEST, manifestText } from './gen-manifest.mjs';
+import { GUIDE, guideText } from './gen-guide.mjs';
 
 const LINE_MAX = 300;
 const DESC_MAX = 250;
-// Prose that predates the 300-character rule; each leaves this list when step C rewrites it (lint fails on a stale entry).
-const PENDING = new Set(['SKILL.md', 'README.md', 'docs/update-notes.md', 'docs/audits/2026-12-v6.6-audit.md', 'kit/.claude/KIT-GUIDE.md']);
 // Byte caps, first match wins. The prose the model reads has the v7 budget (KB = 1024 B); code caps stop growth.
 const K = n => Math.floor(n * 1024);
 const CAPS = [
@@ -34,13 +34,16 @@ const CAPS = [
   [/^templates\/CLAUDE\.md$/, K(3)],
   [/^templates\/REVIEW\.md$/, K(2)],
   [/^templates\/health\.md$/, K(1.5)],
+  [/^kit\/\.claude\/kit\/GUIDE\.md$/, K(14)],
   [/^kit\/\.claude\/hooks\/guard\.mjs$/, 34000],
   [/^kit\/\.claude\/hooks\//, 15000],
   [/^kit\/\.claude\/kit\/cmd\//, 25000],
   [/^kit\/\.claude\/kit\/(lib|stacks)\.mjs$/, 15000],
   [/^kit\/\.claude\/kit\//, 12000],
   [/^kit\//, 35000],
-  [/^SKILL\.md$/, 60000],
+  [/^SKILL\.md$/, K(12)],
+  [/^README\.md$/, K(4)],
+  [/^CHANGELOG\.md$/, K(5)], // the v7.0 entry is about 3 KB; older versions get one line each
   [/^test\//, 80000],
   [/./, 30000],
 ];
@@ -74,11 +77,10 @@ for (const rel of files) {
   // 2. Markdown line length.
   if (rel.endsWith('.md')) {
     const long = text.split('\n').map((l, i) => [i + 1, l.length]).filter(([, n]) => n > LINE_MAX);
-    if (long.length && !PENDING.has(rel)) findings.push(`${rel}: ${long.length} line(s) over ${LINE_MAX} characters (first: line ${long[0][0]}, ${long[0][1]})`);
-    if (!long.length && PENDING.has(rel)) findings.push(`${rel}: no line over ${LINE_MAX} now; remove it from PENDING in tools/lint-kit.mjs`);
+    if (long.length) findings.push(`${rel}: ${long.length} line(s) over ${LINE_MAX} characters (first: line ${long[0][0]}, ${long[0][1]})`);
   }
   // 4. Skill frontmatter.
-  if (/^kit\/\.claude\/skills\/[^/]+\/SKILL\.md$/.test(rel)) {
+  if (/^(kit\/\.claude\/skills\/[^/]+\/)?SKILL\.md$/.test(rel)) {
     const fm = (text.match(/^---\n([\s\S]*?)\n---/) || [])[1] || '';
     const desc = (fm.match(/^description:\s*(.*)$/m) || [])[1] || '';
     if (!desc) findings.push(`${rel}: no description`);
@@ -89,9 +91,11 @@ for (const rel of files) {
   if (!rel.startsWith('test/'))
     text.split('\n').forEach((l, i) => { if (AI_TRAILER.some(re => re.test(l))) findings.push(`${rel}:${i + 1}: AI attribution line`); });
 }
-for (const p of PENDING) if (!files.includes(p)) findings.push(`${p}: listed in PENDING but missing`);
+// 6. The guide's generated table.
+try { if (readFileSync(GUIDE, 'utf8') !== guideText()) findings.push('kit/.claude/kit/GUIDE.md: kit.json table out of date (run node tools/gen-manifest.mjs)'); }
+catch (e) { findings.push(String(e.message || e)); }
 if (kitBytes > TOTAL_KIT_MAX) findings.push(`kit/: ${kitBytes} bytes in all, over ${TOTAL_KIT_MAX}`);
 
 for (const f of findings) console.log(`FAIL ${f}`);
-console.log(findings.length ? `lint-kit: ${findings.length} finding(s)` : `lint-kit: clean (${files.length} files, kit/ ${kitBytes} bytes, ${PENDING.size} prose files pending their rewrite)`);
+console.log(findings.length ? `lint-kit: ${findings.length} finding(s)` : `lint-kit: clean (${files.length} files, kit/ ${kitBytes} bytes)`);
 process.exit(findings.length ? 1 : 0);

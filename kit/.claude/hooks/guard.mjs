@@ -109,7 +109,7 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
   const kitDirs = KIT_PREFIXES.filter(p => p !== '.claude/skills/').map(p => new RegExp(`(^|/)${p.slice(0, -1).replace(/\./g, '\\.')}(/|$)`, 'i'));
   const PROTECTED = [...kitDirs, /(^|\/)\.claude\/settings(\.local)?\.json$/i, /(^|\/)\.claude\/state(\/|$)/i,
     /(^|\/)\.claude\/(identity|git|kit|learned-checks)\.json$/i, /(^|\/)\.(husky|githooks)(\/|$)/i, /(^|\/)REVIEW\.md$/i,
-    /^(\.\/)?(CLAUDE\.md|skills-lock\.json)$/i, /(^|\/)\.claude\/KIT-GUIDE\.md$/i, /(^|\/)\.github\/workflows(\/|$)/i,
+    /^(\.\/)?(CLAUDE\.md|skills-lock\.json)$/i, /(^|\/)\.github\/workflows(\/|$)/i,
     /(^|\/)\.scratch\/.+\/run\.json$/i, /(^|\/)\.claude\/skills(\/(?!verify-(?!ticket(\/|$))[^/]+)|$)/i,
     /(^|\/)\.claude\/worktrees\/[^/]+\/(CLAUDE\.md|skills-lock\.json)$/i];
   const rootSlash = path.resolve(root).replace(/\\/g, '/').replace(/\/?$/, '/');

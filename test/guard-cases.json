@@ -436,7 +436,7 @@
     {
      "tool": "Write",
      "input": {
-      "file_path": ".claude/KIT-GUIDE.md"
+      "file_path": ".claude/kit/GUIDE.md"
      }
     },
     {

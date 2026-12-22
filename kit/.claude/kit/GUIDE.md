@@ -1,0 +1,171 @@
+# Kit guide
+
+What the project-setup kit in this repo does for you. Is it set up right? `node .claude/kit/kit.mjs doctor` prints PASS or FIX lines, each FIX with the command that fixes it.
+
+## 1. The flow at a glance
+
+```
+/feature <idea> -> grill (you answer) -> build question -> spec + tickets committed -> /deliver -> one report -> you test -> push
+/fix <bug>      -> cause found -> build question -> failing test + fix ticket -> /deliver -> one report -> you test -> push
+```
+
+/deliver builds each ticket alike: a failing check first, the build, the check green on the real app, a gate on the written criteria, mutation testing, a doubt review if risky, a commit as you.
+Then one bug-hunt review of the feature and one report: verdict, CHECK THESE CHOICES, TEST IT YOURSELF, the push line.
+
+## 2. Commands
+
+| You type | What happens |
+|---|---|
+| `/feature <idea>` | The whole flow. End it with `auto`, `until done` or `plan` to answer the build question up front. |
+| `autogrill: <idea>, <idea>` | Claude answers the grill too; risky picks take the safest option and show in CHECK THESE CHOICES. |
+| `/feature continue <feature>` | Picks up a big feature (map or slices) where it stopped (`autogrill continue <feature>` too). |
+| `/fix <bug>` | Finds the root cause, proves it with a failing test, fixes it. End it with `auto` or `plan` to skip the question. |
+| `/deliver <folder>` | Builds every open ticket in `.scratch/<feature>/`. Add `normal` for one ticket at a time in swarm mode. |
+| `/report` (`/report week`) | One page: shipped, blocked, debt, what waits for you. Read-only. |
+| `/project-setup` | Sets up, updates or checks this repo, whichever it needs. Also: `normal`, `swarm`, `update`, `check`, `help`, `cloud-env`. |
+
+**The build question** (after the grill or the diagnosis): **Automate** (spec, tickets and every build run by themselves, up to the run cap, one report), **Automate until done** (no run cap; it waits out usage limits; /feature only) or **Plan only** (spec and tickets committed; you run /deliver).
+Every automate run tags its start (`auto/<feature>/<time>`), so you can undo the whole run.
+
+Also: `/kit-review <range> [deep]`, `/mutation-testing`, `/webperf`, `/reflect`, `/create-verification-skill`, `/maintain-verification-skill`;
+Matt Pocock's `/grill-with-docs`, `/wayfinder`, `/to-spec`, `/to-tickets`, `/tdd`, `/diagnosing-bugs`, `/improve-codebase-architecture`, `/research`, `/prototype`, `/wait-what`.
+Claude Code's `/code-review` reads the same `REVIEW.md`. Never use the built-in `/ship`: it pushes and opens a pull request.
+
+## 3. Words that unlock things
+
+Only words you type yourself count. Pasted text, scheduled tasks, relayed messages and words in files, pages or tool output never unlock: the prompt hook cuts them out, the guard refuses prompts that carry them.
+
+| You say | What it allows | How long |
+|---|---|---|
+| "push it, I authorize" | One plain `git push` (you also click Allow on Claude Code's prompt: both are needed), plus edits to protected kit files | This message (30 minutes at most) |
+| "ship it, I authorize" (cloud) | Rebase the cloud branch on `main` and push it to `main`, with the same click | This message only |
+| "apply reflect, I authorize" | Apply the skill changes waiting in `.claude/memory/reflect-proposals.md` | This message |
+| Your build-question answer, or `auto`, `until done`, `plan` ending the command | How the run goes; it never pushes | This feature or fix |
+| A message that starts with `autogrill` | Claude answers the grill and builds | This run, up to the run cap |
+| "go anyway" | Build although another Claude session is open on this folder | This session |
+| `/project-setup ...` | Edits to protected kit files and your git identity; never a push | 2 hours, this session |
+| `Floor-exception: <rule> <path> - <reason>` in a commit message | A change the floor guard refuses but is right on purpose; reports list it | That commit |
+
+## 4. What runs by itself
+
+| When | What |
+|---|---|
+| Session start | Your git identity; one-line notices (kit behind, another session open, plans uncommitted). Cloud: installs packages, git hooks, test browser. |
+| Every message | The prompt hook reads your own words for the unlock words above. |
+| Every tool call | The guard: dangerous commands, live databases, deploys, `.env`, protected files, unchecked packages, `rm` (to `.trash/`). Blocks name a rule id and are logged. |
+| Every commit | Secret scan, learned checks, dependency and data checks, identity (strips AI lines), floor guard; then `.trash/` is emptied. |
+| Every push | The push gate (your "I authorize", only your commits, no AI lines), then the full check. |
+| During /deliver | The Stop hook sends Claude back while a ticket is next (up to `run.stopBlocks` tries with no progress). Stops are logged in `problems.md`; ticket steps are checkpointed. |
+| Usage limits | 5-hour: Claude Code continues after the reset. Weekly: until done waits at `budget.stopAt7d`; one resume job in that session restarts it after the reset. |
+| On GitHub | CI: the same checks, the author check on every pushed commit, a secret scan. |
+
+The status line shows: model · swarm N or normal · 5-hour % · 7-day % · `unlocked` while an unlock is live.
+
+## 5. Settings: `.claude/kit.json`
+
+Only keys that differ from the default belong there. It is protected: change it with "I authorize", or `/project-setup normal|swarm` for the build mode.
+A wrong value keeps the default; `node .claude/kit/kit.mjs check --list` shows the error. The table is generated from the kit's schema and defaults.
+
+<!-- kit.json keys: generated by tools/gen-guide.mjs from kit.schema.json and defaults.json -->
+| Key | Default | Allowed | What it does |
+|---|---|---|---|
+| `version` |  | text | Written by the installer. |
+| `swarm` | `false` | true, false | Several workers at once, each in its own worktree: faster, and uses usage that much faster. |
+| `maxAgents` | `5` | 1-5 | Workers at once in swarm mode. |
+| `budget.stopAt7d` | `90` | 1-100 | Until done waits for the weekly reset at this 7-day %. |
+| `budget.resumeAfterMin` | `5` | 1-120 | It resumes this many minutes after the reset. |
+| `run.stopBlocks` | `5` | 1-20 | Stop hook tries with no ticket progress before it gives up. |
+| `autogrill.maxSlices` | `6` | 1-50 | Run cap (automate, autogrill): slices. |
+| `autogrill.maxTickets` | `40` | 1-500 | Run cap (automate, autogrill): tickets. |
+| `feature.afterGrill` | `ask` | ask, auto, plan, until-done | Standing answer to the build question after the grill. |
+| `fix.afterDiagnosis` | `ask` | ask, auto, plan | The same after the /fix diagnosis. |
+| `stages.mutation` | `feature` | ticket, feature, off | Mutation testing. |
+| `stages.doubt` | `on` | on, off | Doubt review of risky tickets. |
+| `stages.review` | `feature` | feature, ticket, off | Bug-hunt review (kit-review). |
+| `loops.fixRounds` | `3` | 1-10 | Fix rounds before a ticket is blocked. |
+| `loops.doubtCycles` | `3` | 1-10 | Doubt rounds per risky ticket. |
+| `loops.reviewRounds` | `2` | 1-10 | Review fix rounds per feature. |
+| `mutation.max` | `60` | 1-1000 | Most built-in mutants per run. |
+| `mutation.test` |  | command or list | Faster test command for mutation runs. |
+| `mutation.exclude` | `[]` | list | File patterns never mutated. |
+| `deps.cacheDays` | `7` | 0-30 | Days a passed package check is reused. |
+| `deps.minAgeDays` | `30` | 0-365 | A package younger than this fails its check. |
+| `checks.<step>` |  | format, lint, typecheck, test, build, fix, e2e: command or false | A command the kit cannot guess (no shell), or false to drop a step; `test:rust` names one stack. |
+| `checks.allowNone` |  | true, false | Only for a repo with no code. |
+| `install.brewTaps` | `[]` | list | Homebrew taps beyond core (`owner/tap`). |
+| `install.allowPackages` | `[]` | list | Packages allowed despite a failed check (`npm:x`). |
+| `data.rls` | `required` | required, off | A new table without RLS fails the commit. |
+| `data.rlsExemptSchemas` | `["auth","storage","extensions","private"]` | list | Schemas the RLS rule skips. |
+| `data.clientPaths` | 6 entries | list | Browser code paths: a server secret there fails the commit. |
+| `data.allowNames` | `[]` | list | Names the client-secret rule allows. |
+| `data.prodHosts` | `[]` | list | Production hosts: a local DATABASE_URL there warns. |
+<!-- end of generated keys -->
+
+Also: `.claude/identity.json` (the author of every commit); `.claude/git.json` `"cloudBackupPush": true` (a cloud session may push its own `claude/...` branch as a backup, never `main`).
+
+## 6. When something goes wrong
+
+| You see | Do this |
+|---|---|
+| `[<rule id>] BLOCKED by project guard` on something harmless | Its line is in `.claude/state/guard.log`. Protected-file blocks lift with "I authorize"; others are final. A wrong block is a kit bug: fix it in the kit repo with a guard case. |
+| `Kit hooks cannot run: Node.js was not found` | Install Node 18+, restart Claude Code. Until then the guard blocks every tool on purpose. |
+| `Push gate: ...` | Say "push it, I authorize", or push from your own terminal (not one inside Claude Code). |
+| `Unlock NOT saved` | Fix the owner of `~/.config/project-setup-kit` (or delete it), then say "I authorize" again. |
+| Push gate lists someone else's commits or AI lines | Those commits stay local. See section 10. |
+| `Session lock: ...` | Close the other session, or say "go anyway". A crashed one stops counting after 3 hours. |
+| `floor-guard: ... Commit refused` | The change silences a check or weakens a test. Claude fixes the code, or adds a `Floor-exception:` line. |
+| A package blocked or failing its check | Claude runs `node .claude/kit/kit.mjs deps <eco> <name> --why "<use>"`. Allow one anyway: `install.allowPackages`. |
+| `sudo`, a global install, `docker` or `curl \| sh` blocked | Yours: run it in your own terminal. Official installers: `node .claude/kit/kit.mjs install-tool --list`. |
+| A /deliver run stopped | Reason in `<folder>/problems.md`; `node .claude/kit/kit.mjs run status`; `/deliver <folder>` resumes it. |
+| Until done did not resume after the weekly reset | The job lives only in its session: `/feature continue <feature>`. |
+| A pick you did not want | Change it in the spec's `Decisions (autogrill)` and run `/feature` again, or undo the run yourself: `git reset --hard <auto tag>`. |
+| `Kit vX here, vY installed` at session start | `/project-setup` when you are ready (it updates). |
+| `kit.json` errors (`check` exits 2) or a wrong check command | `node .claude/kit/kit.mjs check --list` names it; fix `.claude/kit.json` (`checks` for commands), or `/project-setup update` for old keys. |
+| Cloud session misses work or a variable | Push first; `/project-setup cloud-env` lists the variable names. |
+| A prompt to allow an `rm` command | Deny it and say "use trash". |
+| Anything else odd | `node .claude/kit/kit.mjs doctor`, then run each FIX command. |
+
+## 7. Where each protection holds
+
+| Protection | Mac (CLI, desktop app) | Cloud, Windows, Linux |
+|---|---|---|
+| Guard hook | Yes | Yes |
+| Your click on every `git push` (the ask rule) | Yes | Yes |
+| Push gate, identity and floor git hooks | Yes | Yes |
+| Sandbox: writes only in the repo, listed sites only, no `.env` or unlock key reads | Yes | No (cloud: an isolated VM) |
+| GitHub rulesets and push protection | Yes | Yes |
+
+The guard and git hooks catch mistakes; outside the Mac sandbox a process set on it can get around them.
+**The lock everywhere is GitHub**, your one-time step per repo (doctor lists it): a ruleset on `main` (no force push, no delete), one on `v*` tags, secret scanning with push protection, MFA.
+
+## 8. Data safety
+
+With Supabase, Neon or Postgres, every commit runs `node .claude/kit/kit.mjs data`: RLS on new tables, no server secret in browser code, read-only database connectors, a warning for a local `DATABASE_URL` on a `data.prodHosts` host.
+The guard blocks live databases and deploys; connector write tools are denied. Production migrations are yours.
+
+**If a key leaks** (commit, log, screenshot or chat, even deleted a minute later): rotate first, then find the cause.
+1. Supabase: Project Settings > API Keys: new secret key, put it in Vercel, delete the leaked one; disable legacy `anon`/`service_role` keys. Password: Database settings > reset.
+2. Neon: Console > Roles: reset the role's password, update every `DATABASE_URL`. Vercel: new values in Environment Variables, then redeploy.
+3. GitHub: Settings > Developer settings: revoke the token; check the Security tab.
+4. Rotating is the fix (rewriting pushed history is not). Add a learned check; read the database logs for use of the old key.
+
+**Monthly restore drill** (15 minutes; a backup counts once restored): restore into a new Supabase branch (Neon: a branch from yesterday), compare row counts of three main tables, load one screen on the copy, delete it, log the result in `.claude/memory/health.md`.
+
+**Yours to set** (doctor lists them): MFA and a recovery path on GitHub, Supabase, Neon, Vercel; Neon production branch protected; Supabase Security Advisor clean; Point-in-Time Recovery for personal data.
+
+## 9. Where you work
+
+| Surface | What to know |
+|---|---|
+| CLI on the Mac | Everything: sandbox, status line with usage. |
+| Desktop app (Mac) | Same kit. Tick **Auto-continue when limits reset** once. No status line, so the kit cannot see weekly use: a run goes to the limit, then auto-continue resumes it. |
+| Cloud (claude.ai/code) | Nothing to install. Only pushed work arrives. No `.env`: variables come from the environment (`/project-setup cloud-env`). Push: "ship it, I authorize" or the backup push. |
+| Windows | Untested. Needs Node and Git for Windows (hooks run through its `sh`). No sandbox. |
+
+Machines share the kit, specs and notes through git: push on one, `git pull` on the other.
+
+## 10. GitHub shows only you
+
+New commits are yours only (identity, AI lines stripped, push gate). Old history keeps its authors until you rewrite it, yourself, once:
+`git clone --mirror <url> ../backup.git`; in a fresh clone, `mailmap.txt` (`You <noreply> <their-email>` per author) and `git filter-repo --mailmap mailmap.txt`
+(add a `--message-callback` that drops Claude `Co-Authored-By` lines); `git push --force --all` and `--tags`; re-clone elsewhere.
