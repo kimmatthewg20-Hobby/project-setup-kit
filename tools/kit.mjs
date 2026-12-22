@@ -267,7 +267,9 @@ export async function main([cmd, ...argv]) {
   try {
     if (cmd === 'doctor') return await doctor(argv);
     if (cmd === 'install' || cmd === 'update') return run(cmd, argv);
-    console.error('usage: node <KIT>/tools/kit.mjs <install|update|doctor> [repo] [--dry-run] [--check] [--sandbox|--no-sandbox]');
+    const usage = 'usage: node <KIT>/tools/kit.mjs <install|update|doctor> [repo] [--dry-run] [--check] [--sandbox|--no-sandbox]';
+    if (['--help', '-h', 'help'].includes(cmd)) { console.log(usage); return 0; }
+    console.error(usage);
     return 2;
   } catch (e) {
     if (e instanceof Bail) { console.error(`${cmd}: ${e.message}`); return 2; }

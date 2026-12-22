@@ -418,3 +418,12 @@ test('update on a v7 repo: files the installed manifest lists but the kit droppe
   assert.match(repo.read('.githooks/pre-push'), /node \.claude\/kit\/kit\.mjs check --e2e\nnode scripts\/report\.mjs\n$/);
   repo.cleanup();
 });
+
+test('tools/kit.mjs --help prints usage on stdout and exits 0; an unknown command exits 2', () => {
+  for (const h of ['--help', '-h', 'help']) {
+    const r = spawnSync(process.execPath, [join(KIT_REPO, 'tools/kit.mjs'), h], { encoding: 'utf8' });
+    assert.equal(r.status, 0, h);
+    assert.match(r.stdout, /^usage: node <KIT>\/tools\/kit\.mjs <install\|update\|doctor>/);
+  }
+  assert.equal(spawnSync(process.execPath, [join(KIT_REPO, 'tools/kit.mjs'), 'nope'], { encoding: 'utf8' }).status, 2);
+});
