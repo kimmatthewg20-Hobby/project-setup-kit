@@ -1,0 +1,22 @@
+{
+  "swarm": false,
+  "maxAgents": 5,
+  "budget": {
+    "normalAt5h": 80,
+    "normalAt7d": 90,
+    "smallAt5h": 60,
+    "smallBatch": 2,
+    "stopAt5h": 85,
+    "stopAt7d": 90,
+    "weeklyNetAt": 75,
+    "freshMinutes": 15
+  },
+  "autogrill": { "maxSlices": 6, "maxTickets": 40 },
+  "feature": { "afterGrill": "ask" },
+  "fix": { "afterDiagnosis": "ask" },
+  "loops": { "fixRounds": 3, "doubtCycles": 3, "reviewRounds": 2 },
+  "mutation": { "max": 60, "exclude": [] },
+  "deps": { "cacheDays": 7, "minAgeDays": 30 },
+  "checks": {},
+  "install": { "brewTaps": [], "allowPackages": [] }
+}

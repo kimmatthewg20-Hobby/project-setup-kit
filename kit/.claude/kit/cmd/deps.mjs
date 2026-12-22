@@ -10,15 +10,15 @@
 // Network: curl (it follows the sandbox proxy). Offline = UNCHECKED, which counts as not passed.
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { exit, readJson, git as runGit, parseArgs, isClaude } from '../lib.mjs';
+import { exit, readJson, git as runGit, parseArgs, isClaude, settings } from '../lib.mjs';
 import { STACKS, depsFor } from '../stacks.mjs';
 
 export async function main(argv) {
   const STATE = '.claude/state/deps-ok.json';
   const DAY = 24 * 60 * 60 * 1000;
   const UA = 'project-setup-kit dep-check';
-  const kit = readJson('.claude/kit.json');
-  const allowed = new Set(((kit.install || {}).allowPackages || []).map(String));
+  const cfg = settings('dep-check').value;
+  const allowed = new Set(cfg.install.allowPackages.map(String));
   const args = parseArgs(argv, { values: ['--why'] });
   const why = String(args.values['--why'] || '');
 
@@ -105,7 +105,7 @@ export async function main(argv) {
       && POPULAR[eco].find(p => Math.abs(p.length - name.length) <= 1 && dist(p, norm(eco, name)) === 1);
     if (near) (established ? warn : fail).push(`one letter away from the well-known "${near}"${established ? ': make sure this is the one you meant' : ': likely a typo or a squat'}`);
     if (f.deprecated) fail.push(eco === 'cargo' ? 'every version is yanked' : 'deprecated or yanked');
-    if (f.ageDays !== null && f.ageDays < 30) fail.push(`brand new (first published ${f.ageDays} days ago)`);
+    if (f.ageDays !== null && f.ageDays < cfg.deps.minAgeDays) fail.push(`brand new (first published ${f.ageDays} days ago)`);
     if (f.downloads) {
       if (f.downloads.n < f.downloads.low) fail.push(`little used (${f.downloads.n} downloads per ${f.downloads.per})`);
       else if (f.downloads.n < f.downloads.warn) warn.push(`not widely used (${f.downloads.n} downloads per ${f.downloads.per})`);
@@ -122,7 +122,7 @@ export async function main(argv) {
 
   const state = readJson(STATE);
   const save = () => { try { mkdirSync('.claude/state', { recursive: true }); writeFileSync(STATE, JSON.stringify(state, null, 1)); } catch {} };
-  const fresh = key => state[key] && /^(PASS|WARN)$/.test(state[key].verdict) && Date.now() - state[key].at < 7 * DAY;
+  const fresh = key => state[key] && /^(PASS|WARN)$/.test(state[key].verdict) && Date.now() - state[key].at < cfg.deps.cacheDays * DAY;
   const run = (eco, names, quiet) => {
     let bad = 0;
     for (const raw of names) {

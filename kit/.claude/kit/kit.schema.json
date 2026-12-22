@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": ".claude/kit.json",
+  "description": "Per-repo kit settings. Missing keys come from .claude/kit/defaults.json. Unknown keys are errors.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+" },
+    "swarm": { "type": "boolean" },
+    "maxAgents": { "type": "integer", "minimum": 1, "maximum": 5 },
+    "budget": {
+      "description": "Plan-usage percentages: the swarm batch size (normal*, small*) and where an until-done run stops (stop*).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "normalAt5h": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "normalAt7d": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "smallAt5h": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "smallBatch": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "stopAt5h": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "stopAt7d": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "weeklyNetAt": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "freshMinutes": { "type": "integer", "minimum": 1, "maximum": 120 }
+      }
+    },
+    "autogrill": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxSlices": { "type": "integer", "minimum": 1, "maximum": 50 },
+        "maxTickets": { "type": "integer", "minimum": 1, "maximum": 500 }
+      }
+    },
+    "feature": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "afterGrill": { "enum": ["ask", "auto", "plan", "until-done"] } }
+    },
+    "fix": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "afterDiagnosis": { "enum": ["ask", "auto", "plan"] } }
+    },
+    "loops": {
+      "description": "Caps on the build loops: fix rounds per ticket, doubt cycles, review rounds per feature.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fixRounds": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "doubtCycles": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "reviewRounds": { "type": "integer", "minimum": 1, "maximum": 10 }
+      }
+    },
+    "mutation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "test": { "type": ["string", "array"], "items": { "type": "string" } },
+        "exclude": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "deps": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cacheDays": { "type": "integer", "minimum": 0, "maximum": 30 },
+        "minAgeDays": { "type": "integer", "minimum": 0, "maximum": 365 }
+      }
+    },
+    "checks": {
+      "description": "Overrides of the found check steps: a command string (split on spaces, no shell), an array, or false to drop a step.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "allowNone": { "type": "boolean" } },
+      "patternProperties": {
+        "^(format|lint|typecheck|test|build|fix|e2e)(:[a-z0-9-]+)?$": { "type": ["string", "array", "boolean", "null"], "items": { "type": "string" } }
+      }
+    },
+    "install": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "brewTaps": { "type": "array", "items": { "type": "string", "pattern": "^[\\w.-]+/[\\w.-]+$" } },
+        "allowPackages": { "type": "array", "items": { "type": "string", "pattern": "^(npm|cargo|pypi|go):\\S+$" } }
+      }
+    }
+  }
+}

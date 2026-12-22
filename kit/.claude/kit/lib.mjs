@@ -1,10 +1,12 @@
 // Shared helpers for the kit's commands and hooks. One copy of each: git, JSON files, flags, "is this Claude", AI lines.
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 export { isTestFile, detectStacks } from './stacks.mjs';
 
 export const KIT_DIR = '.claude/kit';
+export const KIT_HOME = dirname(fileURLToPath(import.meta.url)); // this installed kit folder (absolute)
 // Folders the kit installs and owns: the guard protects them and the floor guard skips them.
 export const KIT_PREFIXES = ['.claude/kit/', '.claude/hooks/', '.claude/agents/', '.claude/rules/', '.claude/skills/', '.claude/output-styles/', '.claude/tools/'];
 
@@ -92,3 +94,65 @@ function claudeParent() {
 }
 export const isClaude = (env = process.env) =>
   env.CLAUDECODE === '1' || !!env.CLAUDE_CODE_ENTRYPOINT || !!env.CLAUDE_CODE_SESSION_ID || claudeParent();
+
+// A small JSON Schema check (the subset kit.schema.json uses): type (or a list of types), enum, minimum, maximum, pattern,
+// items, properties, required, patternProperties, additionalProperties. Returns ["path: what is wrong", ...].
+const typeOf = v => (v === null ? 'null' : Array.isArray(v) ? 'array' : Number.isInteger(v) ? 'integer' : typeof v);
+export function validate(value, schema, path = '') {
+  const errs = [], at = path || '(top)';
+  if (schema.type) {
+    const want = [].concat(schema.type), got = typeOf(value);
+    if (!want.includes(got) && !(got === 'integer' && want.includes('number'))) return [`${at}: ${JSON.stringify(value)} is ${got}, expected ${want.join(' or ')}`];
+  }
+  if (schema.enum && !schema.enum.some(e => e === value)) errs.push(`${at}: ${JSON.stringify(value)} is not one of ${schema.enum.join(', ')}`);
+  if (typeof value === 'number') {
+    if (schema.minimum !== undefined && value < schema.minimum) errs.push(`${at}: ${value} is below ${schema.minimum}`);
+    if (schema.maximum !== undefined && value > schema.maximum) errs.push(`${at}: ${value} is above ${schema.maximum}`);
+  }
+  if (typeof value === 'string' && schema.pattern && !new RegExp(schema.pattern).test(value)) errs.push(`${at}: "${value}" does not match ${schema.pattern}`);
+  if (Array.isArray(value) && schema.items) value.forEach((v, i) => errs.push(...validate(v, schema.items, `${path}[${i}]`)));
+  if (typeOf(value) === 'object') {
+    for (const k of schema.required || []) if (!Object.hasOwn(value, k)) errs.push(`${at}: "${k}" is missing`);
+    for (const [k, v] of Object.entries(value)) {
+      const sub = path ? `${path}.${k}` : k;
+      const pat = Object.entries(schema.patternProperties || {}).find(([re]) => new RegExp(re).test(k));
+      if (schema.properties && Object.hasOwn(schema.properties, k)) errs.push(...validate(v, schema.properties[k], sub));
+      else if (pat) errs.push(...validate(v, pat[1], sub));
+      else if (schema.additionalProperties === false) errs.push(`${sub}: unknown key`);
+      else if (typeof schema.additionalProperties === 'object') errs.push(...validate(v, schema.additionalProperties, sub));
+    }
+  }
+  return errs;
+}
+
+const isObj = v => typeOf(v) === 'object';
+const merge = (base, over) => {
+  const out = { ...base };
+  for (const [k, v] of Object.entries(over)) out[k] = isObj(v) && isObj(base[k]) ? merge(base[k], v) : v;
+  return out;
+};
+
+// Settings: defaults.json, overridden by the repo's .claude/kit.json, checked against kit.schema.json. A key with an error
+// keeps its default, so a typo never turns into a setting. Commands print the errors; doctor fails on them.
+export function config(root = '.') {
+  const defaults = readJson(join(KIT_HOME, 'defaults.json'));
+  const schema = readJson(join(KIT_HOME, 'kit.schema.json'));
+  const file = join(root, '.claude', 'kit.json');
+  let user = {};
+  const errors = [];
+  if (existsSync(file)) {
+    try { user = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { errors.push(`.claude/kit.json is not valid JSON (${e.message}): every setting is the default`); }
+    if (!isObj(user)) { errors.push('.claude/kit.json must hold one JSON object: every setting is the default'); user = {}; }
+  }
+  const found = validate(user, schema);
+  errors.push(...found.map(e => `.claude/kit.json ${e}`));
+  const bad = new Set(found.map(e => e.split(/[.:[\s]/)[0]));
+  const good = Object.fromEntries(Object.entries(user).filter(([k]) => !bad.has(k)));
+  return { value: merge(defaults, good), errors };
+}
+// config() for a command: the errors go to stderr, prefixed with the command's name.
+export function settings(who, root = '.') {
+  const c = config(root);
+  for (const e of c.errors) console.error(`${who}: ${e}`);
+  return c;
+}

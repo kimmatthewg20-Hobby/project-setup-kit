@@ -10,13 +10,13 @@
 //   node .claude/kit/kit.mjs swarm usage                      usage guard, run before each batch: reads the plan usage the status line
 //                                                      saved (.claude/state/usage.json) and prints the batch size to use:
 //                                                      "batch 1" (normal) when the 5-hour use is at 80%+ or the weekly at 90%+,
-//                                                      2 from 60% (thresholds: .claude/kit.json "usageGuard"), else maxAgents.
+//                                                      2 from 60% (thresholds: "budget" in .claude/kit.json or defaults.json), else maxAgents.
 //                                                      No fresh numbers: maxAgents in the CLI (its status line sends them
 //                                                      soon), the small batch anywhere else (desktop app, IDE, cloud:
 //                                                      .claude/state/surface.json, written by session.js)
 //   node .claude/kit/kit.mjs swarm budget                     until-done runs, before each ticket or batch: "budget: go" or
 //                                                      "budget: stop" when the 5-hour use is at 85%+ or the weekly at 90%+
-//                                                      (.claude/kit.json "untilDone": {"stopAt5h", "stopAt7d"}), or when the
+//                                                      ("budget": {"stopAt5h", "stopAt7d"}), or when the
 //                                                      next ticket would pass the limit (the biggest rise between checks in
 //                                                      .claude/state/budget.json), with the reset time. A second line gives
 //                                                      the one-shot CronCreate schedule: "resume-at:" on stop (the weekly
@@ -34,7 +34,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, symlin
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { join, resolve, basename } from 'node:path';
-import { exit, git as runGit, readJson, parseArgs } from '../lib.mjs';
+import { exit, git as runGit, readJson, parseArgs, settings } from '../lib.mjs';
 
 export async function main(argv) {
   const [cmd, ...rest] = argv;
@@ -68,14 +68,14 @@ export async function main(argv) {
   }
 
   if (cmd === 'usage') {
-    const kit = readJson('.claude/kit.json');
-    const max = Math.min(Math.max(Number(kit.maxAgents) || 5, 1), 5);
-    const g = { normalAt5h: 80, normalAt7d: 90, smallAt5h: 60, smallBatch: 2, ...(kit.usageGuard || {}) };
+    const kit = settings('swarm').value;
+    const max = kit.maxAgents;
+    const g = kit.budget;
     const u = readJson('.claude/state/usage.json');
-    if (!(typeof u.at === 'number' && Date.now() - u.at < 15 * 60 * 1000)) {
+    if (!(typeof u.at === 'number' && Date.now() - u.at < g.freshMinutes * 60 * 1000)) {
       const surface = readJson('.claude/state/surface.json').surface || 'unknown';
       const batch = surface === 'cli' ? max : Math.min(g.smallBatch, max);
-      stop(`usage unknown (no status line numbers from the last 15 minutes; app: ${surface}) -> batch ${batch}${surface === 'cli' ? '' : ' (no status line here, so small batches)'}. A worker that stops on a usage limit switches the rest of this run to normal.`, 0);
+      stop(`usage unknown (no status line numbers from the last ${g.freshMinutes} minutes; app: ${surface}) -> batch ${batch}${surface === 'cli' ? '' : ' (no status line here, so small batches)'}. A worker that stops on a usage limit switches the rest of this run to normal.`, 0);
     }
     const five = u.fiveHour ?? 0, week = u.sevenDay ?? 0, seen = `5h ${u.fiveHour ?? '?'}% · 7d ${u.sevenDay ?? '?'}%`;
     if (five >= g.normalAt5h || week >= g.normalAt7d) stop(`usage ${seen} -> batch 1 (normal: one ticket at a time until usage drops)`, 0);
@@ -84,7 +84,7 @@ export async function main(argv) {
   }
 
   if (cmd === 'budget') {
-    const g = { stopAt5h: 85, stopAt7d: 90, weeklyNetAt: 75, ...(readJson('.claude/kit.json').untilDone || {}) };
+    const g = settings('swarm').value.budget;
     const u = readJson('.claude/state/usage.json'), now = Date.now();
     const surface = readJson('.claude/state/surface.json').surface || 'unknown';
     const ms = r => { const t = typeof r === 'number' ? (r < 1e12 ? r * 1000 : r) : Date.parse(r); return isFinite(t) ? t : NaN; }; // epoch s, epoch ms or ISO
@@ -97,7 +97,7 @@ export async function main(argv) {
     const cronAt = t => { const d = new Date(Math.ceil((t + 5 * 60000) / 60000) * 60000); if (d.getMinutes() % 30 === 0) d.setMinutes(d.getMinutes() + 2);
       return `${d.getMinutes()} ${d.getHours()} ${d.getDate()} ${d.getMonth() + 1} * (${clock(d.getTime())}, one-shot)`; };
     const say = (...lines) => { for (const l of lines) console.log(`swarm: ${l}`); exit(0); };
-    if (!(typeof u.at === 'number' && now - u.at < 15 * 60 * 1000)) {
+    if (!(typeof u.at === 'number' && now - u.at < g.freshMinutes * 60 * 1000)) {
       // The status line ran in this app before and went quiet: do not build blind. Its next run (any reply, or refreshInterval)
       // makes the numbers fresh, so check again in about half an hour.
       if (surface === 'cli' && typeof u.at === 'number')

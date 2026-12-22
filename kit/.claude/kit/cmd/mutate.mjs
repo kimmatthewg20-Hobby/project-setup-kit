@@ -5,7 +5,7 @@
 //   node .claude/kit/kit.mjs mutate --base <ref>     the lines changed since the merge base with <ref> (a feature's start commit, main...)
 //   node .claude/kit/kit.mjs mutate <file>...        whole files
 //   node .claude/kit/kit.mjs mutate --list           what would be mutated and how, runs nothing
-//   node .claude/kit/kit.mjs mutate --max 60         cap on built-in mutants (default .claude/kit.json "mutation".max, else 60)
+//   node .claude/kit/kit.mjs mutate --max 60         cap on built-in mutants (default: "mutation".max in .claude/kit.json or defaults.json)
 //   node .claude/kit/kit.mjs mutate --engine builtin use the built-in engine even where Stryker or cargo-mutants is installed
 // Engines: Stryker for JS/TS when @stryker-mutator/core is installed (its config, else the vitest/jest runner it finds);
 // cargo-mutants for a root Cargo.toml when `cargo mutants` works; the built-in engine for everything else (Python, Go, and the
@@ -18,15 +18,15 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import { relative, resolve } from 'node:path';
-import { exit, readJson, parseArgs, git as runGit, isTestFile } from '../lib.mjs';
+import { exit, readJson, parseArgs, git as runGit, isTestFile, settings } from '../lib.mjs';
 import { LANGS } from '../stacks.mjs';
 
 export async function main(argv) {
   const args = parseArgs(argv, { values: ['--base', '--max', '--engine'] });
   const flag = f => args.has(f);
   const val = f => args.values[f];
-  const cfg = readJson('.claude/kit.json').mutation || {};
-  const max = Number(val('--max') ?? cfg.max ?? 60);
+  const cfg = settings('mutate').value.mutation;
+  const max = Number(val('--max') ?? cfg.max);
   const engineArg = val('--engine');
   const OUT = '.trash/mutation';
   const bad = m => { console.log(`mutate: ${m}`); exit(2); };

@@ -406,7 +406,7 @@ expect('surface: cloud wins', (() => { spawnSync('node', [join(dir, '.claude/hoo
   expect('budget: weekly safety net from 75%', /safety-net-weekly: /.test(budgetFor(10, 80, soon)), true);
   expect('budget: no weekly net below 75%', /safety-net-weekly/.test(budgetFor(10, 50, soon)), false);
   expect('budget: ISO reset time is read', /resets (?:\w{3} \w{3} \d\d )?\d\d:\d\d/.test(budgetFor(99, 5, new Date(Date.now() + 3600e3).toISOString())), true);
-  expect('budget: kit.json thresholds win', (() => { writeFileSync(join(dir, '.claude/kit.json'), JSON.stringify({ untilDone: { stopAt5h: 50 } })); const o = budgetFor(60, 5, soon); rmSync(join(dir, '.claude/kit.json'), { force: true }); return /^swarm: budget: stop .*5-hour at 50%/.test(o); })(), true);
+  expect('budget: kit.json thresholds win', (() => { writeFileSync(join(dir, '.claude/kit.json'), JSON.stringify({ budget: { stopAt5h: 50 } })); const o = budgetFor(60, 5, soon); rmSync(join(dir, '.claude/kit.json'), { force: true }); return /^swarm: budget: stop .*5-hour at 50%/.test(o); })(), true);
   expect('budget: learns a ticket cost and stops when the next would not fit', (() => { budgetFor(40, 20, soon); budgetFor(62, 22, soon, { fresh: false });
     const o = budgetFor(80, 24, soon, { fresh: false }); return /^swarm: budget: stop .*next ticket \(~22%\) would pass/.test(o); })(), true);
   expect('budget: a new window does not count as a ticket cost', (() => { budgetFor(80, 20, soon); return /^swarm: budget: go \(5h 5% · 7d 20%\)$/m.test(budgetFor(5, 20, soon + 5 * 3600, { fresh: false })); })(), true);

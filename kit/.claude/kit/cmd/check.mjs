@@ -19,7 +19,7 @@
 // Prints one line per step; a failing step shows its last lines. Full logs: .trash/logs/<step>.log (gitignored; kept after commits, each run overwrites them).
 import { existsSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { exit, readJson, readText, parseArgs } from '../lib.mjs';
+import { exit, readJson, readText, parseArgs, settings } from '../lib.mjs';
 import { STACKS } from '../stacks.mjs';
 
 export async function main(argv) {
@@ -29,7 +29,10 @@ export async function main(argv) {
   const skip = args.values['--skip'] || [];
   const specs = flag('--e2e') ? args._ : [];
   const onPath = c => !spawnSync(c, ['--version'], { stdio: 'ignore' }).error;
-  const custom = readJson('.claude/kit.json').checks || {};
+  const cfg = settings('check');
+  // A bad .claude/kit.json could drop or rename a step without a word: refuse to run instead (exit 2 = could not run).
+  if (cfg.errors.length && !args.has('--list')) { console.log('check: fix .claude/kit.json first (errors above); nothing was checked'); exit(2); }
+  const custom = cfg.value.checks;
   const words = v => (Array.isArray(v) ? v.map(String) : String(v).trim().split(/\s+/).filter(Boolean));
 
   // --- What this repo has, per stack (stacks.mjs). Each step: [name, command, from]. A command of null with a message = a
