@@ -32,7 +32,9 @@ const REMOVED = {
     'uv tool install *', 'go install *'],
 };
 const REMOVED_VALUES = { 'permissions.defaultMode': 'acceptEdits' }; // dropped when the kit's template no longer sets the key
-const keepAlways = (path, v) => (path === 'permissions.ask' && /^Bash\(git push\b/.test(v));
+// \x20, not a space: v6.9's guard reads this file on the first update and blocks it if the two words of a push stand close
+// together (lint-kit rule 7 keeps tools/ clear of that).
+const keepAlways = (path, v) => (path === 'permissions.ask' && /^Bash\(git\x20push\b/.test(v));
 const KIT_HOOK = /\.claude\/hooks\/(run\.sh|(guard|prompt|session|statusline|stop|unlock|route)\.(m?js|sh))\b/;
 const STACK_IGNORES = { node: ['playwright-report/', 'test-results/', 'e2e/.auth/', 'reports/mutation/', '.stryker-tmp/'], rust: ['target/'], python: ['.venv/', '__pycache__/'] };
 

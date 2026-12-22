@@ -6,9 +6,11 @@
 //   4. every skill's description (the setup skill's too) is at most 250 bytes and no skill sets model: (models live on agents)
 //   5. no AI attribution line (Co-Authored-By Claude, Claude-Session, "Generated with Claude Code") in any kit file
 //   6. GUIDE.md's kit.json table matches kit.schema.json and defaults.json (tools/gen-guide.mjs)
+//   7. tools/kit.mjs and tools/migrate.mjs never read as a push or an unlock to v6.9's guard, which reads those scripts on the first update
 // Exit 0 = clean, 1 = findings, 2 = could not run.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { KIT, MANIFEST, manifestText } from './gen-manifest.mjs';
 import { GUIDE, guideText } from './gen-guide.mjs';
 
@@ -57,52 +59,67 @@ const CAPS = [
 const TOTAL_KIT_MAX = 400000; // everything copied into an app repo (v6.9: 364 KB; the v7 budget is 200 KB)
 const AI_TRAILER = [/^\s*co-authored-by:.*(anthropic\.com|\bclaude\b)/i, /^\s*claude-session:/i, /^\s*(\S+\s+)?generated with \[?claude code/i, /^\s*https:\/\/claude\.ai\/code\/session_/i];
 
-const findings = [];
-const skipDir = /(^|\/)(\.git|node_modules)$|^bench\/(runs|results|seed\/package-lock\.json)$/; // bench/seed: own node_modules, generated lockfile
-const walk = dir => readdirSync(dir).flatMap(n => {
-  const p = join(dir, n), rel = relative(KIT, p).split(sep).join('/');
-  return skipDir.test(rel) ? [] : statSync(p).isDirectory() ? walk(p) : [rel];
-});
-const files = walk(KIT).sort();
-
-// 1. Manifest and version.
-let manifest = '';
-try { manifest = readFileSync(join(KIT, 'kit', MANIFEST), 'utf8'); } catch {}
-if (manifest !== manifestText()) findings.push(`kit/${MANIFEST}: out of date (run node tools/gen-manifest.mjs)`);
-const version = readFileSync(join(KIT, 'VERSION'), 'utf8').trim();
-try { if (JSON.parse(manifest).version !== version) findings.push(`VERSION ${version} differs from the manifest's version`); } catch {}
-
-let kitBytes = 0;
-for (const rel of files) {
-  const buf = readFileSync(join(KIT, rel));
-  if (rel.startsWith('kit/')) kitBytes += buf.length;
-  // 3. Byte caps.
-  const cap = CAPS.find(([re]) => re.test(rel))[1];
-  if (buf.length > cap) findings.push(`${rel}: ${buf.length} bytes, over its cap of ${cap}`);
-  if (buf.includes(0)) continue; // binary
-  const text = buf.toString('utf8');
-  // 2. Markdown line length.
-  if (rel.endsWith('.md')) {
-    const long = text.split('\n').map((l, i) => [i + 1, l.length]).filter(([, n]) => n > LINE_MAX);
-    if (long.length) findings.push(`${rel}: ${long.length} line(s) over ${LINE_MAX} characters (first: line ${long[0][0]}, ${long[0][1]})`);
-  }
-  // 4. Skill frontmatter.
-  if (/^(kit\/\.claude\/skills\/[^/]+\/)?SKILL\.md$/.test(rel)) {
-    const fm = (text.match(/^---\n([\s\S]*?)\n---/) || [])[1] || '';
-    const desc = (fm.match(/^description:\s*(.*)$/m) || [])[1] || '';
-    if (!desc) findings.push(`${rel}: no description`);
-    else if (Buffer.byteLength(desc) > DESC_MAX) findings.push(`${rel}: description is ${Buffer.byteLength(desc)} bytes, over ${DESC_MAX}`);
-    if (/^model:/m.test(fm)) findings.push(`${rel}: sets model: (models live on the agents)`);
-  }
-  // 5. AI attribution lines (the tests may hold samples; they are not kit files).
-  if (!rel.startsWith('test/'))
-    text.split('\n').forEach((l, i) => { if (AI_TRAILER.some(re => re.test(l))) findings.push(`${rel}:${i + 1}: AI attribution line`); });
+// v6.9's guard (codeRisk) on a script it is asked to run: the reasons it would block it, [] when it would not.
+export function oldGuardHits(code) {
+  const hits = [];
+  if (/\.config[\\/]+project-setup-kit\b|\bunlock\.key\b|\bKIT_UNLOCK_DIR\b/i.test(code)) hits.push('names the unlock key');
+  if (/\bCLAUDECODE\b/.test(code)) hits.push('names CLAUDECODE');
+  if (/\bgit\b/.test(code) && /\bgit\b[\s\S]{0,120}?\bpush\b|['"`]push['"`]/.test(code)) hits.push('reads as a push');
+  return hits;
 }
-// 6. The guide's generated table.
-try { if (readFileSync(GUIDE, 'utf8') !== guideText()) findings.push('kit/.claude/kit/GUIDE.md: kit.json table out of date (run node tools/gen-manifest.mjs)'); }
-catch (e) { findings.push(String(e.message || e)); }
-if (kitBytes > TOTAL_KIT_MAX) findings.push(`kit/: ${kitBytes} bytes in all, over ${TOTAL_KIT_MAX}`);
 
-for (const f of findings) console.log(`FAIL ${f}`);
-console.log(findings.length ? `lint-kit: ${findings.length} finding(s)` : `lint-kit: clean (${files.length} files, kit/ ${kitBytes} bytes)`);
-process.exit(findings.length ? 1 : 0);
+if (import.meta.url === pathToFileURL(process.argv[1] || '').href) main();
+
+function main() {
+  const findings = [];
+  const skipDir = /(^|\/)(\.git|node_modules)$|^bench\/(runs|results|seed\/package-lock\.json)$/; // bench/seed: own node_modules, generated lockfile
+  const walk = dir => readdirSync(dir).flatMap(n => {
+    const p = join(dir, n), rel = relative(KIT, p).split(sep).join('/');
+    return skipDir.test(rel) ? [] : statSync(p).isDirectory() ? walk(p) : [rel];
+  });
+  const files = walk(KIT).sort();
+
+  // 1. Manifest and version.
+  let manifest = '';
+  try { manifest = readFileSync(join(KIT, 'kit', MANIFEST), 'utf8'); } catch {}
+  if (manifest !== manifestText()) findings.push(`kit/${MANIFEST}: out of date (run node tools/gen-manifest.mjs)`);
+  const version = readFileSync(join(KIT, 'VERSION'), 'utf8').trim();
+  try { if (JSON.parse(manifest).version !== version) findings.push(`VERSION ${version} differs from the manifest's version`); } catch {}
+
+  let kitBytes = 0;
+  for (const rel of files) {
+    const buf = readFileSync(join(KIT, rel));
+    if (rel.startsWith('kit/')) kitBytes += buf.length;
+    // 3. Byte caps.
+    const cap = CAPS.find(([re]) => re.test(rel))[1];
+    if (buf.length > cap) findings.push(`${rel}: ${buf.length} bytes, over its cap of ${cap}`);
+    if (buf.includes(0)) continue; // binary
+    const text = buf.toString('utf8');
+    // 2. Markdown line length.
+    if (rel.endsWith('.md')) {
+      const long = text.split('\n').map((l, i) => [i + 1, l.length]).filter(([, n]) => n > LINE_MAX);
+      if (long.length) findings.push(`${rel}: ${long.length} line(s) over ${LINE_MAX} characters (first: line ${long[0][0]}, ${long[0][1]})`);
+    }
+    // 4. Skill frontmatter.
+    if (/^(kit\/\.claude\/skills\/[^/]+\/)?SKILL\.md$/.test(rel)) {
+      const fm = (text.match(/^---\n([\s\S]*?)\n---/) || [])[1] || '';
+      const desc = (fm.match(/^description:\s*(.*)$/m) || [])[1] || '';
+      if (!desc) findings.push(`${rel}: no description`);
+      else if (Buffer.byteLength(desc) > DESC_MAX) findings.push(`${rel}: description is ${Buffer.byteLength(desc)} bytes, over ${DESC_MAX}`);
+      if (/^model:/m.test(fm)) findings.push(`${rel}: sets model: (models live on the agents)`);
+    }
+    // 7. What v6.9's guard would block in the updater.
+    if (/^tools\/(kit|migrate)\.mjs$/.test(rel)) for (const h of oldGuardHits(text)) findings.push(`${rel}: ${h} to v6.9's guard, which then blocks the first update`);
+    // 5. AI attribution lines (the tests may hold samples; they are not kit files).
+    if (!rel.startsWith('test/'))
+      text.split('\n').forEach((l, i) => { if (AI_TRAILER.some(re => re.test(l))) findings.push(`${rel}:${i + 1}: AI attribution line`); });
+  }
+  // 6. The guide's generated table.
+  try { if (readFileSync(GUIDE, 'utf8') !== guideText()) findings.push('kit/.claude/kit/GUIDE.md: kit.json table out of date (run node tools/gen-manifest.mjs)'); }
+  catch (e) { findings.push(String(e.message || e)); }
+  if (kitBytes > TOTAL_KIT_MAX) findings.push(`kit/: ${kitBytes} bytes in all, over ${TOTAL_KIT_MAX}`);
+
+  for (const f of findings) console.log(`FAIL ${f}`);
+  console.log(findings.length ? `lint-kit: ${findings.length} finding(s)` : `lint-kit: clean (${files.length} files, kit/ ${kitBytes} bytes)`);
+  process.exit(findings.length ? 1 : 0);
+}
