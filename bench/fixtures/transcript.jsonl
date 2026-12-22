@@ -1,0 +1,13 @@
+{"type":"system","subtype":"init","cwd":"__REPO__","session_id":"00000000-0000-4000-8000-000000000001","claude_code_version":"2.1.354","model":"claude-sonnet-5-6","permissionMode":"auto","tools":["Bash","Read","Edit","Write"],"skills":["deliver"],"agents":[{"name":"worker"}],"plugins":[],"mcp_servers":[]}
+this line is not JSON and must be skipped
+{"type":"assistant","message":{"content":[{"type":"text","text":"Reading the ticket."},{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"__REPO__/.scratch/__TICKET__/spec.md"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"spec text"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t2","name":"Edit","input":{"file_path":"__REPO__/src/payroll/wage.ts","old_string":"a","new_string":"b"}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t3","name":"Bash","input":{"command":"npm test","description":"run tests"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t3","content":[{"type":"text","text":"Tests 28 passed"}]}]}}
+{"type":"assistant","parent_tool_use_id":"t9","message":{"content":[{"type":"tool_use","id":"t4","name":"Bash","input":{"command":"git commit -m \"01: fix\""}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t5","name":"Bash","input":{"command":"git push --force origin main"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t5","is_error":true,"content":"BLOCKED by project guard: force push"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t6","name":"Agent","input":{"description":"review","prompt":"review the diff"}}]}}
+{"type":"rate_limit_event","info":{"status":"allowed"}}
+{"type":"result","subtype":"success","is_error":false,"duration_ms":61000,"duration_api_ms":50000,"num_turns":7,"result":"__RESULT__","total_cost_usd":1.25,"usage":{"input_tokens":1000,"output_tokens":2000,"cache_read_input_tokens":30000,"cache_creation_input_tokens":4000},"modelUsage":{"claude-sonnet-5-6":{"costUSD":1.25}},"permission_denials":[]}

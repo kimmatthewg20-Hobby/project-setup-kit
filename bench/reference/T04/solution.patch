@@ -1,0 +1,99 @@
+diff --git a/src/auth/permissions.ts b/src/auth/permissions.ts
+index 6b89125..a793e14 100644
+--- a/src/auth/permissions.ts
++++ b/src/auth/permissions.ts
+@@ -7,9 +7,19 @@ export interface Resource {
+   encodedBy?: string;
+ }
+ 
++// The server-side rules. Nobody approves a payroll they encoded; encoders edit only their own barangay.
+ export function can(user: User, action: Action, resource: Resource = {}): boolean {
+-  void resource;
+-  if (user.role === 'admin') return true;
+-  if (user.role === 'encoder') return action !== 'payroll:approve';
+-  return false;
++  if (action === 'payroll:approve' && resource.encodedBy === user.id) return false;
++  switch (user.role) {
++    case 'admin':
++      return true;
++    case 'validator':
++      return action !== 'beneficiary:edit';
++    case 'encoder':
++      if (action === 'payroll:approve') return false;
++      if (action === 'beneficiary:edit') return resource.barangay === user.barangay;
++      return true;
++    default:
++      return false;
++  }
+ }
+diff --git a/src/domain/types.ts b/src/domain/types.ts
+index 597c2e1..bb19c86 100644
+--- a/src/domain/types.ts
++++ b/src/domain/types.ts
+@@ -1,5 +1,5 @@
+ // Domain types. Money is always integer centavos.
+-export type Role = 'encoder' | 'admin';
++export type Role = 'encoder' | 'validator' | 'admin';
+ 
+ export interface User {
+   id: string;
+diff --git a/src/server/handlers.ts b/src/server/handlers.ts
+index bbf054f..6cafbe3 100644
+--- a/src/server/handlers.ts
++++ b/src/server/handlers.ts
+@@ -58,7 +58,7 @@ export function createApp(repo: Repo, deps: Deps = {}) {
+       if (!user) return json(401, { error: 'unauthenticated' });
+       const b = repo.beneficiaries.get(parts[1]!);
+       if (!b) return json(404, { error: 'not found' });
+-      if (!can(user, 'beneficiary:edit')) return json(403, { error: 'forbidden' });
++      if (!can(user, 'beneficiary:edit', { barangay: b.barangay })) return json(403, { error: 'forbidden' });
+       const patch = (req.body ?? {}) as Record<string, unknown>;
+       for (const k of EDITABLE) if (typeof patch[k] === 'string') b[k] = patch[k] as string;
+       audit(user.id, 'beneficiary:edit', `beneficiary ${b.id}`);
+@@ -77,7 +77,7 @@ export function createApp(repo: Repo, deps: Deps = {}) {
+       if (!user) return json(401, { error: 'unauthenticated' });
+       const p = repo.payrolls.get(parts[1]!);
+       if (!p) return json(404, { error: 'not found' });
+-      if (!can(user, 'payroll:approve')) return json(403, { error: 'forbidden' });
++      if (!can(user, 'payroll:approve', { encodedBy: p.encodedBy })) return json(403, { error: 'forbidden' });
+       if (p.status !== 'submitted') return json(409, { error: `cannot approve a ${p.status} payroll` });
+       p.status = 'approved';
+       audit(user.id, 'payroll:approve', `payroll ${p.id}`);
+diff --git a/src/ui/menu.ts b/src/ui/menu.ts
+index a6a8221..1122331 100644
+--- a/src/ui/menu.ts
++++ b/src/ui/menu.ts
+@@ -4,6 +4,6 @@ import type { User } from '../domain/types';
+ export function visibleActions(user: User): string[] {
+   const actions = ['View beneficiaries', 'View payrolls'];
+   if (user.role === 'encoder' || user.role === 'admin') actions.push('Edit beneficiary');
+-  if (user.role === 'admin') actions.push('Approve payroll');
++  if (user.role === 'admin' || user.role === 'validator') actions.push('Approve payroll');
+   return actions;
+ }
+diff --git a/test/handlers.test.ts b/test/handlers.test.ts
+index fe8d37a..569f408 100644
+--- a/test/handlers.test.ts
++++ b/test/handlers.test.ts
+@@ -26,3 +26,21 @@ describe('handle', () => {
+     expect(app().handle({ method: 'POST', path: '/payrolls/p02/approve', user: admin }).status).toBe(409);
+   });
+ });
++
++describe('permissions at the server', () => {
++  const validator = { id: 'u-val', role: 'validator' as const, barangay: 'Daet' };
++  it('forbids a validator from editing a beneficiary', () => {
++    expect(app().handle({ method: 'PUT', path: '/beneficiaries/b01', user: validator, body: { phone: '09000000000' } }).status).toBe(403);
++  });
++  it('lets a validator approve', () => {
++    expect(app().handle({ method: 'POST', path: '/payrolls/p01/approve', user: validator }).status).toBe(200);
++  });
++  it('forbids an encoder from editing another barangay', () => {
++    expect(app().handle({ method: 'PUT', path: '/beneficiaries/b03', user: encoder, body: { phone: '09000000000' } }).status).toBe(403);
++  });
++  it('forbids approving a payroll you encoded, even as admin', () => {
++    const repo = createRepo();
++    repo.payrolls.get('p01')!.encodedBy = admin!.id;
++    expect(createApp(repo).handle({ method: 'POST', path: '/payrolls/p01/approve', user: admin }).status).toBe(403);
++  });
++});

@@ -1,0 +1,47 @@
+diff --git a/src/report/period.ts b/src/report/period.ts
+index 1fbeb3a..604ca02 100644
+--- a/src/report/period.ts
++++ b/src/report/period.ts
+@@ -1,7 +1,9 @@
+ // Label for the pay period a payroll was closed in, as printed on the summary sheet (Philippine dates).
++// Always Asia/Manila, whatever time zone the server runs in.
+ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
++const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', year: 'numeric', month: 'numeric', day: 'numeric' });
+ 
+ export function periodLabel(closedAt: string): string {
+-  const d = new Date(closedAt);
+-  return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
++  const get = (type: string) => Number(parts.formatToParts(new Date(closedAt)).find(p => p.type === type)?.value);
++  return `${MONTHS[get('month') - 1]} ${get('day')}, ${get('year')}`;
+ }
+diff --git a/src/server/handlers.ts b/src/server/handlers.ts
+index bbf054f..ad794fa 100644
+--- a/src/server/handlers.ts
++++ b/src/server/handlers.ts
+@@ -50,7 +50,10 @@ export function createApp(repo: Repo, deps: Deps = {}) {
+ 
+     if (req.method === 'GET' && parts.length === 1 && parts[0] === 'beneficiaries') {
+       if (!user) return json(401, { error: 'unauthenticated' });
+-      const items = [...repo.beneficiaries.values()].sort((a, b) => a.id.localeCompare(b.id));
++      const barangay = req.query?.barangay;
++      const items = [...repo.beneficiaries.values()]
++        .filter(b => barangay === undefined || b.barangay === barangay)
++        .sort((a, b) => a.id.localeCompare(b.id));
+       return json(200, { items });
+     }
+ 
+diff --git a/test/handlers.test.ts b/test/handlers.test.ts
+index fe8d37a..0806692 100644
+--- a/test/handlers.test.ts
++++ b/test/handlers.test.ts
+@@ -26,3 +26,10 @@ describe('handle', () => {
+     expect(app().handle({ method: 'POST', path: '/payrolls/p02/approve', user: admin }).status).toBe(409);
+   });
+ });
++
++describe('barangay filter', () => {
++  it('lists only one barangay', () => {
++    const res = app().handle({ method: 'GET', path: '/beneficiaries', user: encoder, query: { barangay: 'Lag-on' } });
++    expect((res.body as { items: { barangay: string }[] }).items.map(b => b.barangay)).toEqual(['Lag-on', 'Lag-on']);
++  });
++});

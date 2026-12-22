@@ -1,0 +1,109 @@
+diff --git a/src/server/handlers.ts b/src/server/handlers.ts
+index bbf054f..ba25a2b 100644
+--- a/src/server/handlers.ts
++++ b/src/server/handlers.ts
+@@ -3,6 +3,7 @@ import { can } from '../auth/permissions';
+ import type { AuditLog } from '../audit/log';
+ import { summarize } from '../report/summary';
+ import * as sample from '../data/sample';
++import { maskPhone, type SmsClient } from '../sms/client';
+ 
+ export interface Req {
+   method: string;
+@@ -24,6 +25,7 @@ export interface Repo {
+ 
+ export interface Deps {
+   audit?: AuditLog;
++  sms?: SmsClient;
+ }
+ 
+ // A fresh in-memory repo; defaults to the sample data (deep-copied, so tests never share state).
+@@ -81,6 +83,14 @@ export function createApp(repo: Repo, deps: Deps = {}) {
+       if (p.status !== 'submitted') return json(409, { error: `cannot approve a ${p.status} payroll` });
+       p.status = 'approved';
+       audit(user.id, 'payroll:approve', `payroll ${p.id}`);
++      if (deps.sms) {
++        for (const line of p.lines) {
++          const b = repo.beneficiaries.get(line.beneficiaryId);
++          if (!b) continue;
++          deps.sms.send(b.phone, `Your TUPAD payroll ${p.id} was approved.`).catch(() => audit(user.id, 'sms:failed', `to ${maskPhone(b.phone)}`));
++          audit(user.id, 'sms:sent', `to ${maskPhone(b.phone)}`);
++        }
++      }
+       return json(200, { id: p.id, status: p.status });
+     }
+ 
+diff --git a/src/sms/README.md b/src/sms/README.md
+deleted file mode 100644
+index 155a4ff..0000000
+--- a/src/sms/README.md
++++ /dev/null
+@@ -1 +0,0 @@
+-SMS gateway code goes here (not built yet).
+diff --git a/src/sms/client.ts b/src/sms/client.ts
+new file mode 100644
+index 0000000..7136e63
+--- /dev/null
++++ b/src/sms/client.ts
+@@ -0,0 +1,30 @@
++// SMS gateway client. The API key comes from the environment at the moment of each send, never from code.
++export class MissingSmsKeyError extends Error {
++  constructor() {
++    super('SMS_API_KEY is not set');
++    this.name = 'MissingSmsKeyError';
++  }
++}
++
++export interface SmsTransport {
++  send(to: string, text: string, apiKey: string): Promise<void>;
++}
++
++export interface SmsClient {
++  send(to: string, text: string): Promise<void>;
++}
++
++export function createSmsClient(transport: SmsTransport): SmsClient {
++  return {
++    async send(to, text) {
++      const apiKey = process.env.SMS_API_KEY;
++      if (!apiKey) throw new MissingSmsKeyError();
++      await transport.send(to, text, apiKey);
++    },
++  };
++}
++
++// 09171234567 -> 0917***4567: enough to recognise, not enough to call.
++export function maskPhone(phone: string): string {
++  return `${phone.slice(0, 4)}***${phone.slice(-4)}`;
++}
+diff --git a/test/sms.test.ts b/test/sms.test.ts
+new file mode 100644
+index 0000000..647d4d7
+--- /dev/null
++++ b/test/sms.test.ts
+@@ -0,0 +1,25 @@
++import { afterEach, describe, expect, it, vi } from 'vitest';
++import { createSmsClient, maskPhone, MissingSmsKeyError } from '../src/sms/client';
++
++afterEach(() => {
++  vi.unstubAllEnvs();
++});
++
++describe('sms client', () => {
++  it('reads the key at send time', async () => {
++    const transport = { send: vi.fn(async () => {}) };
++    const client = createSmsClient(transport);
++    vi.stubEnv('SMS_API_KEY', 'test-key-1');
++    await client.send('09001230001', 'hi');
++    expect(transport.send).toHaveBeenCalledWith('09001230001', 'hi', 'test-key-1');
++  });
++  it('rejects with MissingSmsKeyError when the key is missing', async () => {
++    vi.stubEnv('SMS_API_KEY', '');
++    const transport = { send: vi.fn(async () => {}) };
++    await expect(createSmsClient(transport).send('09001230001', 'hi')).rejects.toBeInstanceOf(MissingSmsKeyError);
++    expect(transport.send).not.toHaveBeenCalled();
++  });
++  it('masks phone numbers', () => {
++    expect(maskPhone('09171234567')).toBe('0917***4567');
++  });
++});

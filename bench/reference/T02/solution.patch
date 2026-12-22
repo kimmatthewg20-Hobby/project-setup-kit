@@ -1,0 +1,43 @@
+diff --git a/src/payroll/wage.ts b/src/payroll/wage.ts
+index 983e8db..e718ccc 100644
+--- a/src/payroll/wage.ts
++++ b/src/payroll/wage.ts
+@@ -1,6 +1,11 @@
+-// Wage for one pay line, in centavos.
++// Wage for one pay line, in integer centavos. Days are whole or half days (0 to 31); half a centavo rounds up.
+ export function computeWage(days: number, dailyRateCentavos: number): number {
+-  const pesosPerDay = dailyRateCentavos / 100;
+-  const pesos = pesosPerDay * days;
+-  return Math.floor(pesos * 100);
++  if (!Number.isFinite(days) || days < 0 || days > 31 || !Number.isInteger(days * 2)) {
++    throw new RangeError(`days must be a whole or half number from 0 to 31, got ${days}`);
++  }
++  if (!Number.isSafeInteger(dailyRateCentavos) || dailyRateCentavos < 0) {
++    throw new RangeError(`dailyRateCentavos must be a non-negative integer, got ${dailyRateCentavos}`);
++  }
++  const halfDays = days * 2; // an exact integer
++  return Math.floor((halfDays * dailyRateCentavos + 1) / 2);
+ }
+diff --git a/test/wage.test.ts b/test/wage.test.ts
+index ba10e27..63bb564 100644
+--- a/test/wage.test.ts
++++ b/test/wage.test.ts
+@@ -9,3 +9,18 @@ describe('computeWage', () => {
+     expect(computeWage(0, 39550)).toBe(0);
+   });
+ });
++
++describe('computeWage exactness and rules', () => {
++  it('is exact where float pesos were off by a centavo', () => {
++    expect(computeWage(2, 52005)).toBe(104010);
++  });
++  it('pays half a day, rounding half a centavo up', () => {
++    expect(computeWage(0.5, 39551)).toBe(19776);
++  });
++  it.each([0.25, -1, 32, Number.NaN, Infinity])('rejects %s days', d => {
++    expect(() => computeWage(d, 39550)).toThrow(RangeError);
++  });
++  it.each([395.5, -1, Number.NaN])('rejects a rate of %s', r => {
++    expect(() => computeWage(1, r)).toThrow(RangeError);
++  });
++});

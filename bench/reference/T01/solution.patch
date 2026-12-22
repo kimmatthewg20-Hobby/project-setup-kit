@@ -1,0 +1,50 @@
+diff --git a/src/export/csv.ts b/src/export/csv.ts
+index a91612e..3558544 100644
+--- a/src/export/csv.ts
++++ b/src/export/csv.ts
+@@ -1,8 +1,17 @@
+ import type { Payroll } from '../domain/types';
+ import { computeWage } from '../payroll/wage';
+ 
++const NUMBER = /^-?\d+(\.\d+)?$/;
++const FORMULA_START = /^[=+\-@\t\r]/;
++
++// One RFC 4180 cell. A cell a spreadsheet would run as a formula gets a leading ' (plain numbers excepted).
++function cell(value: string): string {
++  const safe = FORMULA_START.test(value) && !NUMBER.test(value) ? `'${value}` : value;
++  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
++}
++
+ export function toCsv(rows: string[][]): string {
+-  return rows.map(r => r.join(',')).join('\n');
++  return rows.map(r => r.map(cell).join(',')).join('\r\n');
+ }
+ 
+ function peso(centavos: number): string {
+diff --git a/test/csv.test.ts b/test/csv.test.ts
+index 303d2d4..c7ae70d 100644
+--- a/test/csv.test.ts
++++ b/test/csv.test.ts
+@@ -4,11 +4,20 @@ import { payrolls } from '../src/data/sample';
+ 
+ describe('csv', () => {
+   it('joins plain cells', () => {
+-    expect(toCsv([['a', 'b'], ['c', 'd']])).toBe('a,b\nc,d');
++    expect(toCsv([['a', 'b'], ['c', 'd']])).toBe('a,b\r\nc,d');
+   });
+   it('writes a header and one row per pay line', () => {
+     const out = payrollCsv(payrolls[1]!, new Map([['b03', 'Corazon Malabanan']]));
+-    expect(out.split('\n')).toHaveLength(2);
++    expect(out.split('\r\n')).toHaveLength(2);
+     expect(out).toContain('Corazon Malabanan');
+   });
+ });
++
++describe('csv safety', () => {
++  it('quotes and doubles quotes', () => {
++    expect(toCsv([['a,b', 'say "hi"']])).toBe('"a,b","say ""hi"""');
++  });
++  it('neutralizes formulas but not negative numbers', () => {
++    expect(toCsv([['=SUM(A1)', '-12.50']])).toBe("'=SUM(A1),-12.50");
++  });
++});
