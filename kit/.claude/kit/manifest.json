@@ -1,5 +1,5 @@
 {
-  "version": "7.0-dev",
+  "version": "7.0",
   "keep": [
     ".claude/learned-checks.json"
   ],
