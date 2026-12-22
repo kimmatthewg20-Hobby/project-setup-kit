@@ -27,7 +27,7 @@ test('install: fresh TypeScript repo gets kit files, git hooks, settings, .gitig
   // no husky in package.json: .githooks with core.hooksPath, every hook calling the CLI, set -e so any failing line blocks
   assert.equal(repo.git('config', '--get', 'core.hooksPath').stdout.trim(), '.githooks');
   assert.equal(repo.read('.githooks/pre-push'), '#!/bin/sh\nset -e\nnode .claude/kit/kit.mjs push-gate\nnode .claude/kit/kit.mjs check\n');
-  assert.match(repo.read('.githooks/pre-commit'), /check --only format,lint\nnode \.claude\/kit\/kit\.mjs secrets\n.*learned\n.*deps --staged\n$/s);
+  assert.match(repo.read('.githooks/pre-commit'), /check --only format,lint\nnode \.claude\/kit\/kit\.mjs secrets\n.*learned\n.*deps --staged\n.*data --staged\n$/s);
   assert.match(repo.read('.githooks/commit-msg'), /identity "\$1"\nnode \.claude\/kit\/kit\.mjs floor "\$1"\n$/);
   assert.ok(statSync(repo.path('.githooks/commit-msg')).mode & 0o100);
   const s = json(repo, '.claude/settings.json');
@@ -84,7 +84,7 @@ test('install: Husky repo keeps Kim\'s hook lines, the push gate runs first, pre
     '.husky/pre-push': 'npm run e2e\n',
   } });
   assert.equal(repo.install().rc, 0);
-  assert.equal(repo.read('.husky/pre-commit'), 'npx lint-staged\nnode .claude/kit/kit.mjs secrets\nnode .claude/kit/kit.mjs learned\nnode .claude/kit/kit.mjs deps --staged\n');
+  assert.equal(repo.read('.husky/pre-commit'), 'npx lint-staged\nnode .claude/kit/kit.mjs secrets\nnode .claude/kit/kit.mjs learned\nnode .claude/kit/kit.mjs deps --staged\nnode .claude/kit/kit.mjs data --staged\n');
   assert.equal(repo.read('.husky/pre-push'), 'node .claude/kit/kit.mjs push-gate\nnode .claude/kit/kit.mjs check\nnpm run e2e\n');
   assert.equal(json(repo, 'package.json').scripts.prepare, 'husky');
   assert.equal(repo.exists('.githooks'), false);
@@ -216,7 +216,7 @@ test('update: a v6.9 repo moves to the v7 layout; old files gone, learned rule, 
   assert.equal(cfg.review, undefined);
   assert.equal(repo.kit(['check', '--list']).stderr, ''); // no kit.json errors
   // git hooks call the CLI; Kim's lint-staged and his --skip stay; the push gate runs first
-  assert.equal(repo.read('.husky/pre-commit'), 'npx lint-staged\nnode .claude/kit/kit.mjs secrets\nnode .claude/kit/kit.mjs learned\nnode .claude/kit/kit.mjs deps --staged\n');
+  assert.equal(repo.read('.husky/pre-commit'), 'npx lint-staged\nnode .claude/kit/kit.mjs secrets\nnode .claude/kit/kit.mjs learned\nnode .claude/kit/kit.mjs deps --staged\nnode .claude/kit/kit.mjs data --staged\n');
   assert.equal(repo.read('.husky/pre-push'), 'node .claude/kit/kit.mjs push-gate\nnode .claude/kit/kit.mjs check --skip build\n');
   assert.equal(repo.read('.husky/post-commit'), 'node .claude/kit/kit.mjs trash --empty --quiet || true\n');
   // settings: .js kit hooks replaced by the .mjs ones, Kim's hook and allow rule kept, old node rules gone, push asks

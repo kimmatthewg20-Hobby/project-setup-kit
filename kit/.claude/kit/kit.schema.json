@@ -94,6 +94,18 @@
         "brewTaps": { "type": "array", "items": { "type": "string", "pattern": "^[\\w.-]+/[\\w.-]+$" } },
         "allowPackages": { "type": "array", "items": { "type": "string", "pattern": "^(npm|cargo|pypi|go):\\S+$" } }
       }
+    },
+    "data": {
+      "description": "kit.mjs data: RLS on new tables, no server secrets in client code, read-only database MCP servers, prod DATABASE_URL warning.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rls": { "enum": ["required", "off"] },
+        "rlsExemptSchemas": { "type": "array", "items": { "type": "string" } },
+        "clientPaths": { "type": "array", "items": { "type": "string" } },
+        "allowNames": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" } },
+        "prodHosts": { "type": "array", "items": { "type": "string", "pattern": "^.{3,}$" } }
+      }
     }
   }
 }

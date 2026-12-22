@@ -12,7 +12,8 @@ export const KIT_PREFIXES = ['.claude/kit/', '.claude/hooks/', '.claude/agents/'
 
 // The lines the kit's git hooks run (the installer writes them into .husky/ or .githooks/).
 export const GIT_HOOKS = {
-  'pre-commit': ['node .claude/kit/kit.mjs secrets', 'node .claude/kit/kit.mjs learned', 'node .claude/kit/kit.mjs deps --staged'],
+  // data --staged exits 0 at once in a repo with no Supabase, Neon or Postgres, so a database added later is covered too.
+  'pre-commit': ['node .claude/kit/kit.mjs secrets', 'node .claude/kit/kit.mjs learned', 'node .claude/kit/kit.mjs deps --staged', 'node .claude/kit/kit.mjs data --staged'],
   'commit-msg': ['node .claude/kit/kit.mjs identity "$1"', 'node .claude/kit/kit.mjs floor "$1"'],
   'pre-push': ['node .claude/kit/kit.mjs push-gate', 'node .claude/kit/kit.mjs check'],
   'post-commit': ['node .claude/kit/kit.mjs trash --empty --quiet || true'],

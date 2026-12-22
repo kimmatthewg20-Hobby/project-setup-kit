@@ -9,6 +9,7 @@ export const COMMANDS = {
   secrets: 'secret scan of the staged files (pre-commit)',
   identity: 'Kim is the only author; strip AI lines (commit-msg, CI --range)',
   deps: 'dependency safety check (<eco> <name>..., --staged, --list)',
+  data: 'Supabase/Neon/Postgres safety: RLS, client secrets, MCP read-only (--staged)',
   learned: 'learned checks (run, --add, --list)',
   mutate: 'mutation testing on the changed lines',
   run: '/deliver ticket state: start, next, red, green, fail, done, blocked, resume, log',
@@ -19,7 +20,7 @@ export const COMMANDS = {
   'install-tool': 'official toolchain installers (rustup, uv, bun, deno)',
   doctor: 'is the kit set up right? PASS / FIX lines with the command to run',
 };
-const PLANNED = ['data', 'smoke'];
+const PLANNED = ['smoke'];
 
 export async function dispatch([name, ...args]) {
   if (!name || name === '--help' || name === 'help') {

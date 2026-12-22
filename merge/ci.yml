@@ -30,6 +30,9 @@ jobs:
       - name: Learned checks (mistakes made twice)
         if: ${{ hashFiles('.claude/kit/kit.mjs') != '' }}
         run: node .claude/kit/kit.mjs learned
+      - name: Data safety (RLS on new tables, no server secrets in client code, read-only database MCP)
+        if: ${{ hashFiles('.claude/kit/kit.mjs') != '' }}
+        run: node .claude/kit/kit.mjs data
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 10
