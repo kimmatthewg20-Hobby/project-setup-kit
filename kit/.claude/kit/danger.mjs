@@ -5,7 +5,7 @@ const LOCAL_HOST = /^(localhost|127(\.\d+){3}|\[?::1\]?|0\.0\.0\.0|host\.docker\
 const DB_ARGS = /\$\{?\w*(URL|DSN|HOST|DATABASE|CONN)\w*|(?:postgres(?:ql)?|mysql|mariadb):\/\/(?:[^@\s'"/]*@)?([^:/\s'"?]+)|(?:^|\s)(?:-h\s*|--host[=\s]+|PGHOST=)['"]?([^\s'"]+)/gi;
 const ghWrites = args => {
   const pos = args.split(/\s+/).filter(a => a && !a.startsWith('-')), [group = '', sub = ''] = pos;
-  if (group === 'api') return /(^|\s)(-X\s*|--method[=\s]+)(?!GET\b)\w/i.test(args) || /(^|\s)(-[fF]\S*|--field|--raw-field|--input)(?=[\s=]|$)/.test(args);
+  if (group === 'api') return /(^|\s)(-X\s*|--method[=\s]+)(?!GET(\s|$))\S/i.test(args) || /(^|\s)(-[fF]\S*|--field|--raw-field|--input)(?=[\s=]|$)/.test(args);
   return (group === 'auth' && /(^|\s)(--show-token|-t)(\s|$)/.test(args))
     || (pos.length > 0 && !/^(search|browse|help|version|completion|status)$/.test(group) && !/^(view|list|ls|status|diff|checks|watch|download|clone)$/.test(sub));
 };
@@ -30,6 +30,8 @@ export const DANGER = [
     block: /^(\+\S+\s+)?(npm\s+)?(publish|unpublish|yank|owner|deprecate|dist-tag|upload|push)\b(?!.*--dry-run)/ },
   { id: 'gh-write', cli: /^gh$/, test: ghWrites,
     what: 'gh writing to GitHub (read-only here: view, list, status, diff, checks, api GET). No PRs in this workflow; push with git after Kim\'s "I authorize"' },
+  { id: 'rustup-run', cli: /^rustup$/, what: 'rustup running a program or adding a toolchain from a path (it runs outside the sandbox: only component, target and toolchain install, update and show here)',
+    allow: /^(component\s+(add|list)|target\s+(add|list)|toolchain\s+(install|list)|update|show|--version|-V|which)(\s|$)/ },
   { id: 'docker', cli: /^(docker|podman|docker-compose|nerdctl)$/, allow: /^(compose\s+)?(ps|images|version|info|logs|inspect|stats|top)(\s|$)/,
     what: 'docker (it runs outside the sandbox with Kim\'s access; local Supabase is `supabase start`)' },
   { id: 'live-api', cli: /^(curl|wget|http|https|xh)$/, what: 'writing to a hosting, database or GitHub API',

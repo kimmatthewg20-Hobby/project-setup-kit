@@ -173,6 +173,12 @@ export function installRisk({ segs, raw, text, root = '.', canPush = false, now 
       || /\b(?:ba|z|da|k)?sh\b[^;&|\n]*(?:<\(\s*|\$\(\s*|`\s*)(?:curl|wget)\b/.test(text)
       || /\b(iex|Invoke-Expression)\b[^\n]*\b(irm|iwr|Invoke-RestMethod|Invoke-WebRequest|curl|wget)\b/i.test(text))
       no('curl-pipe-sh', 'running a downloaded script (curl | sh). Official installers: `node .claude/kit/kit.mjs install-tool <rustup|uv|bun|deno>`; anything else through its package manager.');
+    for (const [, f] of text.matchAll(/\b(?:curl|wget)\b[^;&|\n]*?\s(?:-o|-O|--output(?:-document)?)[=\s]*['"]?([^\s'";&|]+)/g)) { // curl -o x.sh && sh x.sh
+      const e = f.replace(/^\.\//, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (new RegExp(`(\\b((ba|z|da|k)?sh|python3?|node|perl|ruby|bun|deno|source)\\s+|(^|[\\s;&|])\\.\\s+|(^|[\\s;&|])\\.\\/)['"]?(\\.\\/)?${e}(?![\\w.-])`).test(text))
+        no('curl-pipe-sh', 'downloading a script and running it. Official installers: `node .claude/kit/kit.mjs install-tool <rustup|uv|bun|deno>`.');
+    }
+    if (/\bdeno\s+(run|install|compile|eval)\b[^;&|\n]*\shttps?:\/\//.test(text)) no('curl-pipe-sh', 'deno running code from a URL. Download it into the repo where it can be read, or use the package manager.');
     const kitCfg = readJson(join(root, '.claude/kit.json')).install || {};
     const taps = new Set(['homebrew/core', 'homebrew/cask', 'supabase/tap', ...(kitCfg.brewTaps || [])].map(t => String(t).toLowerCase()));
     for (const s of raw)
@@ -234,7 +240,7 @@ export function installRisk({ segs, raw, text, root = '.', canPush = false, now 
         if (m[1] === 'install' && (/\s--path\b/.test(` ${m[2]}`) || positional(m[2]).some(a => LOCAL.test(a)))) no('global-install', GLOBAL);
         installs.push({ eco: 'cargo', specs: positional(m[2]).map(a => ({ name: a.split('@')[0] })) });
       } else if ((m = s.match(/^(?:(?:python3?\s+-m\s+)?pip3?\s+install|uv\s+pip\s+install|uv\s+add|uv\s+tool\s+(?:install|run)|pipx\s+(?:install|run)|poetry\s+add|pdm\s+add)\b(.*)$/))) {
-        const specs = positional(m[1]).map(pyName);
+        const specs = [...positional(m[1]), ...flagValues(m[1], /^(?:-e|--editable)(=(.*))?$/)].map(pyName);
         if (/^(uv\s+tool|pipx)\s+install\b/.test(s) && specs.some(x => x.local)) no('global-install', GLOBAL);
         installs.push({ eco: 'pypi', specs });
       } else if ((m = s.match(/^uvx\b(.*)$/))) {

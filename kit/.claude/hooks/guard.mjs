@@ -9,7 +9,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import * as unlock from './unlock.mjs';
-import { KIT_PREFIXES, readJson as readJsonAt, words, unq } from '../kit/lib.mjs';
+import { KIT_PREFIXES, readJson as readJsonAt, words, unq, holdsKit } from '../kit/lib.mjs';
 import { DANGER } from '../kit/danger.mjs';
 import { installRisk } from '../kit/cmd/deps.mjs';
 
@@ -82,8 +82,29 @@ const unwrap = seg => {
 };
 // The wrappers the ask rule on `git push` sees through (Claude Code strips these before it matches Bash rules).
 const NATIVE_WRAP = /^(?:\S+=\S*\s+|(?:timeout(?:\s+-\S+)*\s+\S+|time|nice(?:\s+-n\s*\S+|\s+-\S+)*|nohup|stdbuf(?:\s+-\S+)*|command|builtin)\s+)/;
+// Shell words with their quotes, and top-level command segments (quotes and $(...) kept whole).
+const qwords = s => s.match(/(?:[^\s'"`\\]|\\.|'[^']*'?|"(?:[^"\\]|\\.)*"?|`[^`]*`?)+/g) || [];
+const topSegs = t => {
+  const out = []; let cur = '', q = '', depth = 0;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (q) { cur += ch; if (ch === '\\' && q === '"') cur += t[++i] || ''; else if (ch === q) q = ''; continue; }
+    if (ch === '\\') { cur += ch + (t[++i] || ''); continue; }
+    if (/['"`]/.test(ch)) q = ch;
+    else if (ch === '(' && t[i - 1] === '$') depth++;
+    else if (ch === ')' && depth) depth--;
+    else if (!depth && /[;&|\n]/.test(ch)) { out.push(cur.trim()); cur = ''; continue; }
+    cur += ch;
+  }
+  return [...out, cur.trim()].filter(Boolean);
+};
 const split0 = s => s.split(/\|\||&&|[;|\n`]|\$\(/).map(x => x.replace(/^[({\s]+/, '').replace(/[)}\s&]+$/, '').trim()).filter(Boolean);
 const RUNNER = /^(?:(?:npx|bunx|pnpx)(?:\s+-\S+)*\s+|(?:pnpm|yarn|npm)\s+(?:dlx|exec|x)\s+(?:--\s+)?|bun\s+x\s+)/;
+// The program a segment runs once runners are taken off: npx/pnpm dlx/bunx/corepack, and `pnpm|yarn|bun <cli>` (their bin form).
+const bin = x => {
+  const t = x.replace(/^corepack\s+/, '').replace(RUNNER, ''), m = t.match(/^(?:pnpm|yarn|bun)\s+(?=(\S+))/);
+  return m && DANGER.some(d => d.cli.test(m[1]) && d.id !== 'publish') ? t.slice(m[0].length) : t;
+};
 const INTERP = /^(?:node|nodejs|python[\d.]*|ruby|perl|bun|deno|tsx|ts-node|php|(?:ba|z|da|k)?sh)$/;
 const WRITES = /writeFile|appendFile|rename|rmSync|\brm\(|unlink|copyFile|cpSync|createWriteStream|symlink|truncate|chmod|\.write\(|write_text|write_bytes|shutil\.|os\.(remove|replace|rename|unlink)|open\([^)]*['"][wax]\+?b?['"]|\bmv\b|\bcp\b|\btee\b|>{1,2}/;
 const WRITE_CALL = /(?:writeFile|appendFile|rmSync|\brm|unlink|rename|copyFile|cpSync|\bcp|createWriteStream|symlink|truncate|chmod|\bopen|write_text|write_bytes|os\.(?:remove|replace|rename|unlink)|shutil\.\w+|\bPath)(?:Sync)?\s*\(([^;\n]{0,300})/g;
@@ -103,23 +124,45 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
   const canEdit = canPush || canSetup;
 
   // Protected: the kit's folders (lib.mjs KIT_PREFIXES; a web app's own verify-<app> skill stays writable), settings, state,
-  // git hooks, CI, review rules, root CLAUDE.md, and a run's run.json (only run.mjs writes it). Case-insensitive, as macOS is.
+  // git hooks, CI, review rules, root CLAUDE.md, .claude/loop.md (a bare /loop's prompt), and a run's run.json (only run.mjs
+  // writes it). Case-insensitive, as macOS is.
   const kitDirs = KIT_PREFIXES.filter(p => p !== '.claude/skills/').map(p => new RegExp(`(^|/)${p.slice(0, -1).replace(/\./g, '\\.')}(/|$)`, 'i'));
   const PROTECTED = [...kitDirs, /(^|\/)\.claude\/settings(\.local)?\.json$/i, /(^|\/)\.claude\/state(\/|$)/i,
-    /(^|\/)\.claude\/(identity|git|kit|learned-checks)\.json$/i, /(^|\/)\.(husky|githooks)(\/|$)/i, /(^|\/)REVIEW\.md$/i,
+    /(^|\/)\.claude\/(identity|git|kit|learned-checks)\.json$/i, /^(\.\/)?\.claude\/loop\.md$/i, /(^|\/)\.(husky|githooks)(\/|$)/i, /(^|\/)REVIEW\.md$/i,
     /^(\.\/)?(CLAUDE\.md|skills-lock\.json)$/i, /(^|\/)\.github\/workflows(\/|$)/i,
     /(^|\/)\.scratch\/.+\/run\.json$/i, /(^|\/)\.claude\/skills(\/(?!verify-(?!ticket(\/|$))[^/]+)|$)/i,
     /(^|\/)\.claude\/worktrees\/[^/]+\/(CLAUDE\.md|skills-lock\.json)$/i];
   const rootSlash = path.resolve(root).replace(/\\/g, '/').replace(/\/?$/, '/');
-  const norm = p => {
-    const s = String(p).replace(/\\/g, '/').replace(/^['"]|['"]$/g, '');
-    return s.toLowerCase().startsWith(rootSlash.toLowerCase()) ? s.slice(rootSlash.length) : s;
+  const norm = p => { // as the shell sees it: quotes off, ./ // and .. folded, relative to the repo
+    let s = String(p).replace(/\\/g, '/').replace(/^['"]|['"]$/g, '');
+    if (s.toLowerCase().startsWith(rootSlash.toLowerCase())) s = s.slice(rootSlash.length);
+    if (/^~|[$`]/.test(s)) return s;
+    const r = path.relative(root, path.resolve(root, s)).replace(/\\/g, '/');
+    return r.startsWith('../') || r === '..' || path.isAbsolute(r) ? s : r;
   };
   const isProtected = p => PROTECTED.some(re => re.test(norm(p)));
+  // A shell word as the paths it names: braces and globs expanded against the repo (bash rules: * skips dot names).
+  const braces = (t, n = 0) => { const m = n < 6 && t.match(/^(.*?)\{([^{}]*,[^{}]*)\}(.*)$/); return m ? m[2].split(',').flatMap(x => braces(m[1] + x + m[3], n + 1)) : [t]; };
+  const segRe = g => new RegExp(`^${g.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.').replace(/\[!/g, '[^')}$`, 'i');
+  const expand = word => braces(unq(String(word))).flatMap(a => {
+    if (!/[*?[]/.test(a) || /^~|[$`]/.test(a)) return [norm(a)];
+    let found = [''];
+    for (const g of norm(a).split('/')) {
+      found = found.flatMap(d => {
+        if (!/[*?[]/.test(g)) return [d ? `${d}/${g}` : g];
+        let names = [];
+        try { names = fs.readdirSync(path.resolve(root, d || '.')); } catch {}
+        return names.filter(n => segRe(g).test(n) && (g.startsWith('.') || !n.startsWith('.'))).map(n => (d ? `${d}/${n}` : n));
+      });
+    }
+    return [norm(a), ...found];
+  });
+  const covers = p => isProtected(p) || holdsKit(norm(p)); // is or holds a kit file (for deletes and moves)
   const isGitignore = p => /^(\.\/)?\.gitignore$/i.test(norm(p));
   const keyMsg = 'the kit\'s unlock key or signed unlocks (~/.config/project-setup-kit). Only the prompt hook uses them.';
 
-  // Tools that carry a prompt or a message (scheduled tasks, wake-ups, messages to sessions): never the unlock words.
+  if (tool === 'PowerShell') no('powershell', 'the PowerShell tool (the kit turns it off: its commands would skip these checks). Use Bash (Git Bash on Windows).');
+  // Tools that carry a prompt or a message (scheduled tasks, wake-ups, messages to sessions, subagents): never the unlock words.
   if (tool !== 'Bash' && !FILE_TOOLS.test(tool)) {
     if (strings(ti).some(s => UNLOCK_WORDS.test(s)))
       no('prompt-unlock', `a scheduled or relayed prompt that says "I authorize" or starts /project-setup (${tool}). Only Kim's own typed message unlocks.`);
@@ -165,6 +208,12 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
         no('gitignore-keep', `removing a .gitignore line that keeps secrets or kit state out of git (${KEEP.join(', ')}). ${LOCKED}`);
     }
     if (p && isProtected(p) && !canEdit) no('protected-file', `editing a protected file (${p}). ${LOCKED}`);
+    if (/(^|\/)\.claude\/skills\/[^/]+\/SKILL\.md$/i.test(rel) && !canEdit) { // frontmatter hooks and tools run outside the guard
+      const fm = ((after() ?? '---\nhooks:\n---').match(/^---\r?\n([\s\S]*?)\r?\n---/) || [])[1] || '';
+      const tools = (fm.match(/^allowed-tools\s*:(.*(?:\r?\n[ \t]+-.*)*)/m) || [])[1] || '';
+      if (/^\s*hooks\s*:/m.test(fm) || (tools.match(/\w+\([^)]*\)|\w[\w-]*/g) || []).some(t => !/^(Read|Grep|Glob|Bash\(node \.claude\/skills\/verify-[\w-]+\/[\w./ *-]*\))$/.test(t)))
+        no('skill-hooks', `a skill whose frontmatter has hooks or allowed-tools beyond Read, Grep, Glob and Bash(node .claude/skills/verify-<app>/...). ${LOCKED}`);
+    }
     if (/(^|\/)(\.scratch\/.+\/run|\.claude\/state\/active-run)\.json$/i.test(norm(p))) no('protected-file', `editing ${p}: only node .claude/kit/kit.mjs run writes it.`);
     const body = String(ti.content || ti.new_string || ti.new_source || '');
     if (/(^|\/)(\.npmrc|\.yarnrc(\.yml)?|\.pnpmrc|bunfig\.toml|pip\.(conf|ini)|uv\.toml|\.cargo\/config(\.toml)?)$/.test(String(p).replace(/\\/g, '/'))
@@ -182,8 +231,9 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
       no('git-push-form', `${where} runs git push. Push with a plain \`git push\` command after Kim's "I authorize", so his approval click shows it.`);
     if (canEdit || !WRITES.test(code)) return;
     const joined = code.replace(/['"`]\s*(?:,|\+)\s*['"`]/g, '/'); // path.join('.claude', 'state') -> '.claude/state'
+    const glued = code.replace(/['"`]\s*\+\s*['"`]/g, '').replace(/['"`]\s*,\s*['"`]/g, '/'); // ['.cla'+'ude','hooks'] too
     const places = [];
-    for (const t of [code, joined]) {
+    for (const t of [code, joined, glued]) {
       for (const m of t.matchAll(WRITE_CALL)) places.push(m[1]);
       for (const m of t.matchAll(/(?:=|\[|,)\s*(['"`][^'"`\n]{1,300}['"`])/g)) places.push(m[1]);
     }
@@ -197,7 +247,7 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
     if (depth > 3) no('nested', 'a command nested more than three levels deep. Run it as one plain command.');
     if (UNLOCK_PATH.test(cmd)) no('unlock-key', keyMsg);
     // Shell quoting that only hides a word (git "push", --"force", g''it, gi\t) is undone first: the shell runs the plain word.
-    const noHeredoc = cmd.replace(HEREDOC, '<<HEREDOC').replace(/(\w)(''|"")(?=\w)/g, '$1').replace(/(['"])([\w@%+=:,./-]+)\1/g, '$2');
+    const noHeredoc = cmd.replace(HEREDOC, '<<HEREDOC').replace(/\$'([\w@%+=:,./-]+)'/g, '$1').replace(/(\w)(''|"")(?=\w)/g, '$1').replace(/(['"])([\w@%+=:,./-]+)\1/g, '$2');
     const bare = noHeredoc.replace(/'[^']*'/g, "''").replace(/"(?:[^"\\]|\\.)*"/g, '""').replace(/\\(?=[A-Za-z])/g, '');
     const raw = split0(bare), segs = raw.map(unwrap).filter(Boolean); // quoted text emptied: words and flags
     const fullRaw = split0(noHeredoc), full = fullRaw.map(unwrap).filter(Boolean); // quoted text kept: paths and values
@@ -218,10 +268,28 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
     }
     for (const inner of innerCommands(noHeredoc)) checkBash(inner, depth + 1);
     if (segs.some(x => /^(\$|''|"")/.test(x))) no('indirect-command', 'a command named through a variable or quotes hides it from the guard. Write the command itself.');
-    const scripts = readJson('package.json').scripts || {}; // npm run deploy runs what package.json says: check that too
-    if (depth < 2) for (const x of segs) {
-      const m = x.match(/^(?:npm|pnpm|yarn|bun)\s+(?:run(?:-script)?\s+)?([\w:.-]+)/);
-      if (m) for (const n of [`pre${m[1]}`, m[1], `post${m[1]}`]) if (typeof scripts[n] === 'string') checkBash(scripts[n], depth + 1);
+    // npm run deploy runs what package.json says: check that too. Options are skipped, a name may hold any character, node --run
+    // counts, install/ci/add check the lifecycle scripts, --prefix/-C/--dir/--cwd pick the folder, a workspace flag every workspace.
+    if (depth < 2) for (const x of fullRaw.map(unwrap)) {
+      const w = qwords(x).map(unq), dirs = [], pos = [];
+      if (!/^(npm|pnpm|yarn|bun)$/.test(w[0]) && !(w[0] === 'node' && w.some(a => /^--run(=|$)/.test(a)))) continue;
+      let ws = false;
+      for (let i = 1; i < w.length && w[i] !== '--'; i++) {
+        const [f, v] = w[i].split(/=(.*)/);
+        if (/^(--prefix|-C|--dir|--cwd)$/.test(f)) dirs.push(v ?? w[++i]);
+        else if (/^(--workspace|--filter|-F)$|^-w$/.test(f)) { ws = true; if (v === undefined && (f !== '-w' || w[0] === 'npm')) i++; }
+        else if (f === '--run') pos.push('run', v ?? w[++i]);
+        else if (!f.startsWith('-')) pos.push(w[i]);
+      }
+      const sub = pos[0] ?? (w[0] === 'yarn' ? 'install' : ''), name = /^(run|run-script|rum|urn)$/.test(sub) ? pos[1] || '' : sub;
+      const todo = /^(i|in|install|isntall|ci|add|it|install-test)$/.test(sub) ? ['preinstall', 'install', 'postinstall', 'prepublish', 'preprepare', 'prepare', 'postprepare'] : [`pre${name}`, name, `post${name}`];
+      const pj = readJson('package.json'), roots = dirs.length ? dirs : ['.'];
+      if (ws) {
+        let pats = [].concat(pj.workspaces?.packages || pj.workspaces || []);
+        try { pats = pats.concat([...fs.readFileSync(path.join(root, 'pnpm-workspace.yaml'), 'utf8').matchAll(/^\s*-\s*['"]?([^'"\n#]+)/gm)].map(m => m[1].trim())); } catch {}
+        for (const p of pats) if (typeof p === 'string') roots.push(...expand(p));
+      }
+      for (const d of roots) for (const n of todo) { const body = (readJson(path.join(d, 'package.json')).scripts || {})[n]; if (typeof body === 'string') checkBash(body, depth + 1); }
     }
 
     // 1) Never allowed, whatever Kim said.
@@ -262,14 +330,32 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
 
     // Live systems, publishing, gh writes and docker (danger.mjs); rm of / or ~.
     for (const s of segs) {
-      const w = words(s.replace(RUNNER, ''));
+      const w = words(bin(s));
       const prog = (w[0] || '').replace(/(.)@.*$/, '$1').split('/').pop(), args = w.slice(1).join(' ');
-      const fullSeg = fullRaw.find(f => unwrap(f).replace(RUNNER, '').startsWith(w[0] || '\0')) || s;
+      const fullSeg = fullRaw.find(f => bin(unwrap(f)).startsWith(w[0] || '\0')) || s;
       for (const d of DANGER) {
         if (!d.cli.test(prog) || /^(--help|-h|--version|-V)$/.test(args)) continue;
         if ((d.allow && !d.allow.test(args)) || (d.block && d.block.test(args)) || (d.test && d.test(args, fullSeg))) no(d.id, `${d.what}. Kim does this himself.`);
       }
       if (/^rm\s+-\w*r\w*\s+(\/|~\/?|\$HOME\/?)(\s|$)/.test(s)) no('rm-root', 'deleting the root or home folder.');
+    }
+    // A variable, $(...) or backticks where a guarded program takes its subcommand or an option hide what runs (R=reset; git $R
+    // --hard; gh api -X "$M"). Message values (-m "$(cat <<EOF...)") and read-only git commands may use them.
+    for (const seg of new Set([...topSegs(noHeredoc), ...fullRaw])) {
+      const u = unwrap(seg), w = qwords(bin(u)), prog = unq(w[0] || '').split('/').pop();
+      const hidden = t => /[$`]/.test(t.replace(/'[^']*'/g, '')), varw = t => /^"?[$`]/.test(t) || (t.startsWith('-') && hidden(t));
+      const pos = w.slice(1).filter(t => !t.startsWith('-'));
+      const free = (i, msg) => msg.test(w[i - 1] || '') || new RegExp(`^(${msg.source.slice(2, -2)})=?["$\`]`).test(w[i]);
+      let bad = bin(u) !== u && hidden(w[0] || ''); // npx "$T": the program itself
+      if (prog === 'git') {
+        const i = w.findIndex((t, k) => k > 0 && !t.startsWith('-') && !GLOBAL_VAL.test(w[k - 1]));
+        bad = i > 0 && (hidden(w[i]) || (!/^(diff|log|show|status|rev-parse|merge-base|ls-files|ls-tree|blame|cat-file|rev-list|describe|grep|shortlog|show-ref|for-each-ref)$/.test(w[i])
+          && w.some((t, k) => k > i && varw(t) && !free(k, /^(-[a-zA-Z]*[mFbBc]|--(message|file|format|pretty|grep|author|since|until))$/))));
+      } else if (prog === 'gh') bad ||= hidden(pos[0] || '') || (pos[0] === 'api' ? varw : hidden)(pos[1] || '') || w.some((t, k) => (t.startsWith('-') || /^(-X|--method)$/.test(w[k - 1])) && hidden(t));
+      else if (/^(npm|pnpm|yarn|bun|cargo|uv|pip3?|poetry|go|rustup)$/.test(prog)) bad ||= hidden(pos[0] || '') || w.some(t => t.startsWith('-') && hidden(t)) || (/^(run|run-script|exec|x|dlx|tool)$/.test(pos[0]) && hidden(pos[1] || ''));
+      else if (DANGER.some(d => d.cli.test(prog) && !d.test)) bad ||= w.slice(1).some(varw);
+      else if (DANGER.some(d => d.cli.test(prog))) bad ||= w.some((t, k) => /^(-X|--request|--method)$/.test(w[k - 1] || '') ? hidden(t) : /^(-X|--request|--method)./.test(t) && hidden(t));
+      if (bad) no('indirect-command', `a variable, $(...) or backticks in the subcommand or an option of ${prog} hide what runs. Write the words themselves.`);
     }
 
     // 2) Secrets: no .env reads, no printing secret variables, no environment dumps.
@@ -312,36 +398,60 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
       }
     }
 
-    // 4) Protected files: block shell commands that WRITE them (reading is always fine).
+    // 4) Protected files: block shell commands that WRITE them (reading is always fine). Globs and braces are expanded, a target
+    //    directory (-t, cp/mv into a folder, tar -C, unzip -d) counts by what lands in it, and a patch by the files it changes.
+    //    A skill's SKILL.md is written with the Write tool only (its frontmatter can carry hooks).
     if (!canEdit) {
       const fail = f => no('protected-file', `changing a protected toolkit file from the shell (${f}). ${LOCKED}`);
       const IGN = '.gitignore (append with >> without ! lines, or use the Edit tool)';
+      const P = a => expand(a).some(x => isProtected(x) || /(^|\/)\.claude\/skills\/[^/]+\/SKILL\.md$/i.test(x));
+      const C = a => expand(a).some(covers);
       if (/(^|[\s'"/])tools\/(install|kit)\.mjs\b/.test(noHeredoc) && !/\s--(dry-run|check)\b|tools\/kit\.mjs\s+doctor\b/.test(noHeredoc)) no('protected-file', `running the kit installer outside /project-setup. ${LOCKED}`);
       for (const m of noHeredoc.matchAll(/(?:^|[^<>\d&])(?:&|\d)?(>{1,2})\|?\s*(?!&)(['"]?)([^\s;&|'"<>]+)\2/g)) {
-        if (isProtected(m[3])) fail(m[3]);
+        if (P(m[3])) fail(m[3]);
         if (isGitignore(m[3]) && (m[1] === '>' || /!/.test(cmd))) fail(IGN);
       }
-      const writesAny = /(^|[^<>&\d=])>{1,2}(?!&)|\b(tee|cp|mv|ln|install|rsync|touch|truncate|chmod|chown|dd|unlink|rm|shred)\b|\s-[a-zA-Z]*i(\s|$)|writeFile|appendFile|\.write\(/.test(noHeredoc);
+      const writesAny = /(^|[^<>&\d=])>{1,2}(?!&)|\b(tee|cp|mv|ln|install|rsync|touch|truncate|chmod|chown|dd|unlink|rm|rmdir|shred|tar|unzip|patch)\b|\s-[a-zA-Z]*i(\s|$)|writeFile|appendFile|\.write\(/.test(noHeredoc);
+      const patchFiles = (w, s) => { // the files a patch changes; null = the patch could not be read
+        const files = w.filter((a, i) => i > (w[0] === 'git' ? 1 : 0) && !a.startsWith('-') && (w[i - 1] === '<' || w[i - 1] === '-i' || w[0] === 'git' || i === w.length - 1) && a !== '<').map(unq);
+        const texts = [...files.map(f => { try { return fs.readFileSync(path.resolve(root, f), 'utf8'); } catch { return null; } }), ...[...cmd.matchAll(HEREDOC)].map(h => h[3])].filter(t => t !== null);
+        if (!texts.length || (files.length && texts.length < files.length && !/<</.test(s))) return null;
+        return texts.flatMap(t => [...t.matchAll(/^(?:(?:\+\+\+|---)\s+|rename to |diff --git a\/\S+ b\/)(?:[ab]\/)?([^\s\t]+)/gm)].map(m => m[1])).filter(f => f !== '/dev/null');
+      };
       for (const s of full) {
         const cd = s.match(/^(?:cd|pushd)\s+(['"]?)(.+?)\1$/);
-        if (cd && writesAny && /(^|\/)(\.claude|\.husky|\.githooks)(\/|$)/.test(cd[2].replace(/\\/g, '/').replace(/\/+$/, ''))) fail(`${cd[2]} (cd into a kit folder, then write)`);
+        if (cd && writesAny && /(^|\/)(\.claude|\.husky|\.githooks)(\/|$)/.test(norm(cd[2]))) fail(`${cd[2]} (cd into a kit folder, then write)`);
         const w = words(s.replace(/^(sudo\s+|\S+=\S*\s+)*/, '')), [c] = w;
-        const args = w.slice(1).filter(a => !a.startsWith('-')), last = args[args.length - 1];
+        let tdir = '';
+        const args = [];
+        for (let i = 1; i < w.length; i++) {
+          if (/^(cp|mv|install|ln)$/.test(c) && /^(-[a-zA-Z]*t|--target-directory)$/.test(w[i])) tdir = w[++i] || '';
+          else if (/^--target-directory=/.test(w[i])) tdir = w[i].slice(19);
+          else if (!w[i].startsWith('-')) args.push(w[i]);
+        }
+        const dest = tdir || (args.length >= 2 ? args[args.length - 1] : ''), srcs = tdir ? args : args.slice(0, -1);
+        const into = () => dest && (P(dest) || srcs.some(x => C(`${unq(dest)}/${path.basename(unq(x))}`) || (/\/\.?$/.test(unq(x)) && C(dest))));
         const trash = c === 'node' && /(^|\/)\.claude\/kit\/kit\.mjs$/.test(w[1] || '') && w[2] === 'trash';
         const inPlace = (c === 'sed' || c === 'perl') && w.some(a => /^-[a-zA-Z]*i/.test(a));
-        const gitW = c === 'git' && /^(checkout|restore|rm|mv|apply)$/.test(w[1] || '');
+        const gitW = c === 'git' && /^(checkout|restore|rm|mv)$/.test(w[1] || '');
+        const tarX = (c === 'tar' && (/^-?[a-zA-Z]*x/.test(w[1] || '') || w.includes('--extract') || w.includes('-x'))) || c === 'unzip';
         const of = c === 'dd' ? (w.find(a => a.startsWith('of=')) || '').slice(3) : '';
-        const hit = /^(rm|unlink|truncate|touch|chmod|chown|shred|tee|ln|mv)$/.test(c) || inPlace ? args.find(isProtected)
-          : /^(cp|install|rsync)$/.test(c) && args.length >= 2 && isProtected(last) ? last
-            : gitW ? args.slice(1).find(isProtected) : trash ? args.slice(2).find(isProtected) : of && isProtected(of) ? of : '';
+        const hit = /^(rm|rmdir|unlink|shred)$/.test(c) ? args.find(C) : c === 'mv' ? (srcs.find(C) || (into() && dest))
+          : /^(truncate|touch|chmod|chown|tee|ln)$/.test(c) || inPlace ? args.find(P) || (c === 'ln' && into() && dest)
+            : /^(cp|install|rsync)$/.test(c) ? into() && dest : gitW ? args.slice(1).find(P) : trash ? args.slice(2).find(C)
+              : of && P(of) ? of : '';
         if (hit) fail(hit);
-        if (/^(node|python3?|ruby|perl|deno|bun)$/.test(c) && /\s(-e|-c|-p|--eval)\s/.test(` ${s} `)
-          && /(writeFile|appendFile|unlink|rmSync|renameSync|copyFile|createWriteStream|open\([^)]*['"][wa]\+?['"]|\.write\()/.test(s)) {
-          const target = s.split(/[\s'"`(),]+/).find(isProtected);
-          if (target) fail(target);
+        const out = w.find((a, i) => i && /^(-o|-O|--output|--output-document|--out-file)$/.test(w[i - 1])) || (w.find(a => /^(--output(-document)?=|-o[^-])/.test(a)) || '').replace(/^(--output(-document)?=|-o)/, '');
+        if (out && P(out)) fail(out); // curl -o, wget -O, git show --output=, sort -o
+        if (tarX) { const k = w.findIndex(a => /^(-C|--directory|-d)$/.test(a)), d = k > 0 ? w[k + 1] || '' : (w.find(a => /^--directory=/.test(a)) || '').slice(12); if (!d || C(d)) fail(`${d || 'the repo root'} (extract into a folder that holds no kit files, e.g. -C tmp/)`); }
+        if ((c === 'git' && w[1] === 'apply' && !w.some(a => /^--(stat|check|numstat|summary)$/.test(a))) || c === 'patch') {
+          const files = patchFiles(w, s);
+          if (!files) fail('a patch the guard cannot read (apply it from a file in the repo)');
+          const f = files.find(P);
+          if (f) fail(f);
         }
         if (args.some(isGitignore) && (/^(rm|unlink|truncate|shred|ln|mv|dd)$/.test(c) || (c === 'tee' && !w.includes('-a')) || inPlace
-          || (/^(cp|install|rsync)$/.test(c) && isGitignore(last)) || (c === 'git' && /^(checkout|restore|rm|mv)$/.test(w[1] || '')) || trash)) fail(IGN);
+          || (/^(cp|install|rsync)$/.test(c) && isGitignore(dest)) || (c === 'git' && /^(checkout|restore|rm|mv)$/.test(w[1] || '')) || trash)) fail(IGN);
       }
     }
 
