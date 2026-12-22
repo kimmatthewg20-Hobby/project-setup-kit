@@ -21,6 +21,7 @@ Small tier (`tiers.json`): T02 bug, T03 boundaries, T04 permissions (client-only
 
 It prints the plan and an estimate, then waits for `yes` (`--yes` skips). Each run: fresh repo in a temp folder, clean env (no `CLAUDE_CODE_REMOTE*`, `TZ=UTC`), `--permission-mode auto`; it stops at a usage limit with a partial summary.
 Kit arms run `/deliver .scratch/<T> normal`, plain gets the same files and a neutral prompt. Kit usage guard and budget are off, sandbox off, in both kit arms.
+Runs use `claude -p`, where Claude may wait for subagents on its own; in Kim's interactive sessions only the v7 settings (`CLAUDE_CODE_FORK_SUBAGENT=0`, background tasks off) make it wait, so the bench cannot show that difference.
 
 More options: `--timeout-min`, `--max-turns`, `--budget-usd`, `--matt-skills <dir>`, `--config-dir`, `--keep` (keep repos; rescore with `node bench/score.mjs <runDir>`).
 

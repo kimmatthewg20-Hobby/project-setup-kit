@@ -1,7 +1,7 @@
 // doctor: PASS on a fresh install, and the exact FIX line for each broken setup.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync, chmodSync, rmSync } from 'node:fs';
+import { writeFileSync, chmodSync, rmSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeRepo, tempDir, cleanEnv, KIT_REPO, KIM } from './helpers.mjs';
 
@@ -33,7 +33,7 @@ test('doctor: a fresh install passes, with INFO lines for Kim\'s own GitHub sett
   assert.doesNotMatch(r.stdout, /^FIX/m);
   for (const what of ['Node', 'Claude Code 2.1.400', 'kit files match the manifest', '.claude/kit.json valid', `git user.email = ${KIM.email}`,
     'git hooks in .githooks/ call the kit CLI', 'settings run the kit hooks', 'push asks Kim', 'worktrees start from HEAD', 'checks: lint, test',
-    'REVIEW.md present', '.gitignore has the kit block']) assert.match(r.stdout, new RegExp(`^PASS .*${what.replace(/[.*+?()[\]\\]/g, '\\$&')}`, 'm'), what);
+    'REVIEW.md present', '.gitignore has the kit block', 'hooks run here']) assert.match(r.stdout, new RegExp(`^PASS .*${what.replace(/[.*+?()[\]\\]/g, '\\$&')}`, 'm'), what);
   assert.match(r.stdout, /^INFO GitHub .*ruleset/m);
   assert.doesNotMatch(r.stdout, /^INFO Supabase/m);
   assert.match(r.stdout, /doctor: \d+ pass · 0 fix/);
@@ -62,7 +62,7 @@ test('doctor via tools/kit.mjs compares with the KIT version and says how to fix
 test('doctor: broken setups give the exact FIX command', () => {
   const repo = setup({ 'supabase/config.toml': '' });
   repo.write('.claude/skills/fix/SKILL.md', 'changed\n');
-  repo.write('.claude/kit.json', JSON.stringify({ version: JSON.parse(repo.read('.claude/kit.json')).version, usageGuard: { normalAt5h: 80 }, swarm: 'yes' }));
+  repo.write('.claude/kit.json', JSON.stringify({ version: JSON.parse(repo.read('.claude/kit.json')).version, usageGuard: { normalAt5h: 80 }, swarm: 'yes', checks: { tset: 'x' } }));
   repo.git('config', 'user.email', 'someone@else.dev');
   repo.git('config', '--unset', 'core.hooksPath');
   writeFileSync(repo.path('.githooks/pre-push'), 'node scripts/push-gate.mjs\n');
@@ -79,12 +79,13 @@ test('doctor: broken setups give the exact FIX command', () => {
     assert.ok(line, `no FIX line for ${re}\n${r.stdout}`);
     assert.ok(line.endsWith(`-> ${cmd}`), line);
   };
-  const UPDATE = 'node ~/.claude/skills/project-setup/tools/kit.mjs update .';
+  const UPDATE = '/project-setup update'; // what Kim types (the in-repo doctor does not know where the kit lives)
   fixLine(/Claude Code 2\.1\.100 is older/, 'claude update');
   fixLine(/1 kit file\(s\) missing or changed: \.claude\/skills\/fix\/SKILL\.md/, UPDATE);
   fixLine(/old v6 kit files left: scripts\/push-gate\.mjs/, UPDATE);
   fixLine(/kit\.json has v6 keys \(usageGuard\)/, UPDATE);
-  fixLine(/swarm: "yes" is string, expected boolean/, 'edit .claude/kit.json (it is protected: Kim edits it)');
+  fixLine(/swarm: "yes" is string, expected boolean/, 'set "swarm" in .claude/kit.json to a valid value, or delete it for the default (protected: Kim says "I authorize")');
+  fixLine(/checks\.tset: unknown key/, 'delete "checks.tset" from .claude/kit.json (protected: Kim says "I authorize")');
   fixLine(/git user\.email is "someone@else\.dev"/, `git config user.email "${KIM.email}"`);
   fixLine(/git hooks off/, 'git config core.hooksPath .githooks');
   fixLine(/git hooks: pre-push lacks push-gate, check/, UPDATE);
@@ -110,9 +111,10 @@ test('doctor: no identity, no hooks at all, a repo with no checks, and the Mac s
   const r = doctor(repo, '2.1.400', ['--platform', 'darwin']);
   assert.equal(r.rc, 1);
   assert.match(r.stdout, /^FIX  \.claude\/identity\.json missing .* -> \/project-setup \(it asks once\)$/m);
-  assert.match(r.stdout, /^FIX  git hooks not installed .* -> node .*update \.$/m);
-  assert.match(r.stdout, /^FIX  no format, lint, typecheck or test step/m);
-  assert.match(r.stdout, /^FIX  Mac sandbox: .* -> node .*update \. --sandbox$/m);
+  assert.match(r.stdout, /^FIX  git hooks not installed .* -> \/project-setup update$/m);
+  assert.match(r.stdout, /^FIX  no format, lint, typecheck or test step.* -> add "checks": \{"test": "<your test command>"\} to \.claude\/kit\.json/m);
+  assert.match(r.stdout, /^FIX  Mac sandbox: .* -> \/project-setup update$/m);
+  assert.doesNotMatch(r.stdout, /~\//, 'no ~ path in a FIX command');
   repo.cleanup();
 });
 
@@ -122,5 +124,29 @@ test('doctor: claude not on PATH and cloud sessions only skip the version check'
   assert.match(r.stdout, /^INFO Claude Code version: not checked in a cloud session$/m);
   const r2 = repo.kit(['doctor', '--platform', 'linux'], { env: cleanEnv({ PATH: '/usr/bin:/bin' }) });
   assert.match(r2.stdout, /^INFO Claude Code version: `claude` not found on PATH, not checked$/m);
+  repo.cleanup();
+});
+
+test('doctor: CLAUDE.md or a note naming a script that is gone (old v6 commands) is a FIX; a script that exists is fine', () => {
+  const repo = setup({ 'scripts/seed.mjs': '// mine\n' });
+  repo.write('CLAUDE.md', '# App\nall checks: node scripts/check.mjs · seed: node scripts/seed.mjs\n');
+  repo.write('.claude/memory/notes.md', 'ratchet (report only): node scripts/quality-ratchet.mjs --check\n');
+  const r = doctor(repo);
+  assert.equal(r.rc, 1);
+  assert.match(r.stdout, /^FIX  stale commands: CLAUDE\.md names scripts\/check\.mjs; \.claude\/memory\/notes\.md names scripts\/quality-ratchet\.mjs \(gone\) -> /m);
+  assert.doesNotMatch(r.stdout, /seed\.mjs/);
+  repo.write('CLAUDE.md', '# App\nall checks: node .claude/kit/kit.mjs check\n');
+  repo.write('.claude/memory/notes.md', 'x\n');
+  assert.doesNotMatch(doctor(repo).stdout, /stale commands/);
+  repo.cleanup();
+});
+
+test('doctor: CI with actions pinned by tag, no history secret scan or no data check (Supabase) is a FIX; the kit template passes', () => {
+  const repo = setup({ 'supabase/config.toml': '' });
+  repo.write('.github/workflows/ci.yml', 'jobs:\n  t:\n    steps:\n      - uses: actions/checkout@v4\n      - uses: ./.github/actions/mine\n      - run: npm test\n');
+  const r = doctor(repo);
+  assert.match(r.stdout, /^FIX  CI: actions not pinned by commit \(ci\.yml: actions\/checkout@v4\); no history secret scan; no data check -> .*merge\/ci\.yml/m);
+  repo.write('.github/workflows/ci.yml', readFileSync(join(KIT_REPO, 'merge/ci.yml'), 'utf8'));
+  assert.match(doctor(repo).stdout, /^PASS CI: actions pinned by commit, history secret scan, data check/m);
   repo.cleanup();
 });

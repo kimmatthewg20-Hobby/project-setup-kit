@@ -1,7 +1,7 @@
 ---
 paths:
-  - "app/**"
-  - "src/app/**"
+  - "app/**/*.{ts,tsx,js,jsx,mdx}"
+  - "src/app/**/*.{ts,tsx,js,jsx,mdx}"
   - "**/*.tsx"
   - "next.config.*"
   - "{src/,}middleware.{ts,js}"

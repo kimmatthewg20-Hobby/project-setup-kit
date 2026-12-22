@@ -30,6 +30,19 @@ test('run start: refuses while the smoke check is red, writes no run.json, and s
   repo.cleanup();
 });
 
+test('run start refused on another folder: the old run is no longer active, so later run commands cannot touch it', () => {
+  const repo = setup();
+  repo.run('start', '.scratch/f');
+  repo.write('package.json', pkg('node -e "process.exit(3)"'));
+  repo.write('.scratch/g/issues/01-x.md', ticket('01', 'Other'));
+  assert.equal(repo.run('start', '.scratch/g').rc, 1);
+  const r = repo.run('red', '01');
+  assert.equal(r.rc, 2, r.out);
+  assert.match(r.stdout, /no run here/);
+  assert.equal(repo.state().tickets[0].status, 'todo', ".scratch/f's ticket 01 untouched");
+  repo.cleanup();
+});
+
 test('run: start, next in number order with Blocked by, red/green/done, commit recorded, DONE', () => {
   const repo = setup();
   const s = repo.run('start', '.scratch/f');
@@ -58,7 +71,31 @@ test('run: start, next in number order with Blocked by, red/green/done, commit r
   repo.ticketCommit('02', 'Second');
   assert.equal(repo.run('done', '02', '--commit', 'HEAD~1').rc, 1, 'a commit of another ticket is refused');
   assert.match(repo.run('done', '02', '--commit', 'HEAD').stdout, /02 done \(/);
-  assert.equal(repo.run('next').stdout.trim(), 'DONE (2 done, 0 blocked)');
+  assert.match(repo.run('next').stdout, /^FINISH mutation \(DONE \(2 done, 0 blocked\)\): finish\.md step 1/);
+  repo.cleanup();
+});
+
+test('run finish: the finish steps are state; next names the first open one; save needs report.md; then DONE', () => {
+  const repo = setup({ tickets: { '01-a': ticket('01', 'First') } });
+  repo.run('start', '.scratch/f');
+  assert.equal(repo.run('finish', 'mutation').rc, 1, 'refused while a ticket is open');
+  repo.run('blocked', '01', '--why', 'needs a key');
+  assert.equal(repo.run('finish', 'nope').rc, 2);
+  for (const step of ['mutation', 'review', 'debt', 'codemap', 'learned', 'verify']) {
+    assert.match(repo.run('next').stdout, new RegExp(`^FINISH ${step} `));
+    assert.equal(repo.run('finish', step).rc, 0);
+  }
+  assert.match(repo.run('next').stdout, /^FINISH save/);
+  const s = repo.run('finish', 'save');
+  assert.equal(s.rc, 1);
+  assert.match(s.stdout, /report\.md is missing/);
+  repo.write('.scratch/f/report.md', '# Report\n');
+  assert.match(repo.run('finish', 'save').stdout, /DONE \(0 done, 1 blocked: 01\)/);
+  assert.equal(repo.run('next').stdout.trim(), 'DONE (0 done, 1 blocked: 01)');
+  // A compaction mid-finish: run status says which steps are done.
+  assert.match(repo.run('status').stdout, /finish: mutation review debt codemap learned verify save/);
+  repo.run('start', '.scratch/f');
+  assert.deepEqual(repo.state().finishDone, [], 'a finished run started again (blocked tickets retried) finishes again');
   repo.cleanup();
 });
 
@@ -72,7 +109,43 @@ test('run fail: fix rounds up to loops.fixRounds, then blocked (ticket file says
   assert.equal(repo.state().tickets[0].status, 'blocked');
   assert.match(repo.read('.scratch/f/issues/01-a.md'), /^Status: blocked \(2 fix rounds failed\)$/m);
   assert.equal(repo.run('red', '01').rc, 1, 'a blocked ticket cannot move');
-  assert.equal(repo.run('next').stdout.trim(), 'BLOCKED 02 waits on 01 (blocked)');
+  assert.match(repo.run('next').stdout, /^FINISH mutation \(BLOCKED 02 waits on 01 \(blocked\)\)/);
+  repo.cleanup();
+});
+
+test('run fail on a done ticket with no commit (a commit hook failed): a counted fix round, back to red, capped', () => {
+  const repo = setup({ kitJson: { loops: { fixRounds: 1 } } });
+  repo.run('start', '.scratch/f');
+  repo.run('red', '01'); repo.run('green', '01'); repo.run('done', '01', '--verified', 'check PASS');
+  const r = repo.run('fail', '01', '--why', 'pre-commit hook failed');
+  assert.equal(r.rc, 0, r.out);
+  assert.match(r.stdout, /01 fix round 1 of 1 \(pre-commit hook failed\)/);
+  assert.equal(repo.state().tickets[0].status, 'red');
+  const md = repo.read('.scratch/f/issues/01-a.md');
+  assert.doesNotMatch(md, /^Status: done|^Verified:/m, 'the ticket file no longer claims done');
+  repo.run('green', '01'); repo.run('done', '01');
+  assert.match(repo.run('fail', '01', '--why', 'hook again').stdout, /01 BLOCKED after 1 fix rounds/, 'the cap holds');
+  repo.cleanup();
+  const c = setup();
+  c.run('start', '.scratch/f');
+  c.run('red', '01'); c.run('green', '01'); c.run('done', '01');
+  c.ticketCommit('01', 'First');
+  c.run('next');
+  assert.equal(c.run('fail', '01').rc, 1, 'a committed ticket is not a fix round');
+  c.cleanup();
+});
+
+test('run fail: BLOCKED checkpoints the last attempt first, so its work really is kept', () => {
+  const repo = setup({ kitJson: { loops: { fixRounds: 1 } } });
+  repo.run('start', '.scratch/f');
+  repo.write('src/a.js', 'v1\n'); repo.run('red', '01');
+  repo.write('src/a.js', 'v2\n'); repo.run('fail', '01');
+  repo.write('src/a.js', 'v3\n'); repo.write('src/new.js', 'n\n');
+  const r = repo.run('fail', '01');
+  assert.match(r.stdout, /BLOCKED after 1 fix rounds \(its work is kept in refs\/kit\/wip\/01\)/);
+  assert.match(r.stdout, /trash/, 'says how to clear new untracked files too');
+  assert.equal(repo.git('show', 'refs/kit/wip/01:src/a.js').stdout, 'v3\n');
+  assert.equal(repo.git('show', 'refs/kit/wip/01:src/new.js').stdout, 'n\n');
   repo.cleanup();
 });
 
@@ -81,7 +154,7 @@ test('run blocked: needs a reason; a finished run started again retries blocked 
   repo.run('start', '.scratch/f');
   assert.equal(repo.run('blocked', '01').rc, 2);
   assert.match(repo.run('blocked', '01', '--why', 'needs a key').stdout, /01 blocked: needs a key/);
-  assert.equal(repo.run('next').stdout.trim(), 'DONE (0 done, 1 blocked: 01)');
+  assert.match(repo.run('next').stdout, /^FINISH mutation \(DONE \(0 done, 1 blocked: 01\)\)/);
   assert.match(repo.run('start', '.scratch/f').stdout, /resumed/);
   assert.equal(repo.state().tickets[0].status, 'todo');
   repo.cleanup();
@@ -203,6 +276,21 @@ test('run next --batch: swarm mode gives ready tickets only; a rate-limited work
   assert.match(repo.run('fail', '02', '--rate-limit').stdout, /no round counted.*normal mode/);
   assert.equal(repo.state().tickets[1].rounds, 0);
   assert.equal(repo.run('next', '--batch', '5').stdout.trim(), '02 B', 'normal mode: one ticket, the one in flight first');
+  assert.match(repo.run('start', '.scratch/f').stdout, /resumed .*mode normal/, 'a resume (the weekly job too) keeps the rate-limit fallback');
+  repo.cleanup();
+});
+
+test('run resume in swarm mode: every ticket in flight gets its locked check back, not only the last one', () => {
+  const repo = setup({ kitJson: { swarm: true }, tickets: { '01-a': ticket('01', 'A'), '02-b': ticket('02', 'B') } });
+  repo.run('start', '.scratch/f');
+  repo.write('test/a.test.js', 'a\n'); repo.write('test/b.test.js', 'b\n');
+  repo.run('red', '01', '--check', 'test/a.test.js'); repo.run('red', '02', '--check', 'test/b.test.js');
+  repo.write('test/a.test.js', 'weak\n'); repo.write('test/b.test.js', 'weak\n');
+  const r = repo.run('resume');
+  assert.match(r.stdout, /RESUME 02 B: red/);
+  assert.match(r.stdout, /Also in flight: 01 A \(red, test\/a\.test\.js restored\)/);
+  assert.equal(repo.read('test/a.test.js'), 'a\n');
+  assert.equal(repo.read('test/b.test.js'), 'b\n');
   repo.cleanup();
 });
 

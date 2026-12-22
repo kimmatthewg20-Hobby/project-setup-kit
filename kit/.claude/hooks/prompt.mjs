@@ -32,7 +32,7 @@ async function sessionLock(root, session, text, build) {
   const now = Date.now();
   const mine = readJson(mineFile) || { session, startedAt: now, warned: [] };
   const others = fs.readdirSync(dir).map(f => readJson(path.join(dir, f)) || {})
-    .filter(s => s.session && s.session !== session && now - (s.seenAt || 0) < 3 * 60 * 60 * 1000);
+    .filter(s => s.session && s.session !== session && now - (s.seenAt || 0) < unlock.LIFE.sessionMin * 60000);
   if (/\bgo anyway\b/i.test(text)) mine.goAnyway = true;
   const fresh = others.some(o => !(mine.warned || []).includes(o.session));
   let own = false; // this session's own /deliver run (auto-continue, weekly resume, /deliver <its folder>)
@@ -68,10 +68,11 @@ process.stdin.on('data', d => (raw += d)).on('end', async () => {
   const lines = [];
   const build = !!agArgs || BUILD.test(text);
   try { lines.push(await sessionLock(root, session, text, build)); } catch {}
+  try { lines.push((await import('../kit/cmd/run.mjs')).heard(root, session, text, build)); } catch {} // pause or resume the Stop hook
   if (agArgs) lines.push(`Autogrill (hook-confirmed: Kim's own message): run the feature skill in autogrill mode (feature skill > Autogrill) on: ${agArgs.replace(/\s+/g, ' ').slice(0, 400)}. Answer every grill and wayfinder question yourself, then build; never push.`);
   if ((authorize || setup) && !saved) lines.push(`Unlock NOT saved: ${unlock.baseDir()} could not be written, so pushes and protected edits stay blocked. Tell Kim in one line (check that folder's owner and permissions).`);
   if (authorize) lines.push('Kim authorized git push (no force) and protected-file edits for this message only.');
-  if (setup) lines.push('Protected toolkit files are unlocked for this /project-setup run (2 hours, this session). Never push during setup.');
+  if (setup) lines.push(`Protected toolkit files are unlocked for this /project-setup run (${unlock.LIFE.setupMin / 60} hours, this session). Never push during setup.`);
   const out = lines.filter(Boolean).join('\n');
   if (out) console.log(out);
 });

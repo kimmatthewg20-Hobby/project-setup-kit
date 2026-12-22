@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as unlock from './unlock.mjs';
+import { config } from '../kit/lib.mjs';
 
 let raw = '';
 process.stdin.on('data', d => (raw += d)).on('end', () => {
@@ -25,12 +26,12 @@ process.stdin.on('data', d => (raw += d)).on('end', () => {
   if (JSON.stringify(next) !== JSON.stringify(old)) try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(next)); } catch {}
 
   let kit = {};
-  try { kit = JSON.parse(fs.readFileSync(path.join(root, '.claude/kit.json'), 'utf8')); } catch {}
+  try { kit = config(root).value; } catch {} // defaults.json under the repo's kit.json
   const u = input.session_id ? unlock.read(root, String(input.session_id), { allowEnv: true }) : {};
   const live = (t, min) => typeof t === 'number' && Date.now() - t < min * 60000;
-  const parts = [(input.model && (input.model.display_name || input.model.id)) || 'Claude', kit.swarm === true ? `swarm ${kit.maxAgents || 5}` : 'normal'];
+  const parts = [(input.model && (input.model.display_name || input.model.id)) || 'Claude', kit.swarm === true ? `swarm ${kit.maxAgents}` : 'normal'];
   if (five !== null) parts.push(`5h ${five}%`);
   if (week !== null) parts.push(`7d ${week}%`);
-  if (live(u.authorizeAt, 30) || live(u.setupAt, 120)) parts.push('unlocked');
+  if (live(u.authorizeAt, unlock.LIFE.authorizeMin) || live(u.setupAt, unlock.LIFE.setupMin)) parts.push('unlocked');
   console.log(parts.join(' · '));
 });

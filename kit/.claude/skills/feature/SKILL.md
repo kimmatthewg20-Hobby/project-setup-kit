@@ -41,7 +41,7 @@ Everything lives in files (`Build:` and `Mode:` lines, `Status:` lines, `run.jso
 one line to Kim (`Paused: weekly limit, 14 of 30 tickets done. Resumes by itself at <time> while this session stays open, or type /feature continue <feature>.`), end the turn.
 The 5-hour limit needs nothing: Claude Code continues after the reset (desktop app: tick "Auto-continue when limits reset" once) and /deliver resumes the cut-off ticket.
 
-**Run cap** (automate and autogrill, not until done): `autogrill.maxSlices` and `autogrill.maxTickets` (kit.json, else defaults). Before a slice or feature whose tickets would pass it, stop cleanly;
+**Run cap** (automate and autogrill, not until done): `autogrill.maxSlices` and `autogrill.maxTickets` (kit.json, else defaults). Before a slice or feature whose tickets would pass it, stop cleanly (sliced: add a `Stopped: run cap` line under slices.md's header and commit it);
 The Final report says `run cap reached: /feature continue <feature>` (autogrill: send the same message again).
 
 ## Claude answering (automate after the grill, and autogrill)

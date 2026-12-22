@@ -20,7 +20,7 @@ A lean rebuild, judged against six standards. Repos on v6.0 or later move over w
 - A manifest of file hashes lets update and doctor see drift. Unit tests, a data-driven guard suite and kit CI cover every command. The quality ratchet and model tiers are gone.
 
 **Expandability**
-- A new stack is one table row, a new command one module, a new setting one schema entry (the guide's table regenerates). Migrations are tested code keyed on what a repo has.
+- A new stack is a table entry plus the files the stacks.mjs header lists, a new command one module, a new setting one schema entry (the guide's table regenerates). Migrations are tested code keyed on what a repo has.
 
 **Automation**
 - /deliver's ticket state lives in code (`run`). A Stop hook keeps a run going while a ticket is next; crashes and limit stops are logged.

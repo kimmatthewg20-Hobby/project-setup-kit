@@ -15,20 +15,26 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+        node: [22]
+        include:
+          - os: ubuntu-latest
+            node: 20 # the oldest Node doctor accepts (NODE_MIN)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          fetch-depth: 0 # tags too: a test runs the first update behind the v6.9 guard (git show v6.9:...)
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
       - name: Lint the kit (manifest, line length, byte caps, no AI lines)
         run: node tools/lint-kit.mjs
       - name: Unit tests (every command, config, installer)
-        run: node --test "test/*.test.mjs"
+        run: node --test test/*.test.mjs # the shell expands it: Node 20's --test takes no glob
       - name: Guard cases (hooks and push gate)
         run: node test/guard-suite.mjs
       - name: Benchmark self-test (offline; no model calls)
+        if: matrix.node == 22 # the seed app needs Node 22 (its engines field)
         run: npm ci --prefix bench/seed --no-audit --no-fund && node bench/selftest.mjs

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeRepo } from './helpers.mjs';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { makeRepo, KIT_REPO } from './helpers.mjs';
 
 const pkg = test => JSON.stringify({ type: 'module', scripts: { test } });
 
@@ -53,6 +55,10 @@ test('check: kit.json overrides steps; a typo in kit.json stops the run (exit 2)
   assert.equal(r.rc, 2);
   assert.match(r.stderr, /checks\.tset: unknown key/);
   repo.cleanup();
+  // The guide says so (a wrong value stops check and every commit), not that it keeps the default.
+  const guide = readFileSync(join(KIT_REPO, 'kit/.claude/kit/GUIDE.md'), 'utf8').split('## 5.')[1].split('## 6.')[0];
+  assert.match(guide, /A wrong value stops `check`, and so every commit and push/);
+  assert.doesNotMatch(guide, /keeps the default/);
 });
 
 test('check: a Supabase repo gets the data step, and a table without RLS fails the run; a plain repo has no data step', () => {

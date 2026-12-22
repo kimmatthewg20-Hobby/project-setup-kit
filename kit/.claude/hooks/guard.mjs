@@ -119,8 +119,8 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
   const readJson = f => readJsonAt(path.join(root, f));
   const auth = unlock.read(root, String(input.session_id || ''), { allowEnv: true });
   const within = (t, min) => typeof t === 'number' && now - t < min * 60 * 1000;
-  const canPush = !!auth.session && within(auth.authorizeAt, 30);
-  const canSetup = !!auth.session && within(auth.setupAt, 120);
+  const canPush = !!auth.session && within(auth.authorizeAt, unlock.LIFE.authorizeMin);
+  const canSetup = !!auth.session && within(auth.setupAt, unlock.LIFE.setupMin);
   const canEdit = canPush || canSetup;
 
   // Protected: the kit's folders (lib.mjs KIT_PREFIXES; a web app's own verify-<app> skill stays writable), settings, state,

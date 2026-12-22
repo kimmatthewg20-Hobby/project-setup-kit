@@ -20,3 +20,10 @@ test('gen-guide: one row per kit.json key, defaults and allowed values taken fro
 test('gen-guide: the shipped GUIDE.md table is current', () => {
   assert.equal(readFileSync(GUIDE, 'utf8'), guideText());
 });
+
+test('gen-guide: a key\'s text comes from its schema description; a key without one stops the build', () => {
+  const schema = { properties: { swarm: { type: 'boolean', description: 'Workers in parallel.' }, loops: { type: 'object', properties: { fixRounds: { type: 'integer', minimum: 1, maximum: 9 } } } } };
+  assert.throws(() => rows(schema, { swarm: false, loops: { fixRounds: 3 } }), /no description for loops\.fixRounds/);
+  schema.properties.loops.properties.fixRounds.description = 'Rounds.';
+  assert.deepEqual(rows(schema, { swarm: false, loops: { fixRounds: 3 } }), ['| `swarm` | `false` | true, false | Workers in parallel. |', '| `loops.fixRounds` | `3` | 1-9 | Rounds. |']);
+});

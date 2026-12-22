@@ -1,6 +1,10 @@
-// The stack table: every fact the kit knows about a language or toolchain (check, floor, mutate, deps read it). A new stack =
-// one entry here plus a rules file. Per entry: detect(has); checks(ctx) -> { steps: [[name, cmd | null (missing tool, fails),
-// from, mode?]], fix }; deps { files, eco, parse(text) }; floor regex sources (silence, easier, stub, loose, config).
+// The stack table: what check, floor, mutate, deps and the installer's .gitignore know about a language or toolchain.
+// Per entry: detect(has); checks(ctx) -> { steps: [[name, cmd | null (missing tool, fails), from, mode?]], fix };
+// deps { files, eco, parse(text) }; floor regex sources (silence, easier, stub, loose, config); ignores (.gitignore lines).
+// Adding a stack is NOT one entry: an entry here and rules/kit-<stack>.md, then, as far as the stack has them: cmd/deps.mjs
+// (registry fetcher, popular list, install-command parser), kit.schema.json (allowPackages pattern), hooks/session.mjs (cloud
+// prefetch), merge/settings.json (allow) and merge/settings.local.json (sandbox writes, domains), merge/ci.yml (a job),
+// danger.mjs (publish CLIs), cmd/floor.mjs (build folders), hooks/guard.mjs (registry config files).
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -37,6 +41,7 @@ export const STACKS = [
   {
     id: 'node',
     detect: has => has('package.json'),
+    ignores: ['playwright-report/', 'test-results/', 'e2e/.auth/', 'reports/mutation/', '.stryker-tmp/'],
     checks({ has, readJson }) {
       const pkg = readJson('package.json');
       const scripts = pkg.scripts || {};
@@ -65,6 +70,7 @@ export const STACKS = [
   {
     id: 'rust', // the root crate or workspace, else a Tauri app's src-tauri/ crate
     detect: has => has('Cargo.toml') || has('src-tauri/Cargo.toml'),
+    ignores: ['target/'],
     checks({ has, onPath, works }) {
       const manifest = has('Cargo.toml') ? 'Cargo.toml' : 'src-tauri/Cargo.toml';
       const mp = ['--manifest-path', manifest];
@@ -93,6 +99,7 @@ export const STACKS = [
   {
     id: 'python',
     detect: has => has('pyproject.toml') || has('requirements.txt') || has('setup.py'),
+    ignores: ['.venv/', '__pycache__/'],
     checks({ has, read, onPath, files }) {
       const pyproject = read('pyproject.toml');
       const prefix = has('uv.lock') ? ['uv', 'run'] : has('poetry.lock') ? ['poetry', 'run'] : [];

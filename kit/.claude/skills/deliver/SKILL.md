@@ -9,7 +9,8 @@ allowed-tools: Bash Edit Write MultiEdit NotebookEdit Read Glob Grep Agent Skill
 You orchestrate; workers build. Check first (red), build, prove it on the real app (green), gate it on the written criteria, commit it as Kim. A mistake made twice becomes a check.
 
 **Unattended, one turn.** `allowed-tools` pre-approves your tools for this turn only, so never end the turn to wait: run every agent and command in the foreground and go straight on.
-The Stop hook sends you back while `run next` still names a ticket. Everything you need is in files; after a compaction, run `node .claude/kit/kit.mjs run status` and carry on from **The run**.
+The Stop hook sends you back while `run next` still names a ticket; a message from Kim that is not a resume pauses it.
+Kim ends the run (stop, cancel): `node .claude/kit/kit.mjs run stop`, then answer him. Everything you need is in files; after a compaction, run `node .claude/kit/kit.mjs run status` and carry on from **The run**.
 
 **Arguments:** a folder (`.scratch/<feature>/`, a slice `.scratch/<feature>--NN-<slug>/`, `.scratch/fixes/<date>-<slug>/`) or a ticket in one (use its folder), then any of:
 - `quiet`: how /feature and /fix call it. No chat lines; the report goes only to `<folder>/report.md`.
@@ -26,8 +27,8 @@ A folder with `map.md` or `slices.md` holds slices, not build tickets: build eac
 4. Loop on `node .claude/kit/kit.mjs run next`:
    - ticket lines: **Per ticket** below. Swarm mode (`run status` says `mode swarm`): read `.claude/skills/deliver/swarm.md` first.
    - `WAIT-WEEKLY <cron>`: quiet: end with only `deliver: wait-weekly <cron>` (the caller makes the job). Otherwise one one-shot CronCreate at that schedule with the prompt `/deliver <folder>` and no other words, one line to Kim, end the turn.
-   - `DONE` or `BLOCKED …`: go to 5.
-5. **Finish:** read `.claude/skills/deliver/finish.md` and follow it to the end: mutation, review, notes, learned checks, the Final report. Never skip it, even for one ticket.
+   - `FINISH <step> …`: go to 5.
+5. **Finish:** read `.claude/skills/deliver/finish.md` and do the step `run next` names; after it (done or skipped) `node .claude/kit/kit.mjs run finish <step>`, then `run next` again until it prints `DONE` or `BLOCKED`. Never skip the finish, even for one ticket.
 
 Switches: `.claude/kit.json`, else `.claude/kit/defaults.json`: `stages.mutation` (feature, ticket, off), `stages.doubt` (on, off), `stages.review` (feature, ticket, off), `loops`.
 Anything broken that you work around or that blocks a ticket (a missing file, a service that does not answer, a guard block the job needed past, a worker's `Problems:` line) goes as one line in `<folder>/problems.md`. Never a secret value.
@@ -70,8 +71,8 @@ Anything broken that you work around or that blocks a ticket (a missing file, a 
    - `stages.review` = ticket: follow kit-review on `HEAD` here; its Importants are fix rounds.
 7. **Doubt** (`stages.doubt` on; risky tickets, `worker-deep` tickets, any Floor-exception): dispatch `doubter` with the CHANGE (`git diff HEAD -- <files>`) and the CONTRACT (the criteria verbatim, plus the REVIEW.md and stack rules that apply). Never the worker's report or your findings.
    Sort each finding: actionable (a fix round, then doubt again), contract misread (drop it; sharpen the ticket's wording), trade-off (name it in the report), noise (drop it). At most `loops.doubtCycles` cycles.
-8. **Fix round:** findings or a red check: `node .claude/kit/kit.mjs run fail <NN> --why "<tags>"`, then dispatch again with only the findings. When it prints BLOCKED: `git checkout -- <its files>`, then `run next`.
+8. **Fix round:** findings or a red check: `node .claude/kit/kit.mjs run fail <NN> --why "<tags>"`, then dispatch again with only the findings. When it prints BLOCKED: put its files back as it says, then `run next`.
 9. **Commit:** `node .claude/kit/kit.mjs run done <NN> --verified "<check> PASS · fast PASS · mutation <before→after (engine) or n/a> · evidence <path or n/a>"`.
-   Then `git add` the code, the check file and the ticket file by path, and `git commit -m "<NN>: <title>"` (plus agreed `Floor-exception:` lines). A hook failure is a fix round; never answer the floor guard with a line the gate did not agree to.
+   Then `git add` the code, the check file and the ticket file by path, and `git commit -m "<NN>: <title>"` (plus agreed `Floor-exception:` lines). A hook failure is a fix round (`run fail <NN> --why "<hook>"`); never answer the floor guard with a line the gate did not agree to.
 10. **Log:** `node .claude/kit/kit.mjs run log <NN> --type <chore|normal|risky> --tiers "<start>><end worker>" --tags "<tags or ->" --doubt "<n or skip>" --mutation "<before→after% engine or skip>"`.
 

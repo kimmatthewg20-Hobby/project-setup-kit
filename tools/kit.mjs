@@ -19,6 +19,7 @@ const KIT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = join(KIT, 'kit');
 const lib = await import(pathToFileURL(join(SRC, '.claude/kit/lib.mjs')).href);
 const { GIT_HOOKS, GITIGNORE_BLOCK, detectStacks, cmpVersion } = lib;
+const { STACKS } = await import(pathToFileURL(join(SRC, '.claude/kit/stacks.mjs')).href);
 
 const EXECUTABLE = /^\.claude\/(hooks\/[^/]+\.(mjs|sh)|kit\/kit\.mjs)$/;
 const SEED = { '.claude/learned-checks.json': 'scripts/learned-checks.json' }; // a v6 repo's rules carry over on install
@@ -32,9 +33,10 @@ const REMOVED = {
     'uv tool install *', 'go install *', 'rustup *'],
 };
 const REMOVED_VALUES = { 'permissions.defaultMode': 'acceptEdits' }; // dropped when the kit's template no longer sets the key
-const keepAlways = (path, v) => (path === 'permissions.ask' && /^Bash\(git push\b/.test(v));
+// \x20, not a space: v6.9's guard reads this file on the first update and blocks it if the two words of a push stand close
+// together (lint-kit rule 7 keeps tools/ clear of that).
+const keepAlways = (path, v) => (path === 'permissions.ask' && /^Bash\(git\x20push\b/.test(v));
 const KIT_HOOK = /\.claude\/hooks\/(run\.sh|(guard|prompt|session|statusline|stop|unlock|route)\.(m?js|sh))\b/;
-const STACK_IGNORES = { node: ['playwright-report/', 'test-results/', 'e2e/.auth/', 'reports/mutation/', '.stryker-tmp/'], rust: ['target/'], python: ['.venv/', '__pycache__/'] };
 
 class Bail extends Error {}
 const bail = m => { throw new Bail(m); };
@@ -106,7 +108,7 @@ export function gitignoreText(old, stacks) {
   const end = start < 0 ? -1 : lines.findIndex((l, i) => i > start && l.startsWith('# <<< AI tooling'));
   const before = start < 0 ? lines.slice() : lines.slice(0, start);
   const after = start < 0 ? [] : lines.slice(end < 0 ? lines.length : end + 1);
-  const add = stacks.flatMap(s => STACK_IGNORES[s] || []).filter(l => !before.includes(l) && !after.includes(l));
+  const add = stacks.flatMap(s => (STACKS.find(x => x.id === s) || {}).ignores || []).filter(l => !before.includes(l) && !after.includes(l));
   while (before.length && !before.at(-1).trim()) before.pop();
   const pre = [...before, ...add];
   return `${[...pre, ...(pre.length ? [''] : []), ...GITIGNORE_BLOCK, ...after].join('\n')}\n`;
@@ -265,7 +267,9 @@ export async function main([cmd, ...argv]) {
   try {
     if (cmd === 'doctor') return await doctor(argv);
     if (cmd === 'install' || cmd === 'update') return run(cmd, argv);
-    console.error('usage: node <KIT>/tools/kit.mjs <install|update|doctor> [repo] [--dry-run] [--check] [--sandbox|--no-sandbox]');
+    const usage = 'usage: node <KIT>/tools/kit.mjs <install|update|doctor> [repo] [--dry-run] [--check] [--sandbox|--no-sandbox]';
+    if (['--help', '-h', 'help'].includes(cmd)) { console.log(usage); return 0; }
+    console.error(usage);
     return 2;
   } catch (e) {
     if (e instanceof Bail) { console.error(`${cmd}: ${e.message}`); return 2; }

@@ -29,3 +29,12 @@ test('prompt hook: a plain message prints nothing (no router line); autogrill pr
   assert.doesNotMatch(ag, /swarm|usage guard|Router|CLAUDE\.md|tier/i);
   repo.cleanup();
 });
+
+test('session start after a compaction: one line on where this session\'s run stands', () => {
+  const repo = makeRepo({ files: { '.scratch/f/run.json': JSON.stringify({ folder: '.scratch/f', session: 'c1', tickets: [{ id: '01', title: 'First', deps: [], status: 'red' }] }),
+    '.claude/state/active-run.json': JSON.stringify({ folder: '.scratch/f' }) } });
+  assert.match(hook(repo, 'session.mjs', { session_id: 'c1', source: 'compact' }).stdout, /^Run in progress: \.scratch\/f, next: 01 First\. Carry on/m);
+  assert.doesNotMatch(hook(repo, 'session.mjs', { session_id: 'c1', source: 'startup' }).stdout, /Run in progress/);
+  assert.doesNotMatch(hook(repo, 'session.mjs', { session_id: 'c2', source: 'compact' }).stdout, /Run in progress/);
+  repo.cleanup();
+});

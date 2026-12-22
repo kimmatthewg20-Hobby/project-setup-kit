@@ -5,21 +5,21 @@ description: Use for /project-setup, or when Kim asks what the kit can do. Sets 
 
 # Project setup
 
-The kit goes into the repo and is committed. Code does the fixed work (`node KIT/tools/kit.mjs install|update|doctor`); this file holds judgement only. Kim's guide: `KIT/kit/.claude/kit/GUIDE.md`.
+The kit goes into the repo and is committed. Code does the fixed work (`node KIT/tools/kit.mjs install|update|doctor`); this file holds judgement only.
 
-**KIT** = the base directory Claude Code shows for this skill (normally `~/.claude/skills/project-setup`). In commands write it as the full absolute path: no `~`, no `$VAR`.
+**KIT** = the base directory Claude Code shows for this skill (normally `~/.claude/skills/project-setup`). In commands: the full absolute path, no `~`, no `$VAR`.
 
 ## Step 0 (every mode, first)
 
-1. `git -C KIT pull --ff-only` (one plain command). If it updated and `git -C KIT diff --stat HEAD@{1} HEAD -- SKILL.md` prints a line: read `KIT/SKILL.md` again and follow it.
-   Offline or failed: say `kit pull failed, using v<VERSION>`, go on. KIT not a git folder: skip it, say so once.
-   Never reset, stash, force or merge in KIT: local changes there mean stop and tell Kim.
-2. `KIT/tools/kit.mjs`, `KIT/kit/` and `KIT/VERSION` exist; else stop: the install is broken, Kim clones it again (README).
+1. `git -C KIT pull --ff-only`. If it updated and `git -C KIT diff --stat HEAD@{1} HEAD -- SKILL.md` prints a line: read `KIT/SKILL.md` again and follow it.
+   Offline or failed: say `kit pull failed, using v<VERSION>`. KIT not a git folder: skip it, say so once.
+   Never reset, stash, force or merge in KIT: local changes there: stop, tell Kim.
+2. `KIT/tools/kit.mjs`, `KIT/kit/` and `KIT/VERSION` exist; else stop: the install is broken, Kim clones it again.
 
 ## Which mode
 
 Argument `update`, `check`, `help` or `cloud-env`: that mode. `normal` / `swarm`: the mode below, and `.claude/kit.json` gets `"swarm": true` (swarm) or loses the key (normal).
-No argument: no `.claude/kit.json` with a `version` of 6.0 or later = **Setup**; else `node KIT/tools/kit.mjs doctor .`: any FIX or an older version = **Update**, otherwise **Check**. Say it in one line.
+No argument: no `.claude/kit.json` with a `version` of 6.0 or later = **Setup**; else `node KIT/tools/kit.mjs doctor .`: any FIX or an older version = **Update**, otherwise **Check**. Say it in a line.
 
 Protected files (CLAUDE.md, REVIEW.md, `.claude/*.json`, skills, CI, git hooks) unlock for 2 hours when Kim's message starts `/project-setup`, but only where the kit's hooks already ran.
 A fresh repo gets its hooks at step 11, unlocked by nothing: Setup writes every protected file before it. Never push.
@@ -27,7 +27,7 @@ A fresh repo gets its hooks at step 11, unlocked by nothing: Setup writes every 
 ## Preflight (Setup and Update)
 
 1. `git rev-parse --show-toplevel`. Not a git repo: ask Kim before `git init`. Never run in the home folder.
-2. Need git, Node 18+ and the stack's toolchain (Rust: clippy, rustfmt). Missing: say which, stop.
+2. Need git, Node 20+ and the stack's toolchain (Rust: clippy, rustfmt). Missing: say which, stop.
 3. Kim's changed files (`git status --porcelain`): never staged or edited; in `.gitignore`, `package.json` or `.claude/kit.json`, ask him to commit first. Stay on the branch.
 4. `gh repo view --json visibility -q .visibility`. `PUBLIC`: tell Kim specs, notes and the codemap would be public; go on only if he makes it private or says so. Unknown: ask him to confirm it is private.
 
@@ -75,9 +75,10 @@ A fresh repo gets its hooks at step 11, unlocked by nothing: Setup writes every 
 1. `node KIT/tools/kit.mjs update . --dry-run`, then `node KIT/tools/kit.mjs update .` (kit files, migrations from v6.0, hooks, settings; dropped files to `.trash/kit-update/`). Show its change lines.
    Exit 2: a downgrade (Step 0's pull failed: tell Kim), a kit older than v6.0 (do Setup), or an unreadable settings or kit.json file (show Kim, stop).
 2. **Skills:** `npx skills@latest update -p -y`; `npx skills@latest add mattpocock/skills -l` against step 8's list: report renamed, removed and new skills; ask before adding; never a never-install one.
-3. **Doctor:** `node KIT/tools/kit.mjs doctor .`; run each FIX's command or the Setup step that owns it (identity 4, checks 5, REVIEW.md 7, git hooks 9).
+3. **Doctor:** `node KIT/tools/kit.mjs doctor .`; run each FIX's command or the Setup step that owns it (identity 4, checks 5, REVIEW.md 7, git hooks 9, CI 10: keep Kim's own jobs).
 4. **CLAUDE.md:** add missing template sections (Setup 6). Over 20 KB: move feature notes and history word for word into `docs/agents/notes.md` (one `## <area>` each); report sizes before and after.
    A `## Learned rules` line a pattern can catch becomes a learned check (`node .claude/kit/kit.mjs learned --add`).
+   `## Kept from the old kit sections` (Kim's own lines update kept): show it; Kim moves or deletes each.
 5. **Cloud names:** Cloud env block steps 1-3; names not in `.claude/cloud-env.example` are printed in the block marked `# NEW`.
 6. **Commit** the changes (explicit paths): `chore: update Claude Code kit to v<VERSION>`.
 7. **Tell Kim** (6 lines at most): old and new version, what changed (`KIT/CHANGELOG.md`), FIX lines left, start a NEW session.

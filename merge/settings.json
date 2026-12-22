@@ -6,7 +6,7 @@
   "fallbackModel": ["opus", "sonnet"],
   "attribution": { "commit": "", "pr": "", "sessionUrl": false },
   "includeCoAuthoredBy": false,
-  "env": { "BASH_DEFAULT_TIMEOUT_MS": "600000", "BASH_MAX_TIMEOUT_MS": "1800000", "CLAUDE_CODE_USE_POWERSHELL_TOOL": "0" },
+  "env": { "BASH_DEFAULT_TIMEOUT_MS": "600000", "BASH_MAX_TIMEOUT_MS": "1800000", "CLAUDE_CODE_USE_POWERSHELL_TOOL": "0", "CLAUDE_CODE_FORK_SUBAGENT": "0", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1" },
   "worktree": { "baseRef": "head" },
   "statusLine": { "type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" statusline.mjs", "refreshInterval": 60 },
   "permissions": {

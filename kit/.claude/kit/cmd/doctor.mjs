@@ -2,14 +2,14 @@
 // settings that code cannot see). Exit 1 when any line says FIX.
 //   node .claude/kit/kit.mjs doctor [--platform darwin|linux|win32]   in the repo (cloud sessions too)
 //   node <KIT>/tools/kit.mjs doctor [repo]                           the same, plus the kit version against the KIT clone
-import { readFileSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { parseArgs, readJson, readText, git, config, cmpVersion, GIT_HOOKS, GITIGNORE_BLOCK } from '../lib.mjs';
 
 const CLAUDE_MIN = '2.1.300'; // first Claude Code with worktree.baseRef and the ask rules the kit relies on
-const NODE_MIN = 18;
+const NODE_MIN = 20; // the oldest Node the kit CI tests (Node 18 is past its end of life)
 const LEGACY_KEYS = /^\.claude\/kit\.json (usageGuard|untilDone|review|mutation\.off|budget\.(normalAt|smallAt|smallBatch|stopAt5h|weeklyNetAt|freshMinutes)\w*)\b/; // update migrates
 const OLD_KIT = ['.claude/hooks/guard.js', 'scripts/push-gate.mjs', 'scripts/quality-ratchet.mjs', '.claude/tools/test-hooks.mjs', '.claude/tools/apply-models.mjs'];
 
@@ -18,7 +18,7 @@ export async function main(argv) {
   const KIT = args.values['--kit'];
   const platform = args.values['--platform'] || process.platform;
   const cloud = process.env.CLAUDE_CODE_REMOTE === 'true';
-  const UPDATE = `node ${KIT || '~/.claude/skills/project-setup'}/tools/kit.mjs update .`;
+  const UPDATE = KIT ? `node ${KIT}/tools/kit.mjs update .` : '/project-setup update'; // in the repo: what Kim types
   const lines = [];
   const pass = what => lines.push(`PASS ${what}`);
   const fix = (what, cmd) => lines.push(`FIX  ${what} -> ${cmd}`);
@@ -49,11 +49,23 @@ export async function main(argv) {
   const old = OLD_KIT.filter(has);
   if (old.length) fix(`old v6 kit files left: ${old.join(', ')}`, UPDATE);
 
+  // CLAUDE.md and notes that run a script no longer there (the v6 kit commands that update rewrites)
+  let notes = [];
+  try { notes = readdirSync('.claude/memory').filter(f => f.endsWith('.md')).map(f => `.claude/memory/${f}`); } catch {}
+  const stale = ['CLAUDE.md', ...notes].flatMap(rel => [...new Set([...readText(rel).matchAll(/\bnode\s+(?:\.\/)?((?:scripts|\.claude\/tools)\/[\w-]+\.mjs)/g)].map(m => m[1]))]
+    .filter(f => !has(f)).map(f => `${rel} names ${f}`));
+  if (stale.length) fix(`stale commands: ${stale.join('; ')} (gone)`, UPDATE);
+
   // .claude/kit.json and the kit version
   const cfg = config('.');
   const legacy = cfg.errors.filter(e => LEGACY_KEYS.test(e));
   if (legacy.length) fix(`.claude/kit.json has v6 keys (${legacy.map(e => e.split(' ')[1].replace(/:$/, '')).join(', ')})`, UPDATE);
-  for (const e of cfg.errors.filter(e => !LEGACY_KEYS.test(e)).slice(0, 5)) fix(e, 'edit .claude/kit.json (it is protected: Kim edits it)');
+  const LOCK = '(protected: Kim says "I authorize")';
+  for (const e of cfg.errors.filter(e => !LEGACY_KEYS.test(e)).slice(0, 5)) {
+    const key = (e.match(/^\.claude\/kit\.json ([^:\s]+):/) || [])[1];
+    fix(e, !key ? `rewrite .claude/kit.json as one valid JSON object ${LOCK}` : /: unknown key$/.test(e) ? `delete "${key}" from .claude/kit.json ${LOCK}`
+      : `set "${key}" in .claude/kit.json to a valid value, or delete it for the default ${LOCK}`);
+  }
   if (!cfg.errors.length) pass('.claude/kit.json valid');
   const repoVersion = readJson('.claude/kit.json').version;
   if (manifest && repoVersion !== manifest.version) fix(`.claude/kit.json says v${repoVersion || '?'}, the installed files are v${manifest.version}`, UPDATE);
@@ -112,21 +124,38 @@ export async function main(argv) {
     const sb = readJson('.claude/settings.local.json').sandbox || {};
     const deny = (sb.filesystem && sb.filesystem.denyRead) || [];
     sb.enabled && sb.failIfUnavailable && deny.includes('~/.config/project-setup-kit') ? pass('Mac sandbox on, fails closed, unlock key unreadable')
-      : fix('Mac sandbox: needs enabled, failIfUnavailable and ~/.config/project-setup-kit in denyRead', `${UPDATE} --sandbox`);
+      : fix('Mac sandbox: needs enabled, failIfUnavailable and the unlock key folder in denyRead', KIT ? `${UPDATE} --sandbox` : UPDATE);
   }
 
   // Checks, REVIEW.md, .gitignore
   const list = spawnSync(process.execPath, ['.claude/kit/kit.mjs', 'check', '--list'], { encoding: 'utf8', timeout: 60000 });
-  if (list.status !== 0) fix('check --list failed (see node .claude/kit/kit.mjs check --list)', 'node .claude/kit/kit.mjs check --list');
-  else if (/^WARNING: no format/m.test(list.stdout)) fix('no format, lint, typecheck or test step: a full check fails', 'name them in .claude/kit.json "checks" (Kim edits it)');
+  if (list.status !== 0) fix(`check --list failed: ${(list.stdout + list.stderr).trim().split('\n')[0].slice(0, 120)}`, 'fix the .claude/kit.json lines above, then node .claude/kit/kit.mjs check --list');
+  else if (/^WARNING: no format/m.test(list.stdout)) fix('no format, lint, typecheck or test step: a full check fails', `add "checks": {"test": "<your test command>"} to .claude/kit.json, or "allowNone": true in checks for a repo with no code ${LOCK}`);
   else pass(`checks: ${list.stdout.split('\n').filter(l => /^(format|lint|typecheck|test)\b/.test(l)).map(l => l.split(/\s+/)[0]).join(', ') || 'allowNone'}`);
+  const sm = spawnSync(process.execPath, ['.claude/kit/kit.mjs', 'smoke'], { encoding: 'utf8', timeout: 120000 });
+  sm.status === 0 ? pass('hooks run here (smoke: guard, Stop, status line)')
+    : fix(`hooks misbehave: ${(String(sm.stdout).match(/^FAIL .*/gm) || ['smoke did not run']).join('; ').replace(/FAIL /g, '')}`, `Node where hooks find it (GUIDE section 6), else ${UPDATE}`);
   has('REVIEW.md') ? pass('REVIEW.md present') : fix('REVIEW.md missing (the review rules)', UPDATE);
   const gi = readText('.gitignore').split('\n').map(l => l.trim());
   const lost = GITIGNORE_BLOCK.filter(l => !l.startsWith('#') && !gi.includes(l));
   lost.length ? fix(`.gitignore lacks ${lost.join(' ')}`, UPDATE) : pass('.gitignore has the kit block');
 
+  // CI on GitHub: actions pinned by commit, the history secret scan, the data check where a database is used
+  const pkg = readText('package.json'), dataStack = has('supabase') || /"(@supabase\/[\w-]+|@neondatabase\/[\w-]+|pg|postgres)"/.test(pkg);
+  let flows = [];
+  try { flows = readdirSync('.github/workflows').filter(f => /\.ya?ml$/.test(f)); } catch {}
+  if (flows.length) {
+    const ci = flows.map(f => [f, readText(`.github/workflows/${f}`)]), all = ci.map(x => x[1]).join('\n'), gaps = [];
+    const loose = ci.flatMap(([f, t]) => [...t.matchAll(/^\s*-?\s*uses:\s*([^\s#'"]+)/gm)].map(m => m[1])
+      .filter(u => !/^(\.|docker:)/.test(u) && !/@[0-9a-f]{40}$/.test(u)).map(u => `${f}: ${u}`));
+    if (loose.length) gaps.push(`actions not pinned by commit (${loose.slice(0, 3).join(', ')}${loose.length > 3 ? ', ...' : ''})`);
+    if (!/gitleaks/.test(all)) gaps.push('no history secret scan');
+    if (dataStack && !/kit\.mjs data\b/.test(all)) gaps.push('no data check');
+    gaps.length ? fix(`CI: ${gaps.join('; ')}`, `/project-setup update (refreshes CI from ${KIT || 'the kit'}/merge/ci.yml, keeps your own jobs)`)
+      : pass(`CI: actions pinned by commit, history secret scan${dataStack ? ', data check' : ''}`);
+  }
+
   // Kim's own settings that no code here can see
-  const pkg = readText('package.json');
   info('GitHub (Kim, once per repo): ruleset on main (no force push, no delete), a v* tag ruleset, secret scanning and push protection on, MFA');
   if (has('supabase') || /@supabase\//.test(pkg))
     info('Supabase (Kim): MFA, a second owner, new publishable/secret keys with the legacy ones off, Security Advisor clean, PITR for personal data');
