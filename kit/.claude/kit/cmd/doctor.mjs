@@ -1,0 +1,139 @@
+// Doctor: is this repo's kit set up right? Read-only. One line per check: PASS, FIX (with the exact command) or INFO
+// (Kim's own settings that code cannot see). Exit 1 when any line says FIX.
+//   node .claude/kit/kit.mjs doctor                  in the repo (works in cloud sessions, no kit clone needed)
+//   node <KIT>/tools/kit.mjs doctor [repo]           the same, plus this repo's kit version against the KIT clone
+// --platform darwin|linux|win32 checks as on that system (the Mac sandbox lines appear only on darwin).
+import { readFileSync, existsSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import { parseArgs, readJson, readText, git, config, cmpVersion, GIT_HOOKS, GITIGNORE_BLOCK } from '../lib.mjs';
+
+const CLAUDE_MIN = '2.1.300'; // first Claude Code with worktree.baseRef and the ask rules the kit relies on
+const NODE_MIN = 18;
+const LEGACY_KEYS = /^\.claude\/kit\.json (usageGuard|untilDone|review|mutation\.off)\b/; // update migrates these
+const OLD_KIT = ['.claude/hooks/guard.js', 'scripts/push-gate.mjs', 'scripts/quality-ratchet.mjs', '.claude/tools/test-hooks.mjs', '.claude/tools/apply-models.mjs'];
+
+export async function main(argv) {
+  const args = parseArgs(argv, { values: ['--kit', '--platform'] });
+  const KIT = args.values['--kit'];
+  const platform = args.values['--platform'] || process.platform;
+  const cloud = process.env.CLAUDE_CODE_REMOTE === 'true';
+  const UPDATE = `node ${KIT || '~/.claude/skills/project-setup'}/tools/kit.mjs update .`;
+  const lines = [];
+  const pass = what => lines.push(`PASS ${what}`);
+  const fix = (what, cmd) => lines.push(`FIX  ${what} -> ${cmd}`);
+  const info = what => lines.push(`INFO ${what}`);
+  const has = rel => existsSync(rel);
+
+  // Node and Claude Code
+  const node = Number(process.versions.node.split('.')[0]);
+  node >= NODE_MIN ? pass(`Node ${process.versions.node}`) : fix(`Node ${process.versions.node} is older than ${NODE_MIN}`, 'install Node 22 LTS (https://nodejs.org)');
+  if (cloud) info('Claude Code version: not checked in a cloud session');
+  else {
+    const r = spawnSync('claude', ['--version'], { encoding: 'utf8', timeout: 15000 });
+    const v = (String(r.stdout || '').match(/(\d+\.\d+\.\d+)/) || [])[1];
+    if (!v) info('Claude Code version: `claude` not found on PATH, not checked');
+    else cmpVersion(v, CLAUDE_MIN) >= 0 ? pass(`Claude Code ${v}`) : fix(`Claude Code ${v} is older than ${CLAUDE_MIN}`, 'claude update');
+  }
+
+  // Kit files against the installed manifest, and leftovers of the v6 layout
+  const manifest = readJson('.claude/kit/manifest.json', null);
+  if (!manifest || !manifest.files) fix('kit manifest .claude/kit/manifest.json missing', UPDATE);
+  else {
+    const keep = new Set(manifest.keep || []);
+    const bad = Object.entries(manifest.files).filter(([rel, sha]) => !keep.has(rel)
+      && (!has(rel) || createHash('sha256').update(readFileSync(rel)).digest('hex') !== sha)).map(([rel]) => rel);
+    bad.length ? fix(`${bad.length} kit file(s) missing or changed: ${bad.slice(0, 4).join(', ')}${bad.length > 4 ? ', ...' : ''}`, UPDATE)
+      : pass(`kit files match the manifest (v${manifest.version}, ${Object.keys(manifest.files).length} files)`);
+  }
+  const old = OLD_KIT.filter(has);
+  if (old.length) fix(`old v6 kit files left: ${old.join(', ')}`, UPDATE);
+
+  // .claude/kit.json and the kit version
+  const cfg = config('.');
+  const legacy = cfg.errors.filter(e => LEGACY_KEYS.test(e));
+  if (legacy.length) fix(`.claude/kit.json has v6 keys (${legacy.map(e => e.split(' ')[1].replace(/:$/, '')).join(', ')})`, UPDATE);
+  for (const e of cfg.errors.filter(e => !LEGACY_KEYS.test(e)).slice(0, 5)) fix(e, 'edit .claude/kit.json (it is protected: Kim edits it)');
+  if (!cfg.errors.length) pass('.claude/kit.json valid');
+  const repoVersion = readJson('.claude/kit.json').version;
+  if (manifest && repoVersion !== manifest.version) fix(`.claude/kit.json says v${repoVersion || '?'}, the installed files are v${manifest.version}`, UPDATE);
+  if (KIT) {
+    const kitVersion = readText(join(KIT, 'VERSION')).trim();
+    const cmp = cmpVersion(repoVersion || '0', kitVersion);
+    if (cmp < 0) fix(`kit v${repoVersion || '?'} here, v${kitVersion} in ${KIT}`, UPDATE);
+    else if (cmp > 0) fix(`this repo has kit v${repoVersion}, newer than ${KIT} (v${kitVersion})`, `git -C ${KIT} pull --ff-only`);
+    else pass(`kit v${kitVersion}, same as ${KIT}`);
+  }
+
+  // Identity: identity.json and git config agree
+  const id = readJson('.claude/identity.json', null);
+  if (!id || !id.name || !id.email) fix('.claude/identity.json missing (Kim\'s name and email)', '/project-setup (it asks once)');
+  else {
+    const gc = k => (git(['config', '--get', k]) || '').trim();
+    gc('user.email') === id.email ? pass(`git user.email = ${id.email}`) : fix(`git user.email is "${gc('user.email')}", identity.json says ${id.email}`, `git config user.email "${id.email}"`);
+    if (gc('user.name') !== id.name) fix(`git user.name is "${gc('user.name')}", identity.json says ${id.name}`, `git config user.name "${id.name}"`);
+  }
+
+  // Git hooks: installed, active, and calling the CLI
+  const dir = has('.husky') ? '.husky' : has('.githooks') ? '.githooks' : null;
+  const hooksPath = (git(['config', '--get', 'core.hooksPath']) || '').trim();
+  if (!dir) fix('git hooks not installed (.githooks/ or .husky/)', UPDATE);
+  else {
+    if (dir === '.githooks' && hooksPath !== '.githooks') fix(`git hooks off (core.hooksPath is "${hooksPath}")`, 'git config core.hooksPath .githooks');
+    if (dir === '.husky' && !['.husky', '.husky/_'].includes(hooksPath)) fix(`Husky hooks off (core.hooksPath is "${hooksPath}")`, 'npx husky');
+    const wrong = [];
+    for (const [name, want] of Object.entries(GIT_HOOKS)) {
+      const rel = `${dir}/${name}`, text = readText(rel);
+      const cmds = want.map(w => w.match(/kit\.mjs\s+([\w-]+)/)[1]);
+      if (!text) wrong.push(`${name} missing`);
+      else if (cmds.some(c => !new RegExp(`\\.claude/kit/kit\\.mjs\\s+${c}\\b`).test(text))) wrong.push(`${name} lacks ${cmds.filter(c => !text.includes(`kit.mjs ${c}`)).join(', ')}`);
+      else if (/node\s+(\.\/)?scripts\/[\w-]+\.mjs/.test(text)) wrong.push(`${name} still calls scripts/*.mjs`);
+      else if (platform !== 'win32' && process.platform !== 'win32' && !(statSync(rel).mode & 0o100)) wrong.push(`${name} not executable`);
+    }
+    wrong.length ? fix(`git hooks: ${wrong.join('; ')}`, UPDATE) : pass(`git hooks in ${dir}/ call the kit CLI`);
+  }
+
+  // Settings: the kit's hooks, the push ask rule, worktrees from HEAD
+  const s = readJson('.claude/settings.json', null);
+  if (!s) fix('.claude/settings.json missing or not valid JSON', UPDATE);
+  else {
+    const missing = Object.entries((manifest && manifest.hooks) || {}).flatMap(([ev, names]) => names.filter(n =>
+      !(ev === 'statusLine' ? String(s.statusLine && s.statusLine.command).includes(n)
+        : (s.hooks && s.hooks[ev] || []).some(e => (e.hooks || []).some(h => String(h.command).includes(n))))).map(n => `${ev} ${n}`));
+    missing.length ? fix(`settings lack the kit hooks: ${missing.join(', ')}`, UPDATE) : pass('settings run the kit hooks');
+    (s.permissions && s.permissions.ask || []).some(r => /^Bash\(git push\b/.test(r)) ? pass('push asks Kim (permissions.ask git push)')
+      : fix('no ask rule on git push: Claude could push after a forged "I authorize"', UPDATE);
+    s.worktree && s.worktree.baseRef === 'head' ? pass('swarm worktrees start from HEAD') : fix('worktree.baseRef is not "head": swarm workers miss unpushed commits', UPDATE);
+    const mode = s.permissions && s.permissions.defaultMode;
+    if (mode === 'acceptEdits') fix('permissions.defaultMode acceptEdits (an old kit default) switches auto mode off', UPDATE);
+    else if (mode) info(`permissions.defaultMode is "${mode}" (yours): it replaces auto mode in this repo`);
+  }
+  if (platform === 'darwin' && !cloud) {
+    const sb = readJson('.claude/settings.local.json').sandbox || {};
+    const deny = (sb.filesystem && sb.filesystem.denyRead) || [];
+    sb.enabled && sb.failIfUnavailable && deny.includes('~/.config/project-setup-kit') ? pass('Mac sandbox on, fails closed, unlock key unreadable')
+      : fix('Mac sandbox: needs enabled, failIfUnavailable and ~/.config/project-setup-kit in denyRead', `${UPDATE} --sandbox`);
+  }
+
+  // Checks, REVIEW.md, .gitignore
+  const list = spawnSync(process.execPath, ['.claude/kit/kit.mjs', 'check', '--list'], { encoding: 'utf8', timeout: 60000 });
+  if (list.status !== 0) fix('check --list failed (see node .claude/kit/kit.mjs check --list)', 'node .claude/kit/kit.mjs check --list');
+  else if (/^WARNING: no format/m.test(list.stdout)) fix('no format, lint, typecheck or test step: a full check fails', 'name them in .claude/kit.json "checks" (Kim edits it)');
+  else pass(`checks: ${list.stdout.split('\n').filter(l => /^(format|lint|typecheck|test)\b/.test(l)).map(l => l.split(/\s+/)[0]).join(', ') || 'allowNone'}`);
+  has('REVIEW.md') ? pass('REVIEW.md present') : fix('REVIEW.md missing (the review rules)', UPDATE);
+  const gi = readText('.gitignore').split('\n').map(l => l.trim());
+  const lost = GITIGNORE_BLOCK.filter(l => !l.startsWith('#') && !gi.includes(l));
+  lost.length ? fix(`.gitignore lacks ${lost.join(' ')}`, UPDATE) : pass('.gitignore has the kit block');
+
+  // Kim's own settings that no code here can see
+  const pkg = readText('package.json');
+  info('GitHub (Kim, once per repo): ruleset on main (no force push, no delete), a v* tag ruleset, secret scanning and push protection on, MFA');
+  if (has('supabase') || /@supabase\//.test(pkg))
+    info('Supabase (Kim): MFA, a second owner, new publishable/secret keys with the legacy ones off, Security Advisor clean, PITR for personal data');
+  if (/@neondatabase\//.test(pkg)) info('Neon (Kim): MFA, a second owner, the production branch marked protected');
+
+  const fixes = lines.filter(l => l.startsWith('FIX')).length;
+  console.log(`${lines.join('\n')}\ndoctor: ${lines.filter(l => l.startsWith('PASS')).length} pass · ${fixes} fix · ${lines.filter(l => l.startsWith('INFO')).length} info`);
+  return fixes ? 1 : 0;
+}

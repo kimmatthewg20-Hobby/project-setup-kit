@@ -41,6 +41,16 @@
       "additionalProperties": false,
       "properties": { "afterDiagnosis": { "enum": ["ask", "auto", "plan"] } }
     },
+    "stages": {
+      "description": "Switch per costly /deliver stage: mutation testing per ticket, per feature or off; the doubt review on or off; the code review per feature, per ticket or off.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mutation": { "enum": ["ticket", "feature", "off"] },
+        "doubt": { "enum": ["on", "off"] },
+        "review": { "enum": ["feature", "ticket", "off"] }
+      }
+    },
     "loops": {
       "description": "Caps on the build loops: fix rounds per ticket, doubt cycles, review rounds per feature.",
       "type": "object",

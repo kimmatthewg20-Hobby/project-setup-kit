@@ -15,7 +15,19 @@ export const GIT_HOOKS = {
   'pre-commit': ['node .claude/kit/kit.mjs secrets', 'node .claude/kit/kit.mjs learned', 'node .claude/kit/kit.mjs deps --staged'],
   'commit-msg': ['node .claude/kit/kit.mjs identity "$1"', 'node .claude/kit/kit.mjs floor "$1"'],
   'pre-push': ['node .claude/kit/kit.mjs push-gate', 'node .claude/kit/kit.mjs check'],
+  'post-commit': ['node .claude/kit/kit.mjs trash --empty --quiet || true'],
 };
+// The kit's block in .gitignore (the installer writes it; the guard keeps these lines; doctor checks them).
+export const GITIGNORE_BLOCK = ['# >>> AI tooling (managed by the project-setup kit)', '.env', '.env.*', '!.env.example', 'CLAUDE.local.md',
+  '.claude/settings.local.json', '.claude/state/', '.claude/worktrees/', '.trash/', '.conductor/', '# <<< AI tooling'];
+
+// "7.0" > "7.0-dev" > "6.9": numbers first, then a version with a suffix (a dev build) counts as lower.
+export function cmpVersion(a, b) {
+  const parse = v => { const [nums, suffix = ''] = String(v).split('-'); return { n: nums.split('.').map(x => parseInt(x, 10) || 0), suffix }; };
+  const x = parse(a), y = parse(b);
+  for (let i = 0; i < Math.max(x.n.length, y.n.length); i++) if ((x.n[i] || 0) !== (y.n[i] || 0)) return (x.n[i] || 0) - (y.n[i] || 0);
+  return x.suffix === y.suffix ? 0 : !x.suffix ? 1 : !y.suffix ? -1 : x.suffix < y.suffix ? -1 : 1;
+}
 
 export class Exit extends Error {
   constructor(code) { super(`exit ${code}`); this.code = code; }
