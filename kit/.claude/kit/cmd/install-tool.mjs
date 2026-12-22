@@ -1,9 +1,6 @@
-// Official toolchain installers (project-setup v6.2). The guard blocks `curl ... | sh` (a downloaded script runs unseen);
-// the few tools whose official install IS such a script are installed here instead, from a fixed list of URLs.
-//   node .claude/kit/kit.mjs install-tool <tool>    install one: rustup, uv, bun, deno (Windows: through winget)
-//   node .claude/kit/kit.mjs install-tool --list    the list
-// Everything else installs with the package manager: brew install <formula> (Homebrew core only), npm i -g, cargo install,
-// pipx install, uv tool install, go install, apt-get install (cloud), winget install (Windows), npx playwright install.
+// Official toolchain installers whose install IS a downloaded script (the guard blocks `curl ... | sh`), from fixed URLs:
+//   node .claude/kit/kit.mjs install-tool <rustup|uv|bun|deno>   (Windows: through winget)
+//   node .claude/kit/kit.mjs install-tool --list
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';

@@ -1,11 +1,8 @@
-// Signed unlocks (project-setup v6.9), shared by prompt.mjs, guard.mjs and the push gate (.claude/kit/cmd/push-gate.mjs).
-// Kim's "I authorize" and /project-setup unlocks live OUTSIDE the repo, in ~/.config/project-setup-kit/auth/<repo>/<session>.json,
-// each signed (HMAC-SHA256) with ~/.config/project-setup-kit/unlock.key. Only the prompt hook writes them, and only on Kim's own
-// message. A file in the repo (the old .claude/state/auth/), a copied file, or a file with a wrong signature unlocks nothing.
-// The home folder comes from the account (os.userInfo), never from $HOME, so a command cannot point the check somewhere else.
-// On Kim's Mac the sandbox (settings.local.json) keeps Claude's own commands from reading the key or writing that folder.
-// KIT_UNLOCK_DIR moves the folder for the hook tests; only the hooks honor it (Claude Code sets their environment, not
-// Claude), never the push gate (git runs it inside Claude's command, whose environment Claude controls).
+// Signed unlocks, shared by prompt.mjs (the only writer, on Kim's own message), guard.mjs and the push gate: Kim's "I authorize"
+// and /project-setup unlocks live outside the repo in ~/.config/project-setup-kit/auth/<repo>/<session>.json, HMAC-signed with
+// ~/.config/project-setup-kit/unlock.key. A file in the repo, a copied file or a wrong signature unlocks nothing. The home folder
+// comes from the account (os.userInfo), never $HOME; on the Mac the sandbox keeps Claude's commands from the key. KIT_UNLOCK_DIR
+// (hook tests) is honored by the hooks only, never by the push gate (it runs inside Claude's command and environment).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

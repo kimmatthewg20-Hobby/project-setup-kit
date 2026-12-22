@@ -1,6 +1,6 @@
-// Live systems: commands that deploy, delete or change a live service, a database or GitHub. hooks/guard.mjs blocks (rule `id`)
-// a command whose program matches `cli` (after npx, pnpm dlx, bunx...) when its arguments are not on the `allow` list of local
-// subcommands, match `block`, or `test(args, full)` says so (full = the segment with its quoted text). One entry per service.
+// Live systems: commands that deploy, delete or change a live service, a database or GitHub. The guard blocks (rule `id`) a
+// program matching `cli` (also after npx, pnpm dlx, bunx...) whose arguments are not on its `allow` list, match `block`, or
+// make `test(args, full)` true (full = the segment with its quoted text). One entry per service.
 const LOCAL_HOST = /^(localhost|127(\.\d+){3}|\[?::1\]?|0\.0\.0\.0|host\.docker\.internal)$/i;
 const DB_ARGS = /\$\{?\w*(URL|DSN|HOST|DATABASE|CONN)\w*|(?:postgres(?:ql)?|mysql|mariadb):\/\/(?:[^@\s'"/]*@)?([^:/\s'"?]+)|(?:^|\s)(?:-h\s*|--host[=\s]+|PGHOST=)['"]?([^\s'"]+)/gi;
 const ghWrites = args => {

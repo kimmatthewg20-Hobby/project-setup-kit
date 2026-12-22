@@ -1,8 +1,6 @@
-// Daily report (project-setup v6.0): one page on what shipped, what is blocked and how the debt moved.
-// Reads only: git history, runs.log, ticket files and the Debt list in .claude/memory/health.md. Changes nothing.
-//   node .claude/kit/kit.mjs report              the last 24 hours
-//   node .claude/kit/kit.mjs report --days 7     the last 7 days (a weekly look)
-//   node .claude/kit/kit.mjs report --save       also save it to .claude/state/reports/<date>.md (local, not committed)
+// Daily report: what shipped, what is blocked and how the debt moved. Reads git history, runs.log, ticket files and the Debt
+// list in .claude/memory/health.md; changes nothing.
+//   node .claude/kit/kit.mjs report [--days N] [--save]   the last 24 hours (or N days); --save also writes .claude/state/reports/<date>.md
 import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { exit, git as runGit, parseArgs } from '../lib.mjs';

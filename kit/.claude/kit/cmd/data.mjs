@@ -1,13 +1,9 @@
-// Data safety for apps on Supabase, Neon or Postgres (pre-commit with --staged, CI and check without it).
-//   node .claude/kit/kit.mjs data            the whole repo        node .claude/kit/kit.mjs data --staged   staged files only
-// FAIL (exit 1):
-//   1. a migration creates a table and no migration (that file or a later one) turns row level security on for it
-//   2. a server secret in client code ('use client' files, data.clientPaths); a public env name (NEXT_PUBLIC_, VITE_...)
-//      holding a secret word, anywhere
-//   3. a database server in .mcp.json that can write (Supabase: read_only=true and project_ref; Neon, Postgres: read-only)
-// WARN: a DATABASE_URL in .env, .env.local or .env.development* whose host is in data.prodHosts; an unknown database server
-// in .mcp.json. Names and files only: a value is never printed. Off when the repo shows no Supabase, Neon or Postgres.
-// Exceptions live in .claude/kit.json (data.*), which only Kim can edit.
+// Data safety for apps on Supabase, Neon or Postgres (off when the repo shows none):
+//   node .claude/kit/kit.mjs data [--staged]   the whole repo (check, CI) or the staged files (pre-commit)
+// FAIL: a migration creates a table and no migration turns row level security on for it; a server secret in client code
+// ('use client', data.clientPaths) or a public env name (NEXT_PUBLIC_, VITE_...) with a secret word; a database server in
+// .mcp.json that can write. WARN: a local env DATABASE_URL on a data.prodHosts host; an unknown database server in .mcp.json.
+// Names and files only, never a value. Exceptions: .claude/kit.json data.* (Kim's).
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { git, parseArgs, readText, repoRoot, settings, isTestFile } from '../lib.mjs';

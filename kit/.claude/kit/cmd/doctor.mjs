@@ -1,8 +1,7 @@
-// Doctor: is this repo's kit set up right? Read-only. One line per check: PASS, FIX (with the exact command) or INFO
-// (Kim's own settings that code cannot see). Exit 1 when any line says FIX.
-//   node .claude/kit/kit.mjs doctor                  in the repo (works in cloud sessions, no kit clone needed)
-//   node <KIT>/tools/kit.mjs doctor [repo]           the same, plus this repo's kit version against the KIT clone
-// --platform darwin|linux|win32 checks as on that system (the Mac sandbox lines appear only on darwin).
+// Is this repo's kit set up right? Read-only; one line per check: PASS, FIX (with the exact command) or INFO (Kim's own
+// settings that code cannot see). Exit 1 when any line says FIX.
+//   node .claude/kit/kit.mjs doctor [--platform darwin|linux|win32]   in the repo (cloud sessions too)
+//   node <KIT>/tools/kit.mjs doctor [repo]                           the same, plus the kit version against the KIT clone
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';

@@ -1,10 +1,8 @@
 #!/usr/bin/env node
-// Stop and StopFailure hook: the finish line of a /deliver run. Reads state only; never runs checks.
-// Stop: while this session owns a run (run.json session = this session) whose next step is a ticket, ask Claude to go on.
-//   It gives up (and writes problems.md) after run.stopBlocks continuations in a row with no ticket progress, so it can
-//   never loop; Claude Code's own cap (8 blocks with no tool call) is the second wall. Otherwise: exit 0, silent.
-// StopFailure (an API error ended the turn, e.g. a usage limit): one line in the run's problems.md, or
-//   .claude/state/problems.md when this session owns no run. Claude Code ignores this event's output.
+// Stop and StopFailure hook, the finish line of a /deliver run (reads state only, never runs checks).
+// Stop: while this session owns a run whose next step is a ticket, ask Claude to go on; after run.stopBlocks continuations with
+// no ticket progress it gives up and writes problems.md (Claude Code's own 8-block cap is the second wall).
+// StopFailure (an API error, e.g. a usage limit): one line in the run's problems.md, else .claude/state/problems.md.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 

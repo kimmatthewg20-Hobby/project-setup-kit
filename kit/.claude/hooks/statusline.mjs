@@ -1,8 +1,7 @@
 #!/usr/bin/env node
-// Status line: model · kit mode · 5h and 7d use · "unlocked" while Kim's push or setup unlock is live.
-// Saves .claude/state/usage.json for `kit.mjs run`: the 7-day numbers (for WAIT-WEEKLY) and this session's cost and time
-// (per-ticket cost). Claude Code sends new numbers only with a new reply; refreshInterval re-runs this with the numbers it
-// last received, so receivedAt changes only when the numbers do (an old reading is never stamped as new).
+// Status line: model · kit mode · 5h and 7d use · "unlocked" while a push or setup unlock is live. Saves .claude/state/usage.json
+// for `kit.mjs run`: the 7-day numbers (WAIT-WEEKLY) and this session's cost and time. refreshInterval re-runs it with the
+// numbers it last received, so receivedAt changes only when the numbers do.
 import fs from 'node:fs';
 import path from 'node:path';
 import * as unlock from './unlock.mjs';

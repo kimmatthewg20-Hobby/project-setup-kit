@@ -1,14 +1,10 @@
-// Swarm worktrees and checkpoints:   node .claude/kit/kit.mjs swarm <sub> ...   (/deliver runs up to maxAgents workers, each in
-// its own git worktree; worktree.baseRef "head" starts it from the main folder's HEAD, unpushed tickets included)
-//   swarm prep                      in a worker's worktree: link node_modules from the main folder (no second install);
-//                                   refuses a worktree that does not contain the main folder's HEAD
-//   swarm collect <worktree> [--check <file>]...
-//                                   in the main folder: copy the worker's changes (committed or not) in as unstaged edits,
-//                                   keep each --check file as /deliver wrote it, then remove the worktree. A patch that does
-//                                   not apply changes nothing: it is kept in .trash/swarm/ with the worktree (build it alone)
-//   swarm checkpoint <label> [--dir <worktree>]
-//                                   save every change as refs/kit/wip/<label> (off every branch; files, index, HEAD untouched)
-//   swarm checkpoints | checkpoint-drop <label> | list | drop <worktree>
+// Swarm worktrees and checkpoints:   node .claude/kit/kit.mjs swarm <sub> ...   (each /deliver worker has its own git
+// worktree, started from the main folder's HEAD by worktree.baseRef "head")
+//   prep                        in a worker's worktree: link the main folder's node_modules; refuses a worktree without its HEAD
+//   collect <wt> [--check <f>]...   in the main folder: bring the worker's changes home as unstaged edits (each --check file
+//                               kept as /deliver wrote it), then remove the worktree; a patch that does not apply changes nothing
+//   checkpoint <label> [--dir <wt>]   save every change as refs/kit/wip/<label> (files, index and HEAD untouched)
+//   checkpoints | checkpoint-drop <label> | list | drop <wt>
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, symlinkSync, copyFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';

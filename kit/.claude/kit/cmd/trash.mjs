@@ -1,9 +1,8 @@
-// Trash (project-setup v3.4): Claude deletes files with this instead of rm, so a delete never stops for approval.
-//   node .claude/kit/kit.mjs trash <path>...                 delete or trash files and folders (relative to the repo)
-//   node .claude/kit/kit.mjs trash --empty [--older-than H]  empty .trash/ (after every commit; at session start, items older than H hours)
-// Build and test output that is gitignored (test-results, playwright-report, coverage, .next, dist, node_modules, logs...)
-// is deleted at once: it is regenerated anyway. Anything else moves to .trash/ (gitignored), so a wrong delete can be
-// undone until the next commit. A tracked file also stays in git history. Never touches .env files, .git or outside the repo.
+// Delete without rm (so a delete never stops for approval):
+//   node .claude/kit/kit.mjs trash <path>...                 gitignored build/test output is deleted; anything else moves to
+//                                                            .trash/ (undoable until the next commit)
+//   node .claude/kit/kit.mjs trash --empty [--older-than H]  empty .trash/ (after each commit; at session start, items older than H hours)
+// Never touches .env files, .git or anything outside the repo.
 import { existsSync, mkdirSync, renameSync, rmSync, readdirSync, lstatSync, cpSync } from 'node:fs';
 import { resolve, relative, basename, join, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';

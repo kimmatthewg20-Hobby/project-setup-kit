@@ -1,9 +1,6 @@
-// The stack table: every fact the kit knows about a language or toolchain, in one place. check, floor, mutate and deps
-// read it. Adding a stack = one entry here (plus a rules file); nothing else hard-codes stack names.
-//   detect(has)      true when the repo has this stack (has = file exists, relative to the repo root)
-//   checks(ctx)      { steps: [[name, command | null, from, mode?]], fix } for check; command null = a missing tool (fails)
-//   deps             { files: basename regex, eco, parse(text) -> [name] } for deps --staged
-//   floor            regex sources per floor rule (silence, easier, stub, loose) and the config files whose loosening counts
+// The stack table: every fact the kit knows about a language or toolchain (check, floor, mutate, deps read it). A new stack =
+// one entry here plus a rules file. Per entry: detect(has); checks(ctx) -> { steps: [[name, cmd | null (missing tool, fails),
+// from, mode?]], fix }; deps { files, eco, parse(text) }; floor regex sources (silence, easier, stub, loose, config).
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 

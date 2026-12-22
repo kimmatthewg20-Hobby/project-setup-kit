@@ -1,13 +1,9 @@
-// Learned checks (project-setup v3.6): a mistake made twice becomes a check that fails the build, not a note.
-//   node .claude/kit/kit.mjs learned                 run every rule (pre-commit, check.mjs, CI); a file that is clean now
-//                                                   leaves its rule's exception list (exceptions only shrink)
-//   node .claude/kit/kit.mjs learned --add '<json>'  add a rule: {"id","why","files":["src/**/*.tsx"],"pattern","message"}
-//                                                   optional: "flags" (regex flags), "unless" (skip a file containing this regex)
-//                                                   existing hits fail the add; with --grandfather they become exceptions
+// Learned checks: a mistake made twice becomes a check that fails the build. Rules live in .claude/learned-checks.json and are
+// only ever added (the guard protects the file; loosening one takes Kim). Prefer a linter rule or a test when one fits.
+//   node .claude/kit/kit.mjs learned                 run every rule (pre-commit, check, CI); clean files leave the exceptions
+//   node .claude/kit/kit.mjs learned --add '<json>' [--grandfather]   {"id","why","files":["src/**/*.tsx"],"pattern","message"}
+//                                                   (+ "flags", "unless"); existing hits fail the add unless grandfathered
 //   node .claude/kit/kit.mjs learned --list          show the rules
-// Rules live in .claude/learned-checks.json. Rules are only ever added here: the guard blocks editing the file, so
-// removing or loosening a rule takes Kim ("I authorize"). Prefer the linter's own rule or a test when one fits;
-// this is for the patterns they cannot express.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { exit, git } from '../lib.mjs';
 
