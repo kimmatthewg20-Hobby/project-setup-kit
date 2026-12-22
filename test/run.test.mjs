@@ -100,6 +100,28 @@ test('run fail: fix rounds up to loops.fixRounds, then blocked (ticket file says
   repo.cleanup();
 });
 
+test('run fail on a done ticket with no commit (a commit hook failed): a counted fix round, back to red, capped', () => {
+  const repo = setup({ kitJson: { loops: { fixRounds: 1 } } });
+  repo.run('start', '.scratch/f');
+  repo.run('red', '01'); repo.run('green', '01'); repo.run('done', '01', '--verified', 'check PASS');
+  const r = repo.run('fail', '01', '--why', 'pre-commit hook failed');
+  assert.equal(r.rc, 0, r.out);
+  assert.match(r.stdout, /01 fix round 1 of 1 \(pre-commit hook failed\)/);
+  assert.equal(repo.state().tickets[0].status, 'red');
+  const md = repo.read('.scratch/f/issues/01-a.md');
+  assert.doesNotMatch(md, /^Status: done|^Verified:/m, 'the ticket file no longer claims done');
+  repo.run('green', '01'); repo.run('done', '01');
+  assert.match(repo.run('fail', '01', '--why', 'hook again').stdout, /01 BLOCKED after 1 fix rounds/, 'the cap holds');
+  repo.cleanup();
+  const c = setup();
+  c.run('start', '.scratch/f');
+  c.run('red', '01'); c.run('green', '01'); c.run('done', '01');
+  c.ticketCommit('01', 'First');
+  c.run('next');
+  assert.equal(c.run('fail', '01').rc, 1, 'a committed ticket is not a fix round');
+  c.cleanup();
+});
+
 test('run blocked: needs a reason; a finished run started again retries blocked tickets', () => {
   const repo = setup({ tickets: { '01-a': ticket('01', 'First') } });
   repo.run('start', '.scratch/f');

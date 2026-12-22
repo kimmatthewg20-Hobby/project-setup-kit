@@ -131,10 +131,8 @@ function writeStatus(root, t, status, verified) {
   if (STATUS.test(text)) text = text.replace(STATUS, `Status: ${status}`);
   else if (/^#\s.*$/m.test(text)) text = text.replace(/^(#\s.*)$/m, `$1\n\nStatus: ${status}`);
   else text = `Status: ${status}\n\n${text}`;
-  if (verified) {
-    text = text.replace(/^Verified:.*\n?/gm, '');
-    text = text.replace(/^(Status:.*)$/m, `$1\nVerified: ${verified}`);
-  }
+  if (verified || status !== 'done') text = text.replace(/^Verified:.*\n?/gm, '');
+  if (verified) text = text.replace(/^(Status:.*)$/m, `$1\nVerified: ${verified}`);
   writeFileSync(file, text);
 }
 
@@ -239,8 +237,10 @@ export async function main(argv) {
     checkpointed(t, `${t.id} green`);
   }
 
-  if (cmd === 'fail') {
-    const t = ticket(), why = a.values['--why'] || '';
+  if (cmd === 'fail') { // also a done ticket whose commit failed (a git hook): a fix round like any other
+    const t = ticket(new Set([...OPEN, 'done'])), why = a.values['--why'] || '';
+    if (t.commit) say(`ticket ${t.id} is committed (${t.commit.slice(0, 7)}); a new problem is a new ticket`, 1);
+    if (t.status === 'done') writeStatus(root, t, `red (fix round: ${why || 'the commit failed'})`);
     if (a.has('--rate-limit')) {
       run.mode = 'normal';
       checkpointed(t, `${t.id} back to build: a usage limit stopped its worker (no round counted). The run is in normal mode now, one ticket at a time`);
