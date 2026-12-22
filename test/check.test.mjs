@@ -74,3 +74,26 @@ test('check: a Supabase repo gets the data step, and a table without RLS fails t
   assert.match(green.stdout, /PASS data/);
   repo.cleanup();
 });
+
+test('check --only format,lint --if-present (the fresh pre-commit hook): skips cleanly without those steps, still fails a red one', () => {
+  const repo = makeRepo({ files: { 'package.json': pkg('node -e "process.exit(0)"') } });
+  const none = repo.kit(['check', '--only', 'format,lint', '--if-present']);
+  assert.equal(none.rc, 0, none.out);
+  assert.match(none.stdout, /no format or lint step in this repo \(skipped\)/);
+  assert.equal(repo.kit(['check', '--only', 'format,lint']).rc, 1, 'without --if-present a missing step still fails');
+  repo.write('package.json', JSON.stringify({ type: 'module', scripts: { test: 'node -e 0', lint: 'node -e "process.exit(4)"' } }));
+  const red = repo.kit(['check', '--only', 'format,lint', '--if-present']);
+  assert.equal(red.rc, 1, red.out);
+  assert.match(red.stdout, /FAIL lint \(exit 4/);
+  repo.cleanup();
+});
+
+test('a fresh install with no format or lint step: the first commit goes through the kit hooks', () => {
+  const repo = makeRepo({ install: false, files: { 'package.json': pkg('node -e 0'), 'index.js': 'export const a = 1;\n' } });
+  assert.equal(repo.install().rc, 0);
+  repo.write('.claude/identity.json', JSON.stringify({ name: 'Kim Test', email: '1+kim@users.noreply.github.com' }));
+  repo.git('add', '-A');
+  const c = repo.git('commit', '-qm', 'setup');
+  assert.equal(c.status, 0, `${c.stdout}${c.stderr}`);
+  repo.cleanup();
+});

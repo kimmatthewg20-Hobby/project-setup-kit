@@ -1,5 +1,5 @@
-// Swarm worktrees and checkpoints. /deliver builds up to maxAgents tickets at once, each worker in its own git worktree;
-// settings.json sets worktree.baseRef "head", so a worktree starts from the main folder's HEAD (unpushed tickets included).
+// Swarm worktrees and checkpoints:   node .claude/kit/kit.mjs swarm <sub> ...   (/deliver runs up to maxAgents workers, each in
+// its own git worktree; worktree.baseRef "head" starts it from the main folder's HEAD, unpushed tickets included)
 //   swarm prep                      in a worker's worktree: link node_modules from the main folder (no second install);
 //                                   refuses a worktree that does not contain the main folder's HEAD
 //   swarm collect <worktree> [--check <file>]...

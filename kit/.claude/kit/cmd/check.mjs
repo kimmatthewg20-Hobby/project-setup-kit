@@ -94,7 +94,12 @@ export async function main(argv) {
     console.log(`FAIL checks: no format, lint, typecheck or test step found (stacks: ${stacks.map(s => s.id).join(', ') || 'none'}). `
       + 'Name the commands in .claude/kit.json "checks" (e.g. {"test": "cargo test"}), or set "allowNone": true for a repo with no code.');
   }
-  if (!chosen.length) { console.log(only.length ? `check: no step "${only.join(',')}" in this repo (see --list)` : `check: ${failed ? 'nothing checked' : 'nothing to run'}`); exit(only.length || failed ? 1 : 0); }
+  if (!chosen.length) {
+    // --if-present (the pre-commit hook): a repo without these steps has nothing to check here; a step it has still runs.
+    if (only.length && flag('--if-present')) { console.log(`check: no ${only.join(' or ')} step in this repo (skipped)`); exit(0); }
+    console.log(only.length ? `check: no step "${only.join(',')}" in this repo (see --list)` : `check: ${failed ? 'nothing checked' : 'nothing to run'}`);
+    exit(only.length || failed ? 1 : 0);
+  }
   mkdirSync('.trash/logs', { recursive: true });
   const exec = c => spawnSync(c[0], c.slice(1), { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: { ...process.env, FORCE_COLOR: '0', CARGO_TERM_COLOR: 'never', CI: process.env.CI || '' } });
   for (const { name, cmd, from, mode } of chosen) {

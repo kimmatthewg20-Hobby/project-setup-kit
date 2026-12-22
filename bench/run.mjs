@@ -163,20 +163,17 @@ function setupV69(repo, kit69, o) {
 
 async function setupV7(repo, kit, o) {
   const notes = [];
-  // tools/kit.mjs install (v7) when it is there; else the older installer plus the settings and hooks by hand.
+  // tools/kit.mjs install (v7); the settings and hooks below are a backstop for a kit that writes neither.
   const cli = join(kit, 'tools', 'kit.mjs');
   // Signature: node <KIT>/tools/kit.mjs install [repo] [--no-sandbox]; --no-sandbox keeps settings.local.json out on the Mac too.
-  const viaCli = existsSync(cli) && sh(process.execPath, [cli, 'install', repo, '--no-sandbox'], { cwd: repo }).status === 0;
-  if (!viaCli) {
-    const r = sh(process.execPath, [join(kit, 'tools', 'install.mjs'), repo]);
-    if (r.status !== 0) throw new Error(`v7 install failed: ${r.stderr || r.stdout}`);
-  }
+  const inst = existsSync(cli) ? sh(process.execPath, [cli, 'install', repo, '--no-sandbox'], { cwd: repo }) : { status: 2, stderr: `${cli} is missing` };
+  if (inst.status !== 0) throw new Error(`v7 install failed: ${inst.stderr || inst.stdout}`);
   if (!existsSync(join(repo, '.claude', 'settings.json'))) cpSync(join(kit, 'merge', 'settings.json'), join(repo, '.claude', 'settings.json'));
   if (!sh('git', ['config', '--get', 'core.hooksPath'], { cwd: repo }).stdout.trim() && !existsSync(join(repo, '.husky'))) {
     const { GIT_HOOKS } = await import(join(kit, 'kit', '.claude', 'kit', 'lib.mjs'));
     writeGitHooks(repo, GIT_HOOKS);
   }
-  notes.push(viaCli ? 'v7: installed with tools/kit.mjs install' : 'v7: installed with tools/install.mjs + merge/settings.json + lib.GIT_HOOKS');
+  notes.push('v7: installed with tools/kit.mjs install');
   commonKitFiles(repo, kit, notes);
   const cfg = readJson(join(repo, '.claude', 'kit.json'), {});
   writeJson(join(repo, '.claude', 'kit.json'), { ...cfg, ...kitJsonOff,

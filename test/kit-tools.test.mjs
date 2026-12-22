@@ -27,7 +27,7 @@ test('install: fresh TypeScript repo gets kit files, git hooks, settings, .gitig
   // no husky in package.json: .githooks with core.hooksPath, every hook calling the CLI, set -e so any failing line blocks
   assert.equal(repo.git('config', '--get', 'core.hooksPath').stdout.trim(), '.githooks');
   assert.equal(repo.read('.githooks/pre-push'), '#!/bin/sh\nset -e\nnode .claude/kit/kit.mjs push-gate\nnode .claude/kit/kit.mjs check\n');
-  assert.match(repo.read('.githooks/pre-commit'), /check --only format,lint\nnode \.claude\/kit\/kit\.mjs secrets\n.*learned\n.*deps --staged\n.*data --staged\n$/s);
+  assert.match(repo.read('.githooks/pre-commit'), /check --only format,lint --if-present\nnode \.claude\/kit\/kit\.mjs secrets\n.*learned\n.*deps --staged\n.*data --staged\n$/s);
   assert.match(repo.read('.githooks/commit-msg'), /identity "\$1"\nnode \.claude\/kit\/kit\.mjs floor "\$1"\n$/);
   assert.ok(statSync(repo.path('.githooks/commit-msg')).mode & 0o100);
   const s = json(repo, '.claude/settings.json');

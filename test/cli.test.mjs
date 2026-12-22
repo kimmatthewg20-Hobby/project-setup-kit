@@ -17,3 +17,19 @@ test('kit.mjs: help, unknown commands and commands not built yet', () => {
   }
   repo.cleanup();
 });
+
+test('kit.mjs <command> --help prints the command\'s usage and runs nothing (identity --help used to crash)', () => {
+  const repo = makeRepo();
+  const id = repo.kit(['identity', '--help']);
+  assert.equal(id.rc, 0, id.out);
+  assert.match(id.stdout, /identity <msg-file>/);
+  assert.equal(repo.exists('--help'), false);
+  const help = repo.kit(['help']).stdout;
+  for (const c of help.split('\n').slice(1).map(l => l.trim().split(/\s+/)[0]).filter(Boolean)) {
+    const r = repo.kit([c, '--help']);
+    assert.equal(r.rc, 0, `${c}: ${r.out}`);
+    assert.match(r.stdout, new RegExp(`kit\\.mjs ${c}\\b`), `${c} --help names its own usage`);
+  }
+  assert.equal(repo.kit(['identity', '-x']).rc, 2, 'an unknown flag is a usage error, not a file name');
+  repo.cleanup();
+});

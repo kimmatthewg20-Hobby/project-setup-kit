@@ -809,7 +809,7 @@
     "go test ./...",
     "python3 -m pytest -q",
     "ruff check .",
-    "node .claude/kit/kit.mjs check --only format,lint",
+    "node .claude/kit/kit.mjs check --only format,lint --if-present",
     "node .claude/kit/kit.mjs check --list",
     "cat .githooks/pre-commit",
     "ls .githooks",

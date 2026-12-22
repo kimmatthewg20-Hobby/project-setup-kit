@@ -1,4 +1,4 @@
-// Ticket state for one /deliver run: <folder>/run.json, changed only through these subcommands (the agent never edits it).
+// Ticket state for one /deliver run in <folder>/run.json, changed only through   node .claude/kit/kit.mjs run <sub> ...
 //   run start <folder> [--fresh]    a new run needs a green smoke check (check --fast); records session, start commit, mode and the
 //                                   folder's tickets (issues/NN-*.md). A folder with a run.json keeps its start commit and
 //                                   ticket states (a resume); --fresh starts over

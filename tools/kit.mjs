@@ -213,7 +213,7 @@ export function run(cmd, argv) {
   for (const name of Object.keys(GIT_HOOKS)) {
     const rel = `${hookDir}/${name}`;
     const old = exists(rel) ? read(rel) : null;
-    const text = hookText(old, name, { githooks: !husky, legacy: preV7, initial: !husky && name === 'pre-commit' ? ['node .claude/kit/kit.mjs check --only format,lint'] : [] });
+    const text = hookText(old, name, { githooks: !husky, legacy: preV7, initial: !husky && name === 'pre-commit' ? ['node .claude/kit/kit.mjs check --only format,lint --if-present'] : [] });
     if (text !== old) { write(rel, text, 0o755); say('WROTE', `${rel}${old == null ? '' : ' (kit lines)'}`); }
     else if (!dry && process.platform !== 'win32' && !(statSync(at(rel)).mode & 0o100)) chmodSync(at(rel), 0o755);
   }

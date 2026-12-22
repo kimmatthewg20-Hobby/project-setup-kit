@@ -1,14 +1,9 @@
-// Push gate, first line of the pre-push hook. Git runs it however a push was typed. Where the Mac sandbox runs, Claude cannot
-// read the unlock key, so this is a lock; elsewhere (cloud, Windows, Linux) a script can forge an unlock, so it catches mistakes
-// and GitHub rulesets on main are the lock. Every Claude push also needs Kim's click (the ask rule on git push).
-// 1) A push started by Claude Code needs Kim's "I authorize" from the last 30 minutes: a signed unlock that only the prompt
-//    hook writes, from Kim's own message, outside the repo (.claude/hooks/unlock.mjs; a file in the repo or a copied or edited
-//    one does not count). "Started by Claude": lib.isClaude (its variables, or a Claude Code process among the push's
-//    parents on any platform), so a script that drops the variables is still caught.
-//    Exception, only if Kim turned it on: a cloud session pushing its own claude/... branch as a backup (.claude/git.json
-//    {"cloudBackupPush": true}).
-// 2) Every commit being pushed is authored AND committed by Kim (.claude/identity.json) and carries no AI attribution line,
-//    so GitHub lists Kim as the only contributor. This applies to Kim's own pushes too.
+// Push gate, first line of the pre-push hook:   node .claude/kit/kit.mjs push-gate   (refs on stdin, as git gives them)
+// 1) A push started by Claude Code (lib.isClaude) needs Kim's "I authorize" from the last 30 minutes: the signed unlock that
+//    only the prompt hook writes, outside the repo (hooks/unlock.mjs). On the Mac sandbox this is a lock; elsewhere GitHub
+//    rulesets are the lock and this catches mistakes. Opt-in exception: a cloud session backing up its own claude/... branch
+//    (.claude/git.json {"cloudBackupPush": true}).
+// 2) Every pushed commit is authored and committed by Kim (.claude/identity.json) with no AI attribution line, Kim's too.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
