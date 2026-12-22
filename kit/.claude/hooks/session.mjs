@@ -8,10 +8,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { readJson, readText, cmpVersion } from '../kit/lib.mjs';
+import { LIFE } from './unlock.mjs';
 
 const root = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 const cloud = process.env.CLAUDE_CODE_REMOTE === 'true';
-const ACTIVE_MS = 3 * 60 * 60 * 1000; // a session quiet for 3 hours (or one that crashed) no longer counts
+const ACTIVE_MS = LIFE.sessionMin * 60000; // a quiet session (or one that crashed) no longer counts after this
 const sessionsDir = path.join(root, '.claude/state/sessions');
 const sidFile = sid => path.join(sessionsDir, `${String(sid).replace(/[^\w-]/g, '_')}.json`);
 const run = (cmd, args, timeout = 300000) => spawnSync(cmd, args, { cwd: root, encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'pipe'] });

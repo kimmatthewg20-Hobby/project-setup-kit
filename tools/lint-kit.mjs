@@ -6,6 +6,8 @@
 //   4. every skill's description (the setup skill's too) is at most 250 bytes and no skill sets model: (models live on agents)
 //   5. no AI attribution line (Co-Authored-By Claude, Claude-Session, "Generated with Claude Code") in any kit file
 //   6. GUIDE.md's kit.json table matches kit.schema.json and defaults.json (tools/gen-guide.mjs)
+//   8. one source for numbers: the version (VERSION), a default (defaults.json) and an unlock or session-lock lifetime
+//      (hooks/unlock.mjs LIFE) are never retold elsewhere; a lifetime written in prose must equal LIFE; no test counts in docs
 //   7. tools/kit.mjs and tools/migrate.mjs never read as a push or an unlock to v6.9's guard, which reads those scripts on the first update
 // Exit 0 = clean, 1 = findings, 2 = could not run.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -13,6 +15,7 @@ import { join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { KIT, MANIFEST, manifestText } from './gen-manifest.mjs';
 import { GUIDE, guideText } from './gen-guide.mjs';
+import { LIFE } from '../kit/.claude/hooks/unlock.mjs';
 
 const LINE_MAX = 300;
 const DESC_MAX = 250;
@@ -48,7 +51,8 @@ const CAPS = [
   [/^kit\/\.claude\/kit\/manifest\.json$/, 8000], // generated: grows by a line per kit file
   [/^kit\/\.claude\/kit\//, 5200], // kit.mjs, danger.mjs, kit.schema.json, defaults.json
   [/^tools\/kit\.mjs$/, 18700],
-  [/^tools\/migrate\.mjs$/, 12800], // V6_LINES (the v6 template's line hashes) and the CLAUDE.md migrations
+  [/^tools\/migrate\.mjs$/, 12800],
+  [/^tools\/lint-kit\.mjs$/, 10600], // rules 7 and 8 (v6.9's guard heuristic, one source for numbers) // V6_LINES (the v6 template's line hashes) and the CLAUDE.md migrations
   [/^tools\/.*\.mjs$/, 9800],
   [/^kit\//, 35000],
   [/^SKILL\.md$/, K(12)],
@@ -57,7 +61,7 @@ const CAPS = [
   [/^test\//, 80000],
   [/./, 30000],
 ];
-const TOTAL_KIT_MAX = 400000; // everything copied into an app repo (v6.9: 364 KB; the v7 budget is 200 KB)
+const TOTAL_KIT_MAX = 340000; // everything copied into an app repo: its measured size (Dec 22: 323.7 KB) + 5%. Spec aim 250 KB: not met
 const AI_TRAILER = [/^\s*co-authored-by:.*(anthropic\.com|\bclaude\b)/i, /^\s*claude-session:/i, /^\s*(\S+\s+)?generated with \[?claude code/i, /^\s*https:\/\/claude\.ai\/code\/session_/i];
 
 // v6.9's guard (codeRisk) on a script it is asked to run: the reasons it would block it, [] when it would not.
@@ -66,6 +70,34 @@ export function oldGuardHits(code) {
   if (/\.config[\\/]+project-setup-kit\b|\bunlock\.key\b|\bKIT_UNLOCK_DIR\b/i.test(code)) hits.push('names the unlock key');
   if (/\bCLAUDECODE\b/.test(code)) hits.push('names CLAUDECODE');
   if (/\bgit\b/.test(code) && /\bgit\b[\s\S]{0,120}?\bpush\b|['"`]push['"`]/.test(code)) hits.push('reads as a push');
+  return hits;
+}
+
+// Rule 8 for one file: the reasons it retells a number that has a home elsewhere.
+const ONE_SOURCE_EXEMPT = /^kit\/\.claude\/hooks\/guard\.mjs$/; // F1 (security) owns guard.mjs: its two lifetimes move to LIFE there
+export function oneSourceHits(rel, text, { version, defaults, life }) {
+  const hits = [], code = /\.(m?js|json)$/.test(rel), md = rel.endsWith('.md');
+  if (/^(test|bench)\//.test(rel) || ONE_SOURCE_EXEMPT.test(rel)) return hits;
+  const leaves = [], walk = o => { for (const [k, v] of Object.entries(o)) typeof v === 'number' ? leaves.push([k, v]) : v && typeof v === 'object' && !Array.isArray(v) && walk(v); };
+  walk(defaults);
+  const esc = x => String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const lifeRe = new RegExp(`(authorizeAt|setupAt)\\b[^\\n]{0,40}\\b(${life.authorizeMin}|${life.setupMin})\\b|\\b${life.sessionMin / 60}\\s*\\*\\s*60\\s*\\*\\s*60\\s*\\*\\s*1000\\b|\\b${life.authorizeMin}\\s*\\*\\s*60\\s*\\*\\s*1000\\b`);
+  const hours = new Set([life.setupMin / 60, life.sessionMin / 60]);
+  text.split('\n').forEach((raw, i) => {
+    const l = code ? raw.replace(/(^|\s)\/\/.*$/, '') : raw, at = `${rel}:${i + 1}`;
+    if (!/^(VERSION|CHANGELOG\.md|kit\/\.claude\/kit\/manifest\.json)$/.test(rel) && new RegExp(`(^|[^\\w.])v?${esc(version)}(?![\\w.])`).test(l) && !/cmpVersion\(/.test(l))
+      hits.push(`${at}: the version ${version} (one source: VERSION)`);
+    if (code && !rel.endsWith('defaults.json')) for (const [k, v] of leaves)
+      if (new RegExp(`["']?\\b${k}\\b["']?\\s*:\\s*${v}\\b|\\b${k}\\b\\s*(\\|\\||\\?\\?)\\s*${v}\\b`).test(l)) hits.push(`${at}: ${k} ${v} (one source: defaults.json)`);
+    if (code && rel !== 'kit/.claude/hooks/unlock.mjs' && lifeRe.test(l)) hits.push(`${at}: an unlock or session lifetime (one source: hooks/unlock.mjs LIFE)`);
+    if (md && /\b\d+\/\d+ (tests? )?pass|\b\d{2,} (unit |guard |hook )?(tests|cases)\b/i.test(l)) hits.push(`${at}: a test count (it goes stale; CI shows the real one)`);
+    if (md && /authori[sz]e|project-setup|session/i.test(l)) {
+      for (const m of l.matchAll(/\b(\d+) (minutes?|hours?)\b/g)) {
+        const n = Number(m[1]), ok = m[2].startsWith('minute') ? n === life.authorizeMin : hours.has(n);
+        if (!ok) hits.push(`${at}: "${m[0]}" is no lifetime in hooks/unlock.mjs LIFE (one source)`);
+      }
+    }
+  });
   return hits;
 }
 
@@ -87,6 +119,7 @@ function main() {
   const version = readFileSync(join(KIT, 'VERSION'), 'utf8').trim();
   try { if (JSON.parse(manifest).version !== version) findings.push(`VERSION ${version} differs from the manifest's version`); } catch {}
 
+  const defaults = JSON.parse(readFileSync(join(KIT, 'kit/.claude/kit/defaults.json'), 'utf8'));
   let kitBytes = 0;
   for (const rel of files) {
     const buf = readFileSync(join(KIT, rel));
@@ -109,7 +142,9 @@ function main() {
       else if (Buffer.byteLength(desc) > DESC_MAX) findings.push(`${rel}: description is ${Buffer.byteLength(desc)} bytes, over ${DESC_MAX}`);
       if (/^model:/m.test(fm)) findings.push(`${rel}: sets model: (models live on the agents)`);
     }
-    // 7. What v6.9's guard would block in the updater.
+    // 8. One source for numbers.
+  findings.push(...oneSourceHits(rel, text, { version, defaults, life: LIFE }));
+  // 7. What v6.9's guard would block in the updater.
     if (/^tools\/(kit|migrate)\.mjs$/.test(rel)) for (const h of oldGuardHits(text)) findings.push(`${rel}: ${h} to v6.9's guard, which then blocks the first update`);
     // 5. AI attribution lines (the tests may hold samples; they are not kit files).
     if (!rel.startsWith('test/'))

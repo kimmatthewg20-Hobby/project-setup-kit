@@ -9,6 +9,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 const home = () => { try { return os.userInfo().homedir; } catch { return os.homedir(); } };
+// How long an unlock and a session note last, the one home of these numbers (guard, push gate, status line, session lock).
+export const LIFE = { authorizeMin: 30, setupMin: 120, sessionMin: 180 };
 export const baseDir = ({ allowEnv = false } = {}) => (allowEnv && process.env.KIT_UNLOCK_DIR) || path.join(home(), '.config', 'project-setup-kit');
 export const repoId = root => {
   let real = root;
@@ -43,9 +45,9 @@ export function write(root, data, opts = {}) {
   const u = { session: data.session, setupAt: data.setupAt || null, authorizeAt: data.authorizeAt || null };
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   fs.writeFileSync(file, JSON.stringify({ ...u, sig: mac(k, repo, u) }), { mode: 0o600 });
-  for (const f of fs.readdirSync(dir)) { // other sessions' unlocks expire by time; drop files older than 3 hours
+  for (const f of fs.readdirSync(dir)) { // other sessions' unlocks expire by time; drop old files
     const p = path.join(dir, f);
-    try { if (p !== file && Date.now() - fs.statSync(p).mtimeMs > 3 * 60 * 60 * 1000) fs.rmSync(p, { force: true }); } catch {}
+    try { if (p !== file && Date.now() - fs.statSync(p).mtimeMs > LIFE.sessionMin * 60000) fs.rmSync(p, { force: true }); } catch {}
   }
 }
 

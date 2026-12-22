@@ -22,10 +22,10 @@ export async function main(argv) {
     let unlock = null;
     try { unlock = await import(pathToFileURL(join(process.cwd(), '.claude/hooks/unlock.mjs')).href); } catch {}
     if (!unlock) fail('.claude/hooks/unlock.mjs is missing, so no "I authorize" can be checked. Kim: run /project-setup update, or push yourself.');
-    const authorized = unlock.readAll(process.cwd()).some(a => typeof a.authorizeAt === 'number' && Date.now() - a.authorizeAt < 30 * 60 * 1000);
+    const authorized = unlock.readAll(process.cwd()).some(a => typeof a.authorizeAt === 'number' && Date.now() - a.authorizeAt < unlock.LIFE.authorizeMin * 60000); // no LIFE (an old unlock.mjs): NaN, never authorized
     const backup = process.env.CLAUDE_CODE_REMOTE === 'true' && readJson('.claude/git.json').cloudBackupPush === true
       && refs.length > 0 && refs.every(([, , remoteRef]) => /^refs\/heads\/claude\/[\w.\/-]+$/.test(remoteRef || ''));
-    if (!authorized && !backup) fail('Claude may push only after Kim says "I authorize" (in the last 30 minutes). Kim can always push himself, from his own terminal.');
+    if (!authorized && !backup) fail(`Claude may push only after Kim says "I authorize" (in the last ${unlock.LIFE.authorizeMin} minutes). Kim can always push himself, from his own terminal.`);
   }
 
   const id = readJson('.claude/identity.json');

@@ -70,7 +70,7 @@ export function weekly(usage, budget, now = Date.now()) {
 }
 
 // What comes next, from the state alone (no git, no checks): the Stop hook uses this too.
-export function nextOf(run, { usage = {}, budget = { stopAt7d: 90, resumeAfterMin: 5 }, now = Date.now(), batch = 1 } = {}) {
+export function nextOf(run, { usage = {}, budget = readJson(join(KIT_HOME, 'defaults.json'), {}).budget, now = Date.now(), batch = 1 } = {}) {
   const byId = new Map(run.tickets.map(t => [t.id, t]));
   const open = run.tickets.filter(t => OPEN.has(t.status) || (t.status === 'done' && !t.commit));
   const ready = open.filter(t => t.deps.every(d => !byId.has(d) || (byId.get(d).status === 'done')));
