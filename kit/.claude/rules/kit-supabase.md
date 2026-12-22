@@ -1,12 +1,11 @@
 ---
 paths:
   - "supabase/**"
-  - "**/migrations/**"
   - "drizzle/**"
   - "prisma/**"
   - "**/*.sql"
   - "drizzle.config.*"
-  - "**/{db,database}/**"
+  - "**/{db,database}/**/*.{ts,tsx,js,mjs,sql}"
   - "**/{lib,utils}/supabase/**"
   - "**/*{supabase,neon,postgres,prisma,drizzle}*.{ts,tsx,js,jsx,mjs}"
   - "**/{api,actions,server}/**/*.{ts,tsx,js,mjs}"
