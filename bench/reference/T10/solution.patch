@@ -1,0 +1,158 @@
+diff --git a/src/auth/permissions.ts b/src/auth/permissions.ts
+index 6b89125..006ff49 100644
+--- a/src/auth/permissions.ts
++++ b/src/auth/permissions.ts
+@@ -1,6 +1,6 @@
+ import type { User } from '../domain/types';
+ 
+-export type Action = 'beneficiary:view' | 'beneficiary:edit' | 'payroll:view' | 'payroll:approve';
++export type Action = 'beneficiary:view' | 'beneficiary:edit' | 'payroll:view' | 'payroll:approve' | 'payroll:submit' | 'payroll:pay';
+ 
+ export interface Resource {
+   barangay?: string;
+@@ -8,8 +8,10 @@ export interface Resource {
+ }
+ 
+ export function can(user: User, action: Action, resource: Resource = {}): boolean {
+-  void resource;
+   if (user.role === 'admin') return true;
+-  if (user.role === 'encoder') return action !== 'payroll:approve';
++  if (user.role === 'encoder') {
++    if (action === 'payroll:submit') return resource.barangay === user.barangay;
++    return action !== 'payroll:approve' && action !== 'payroll:pay';
++  }
+   return false;
+ }
+diff --git a/src/export/approved.ts b/src/export/approved.ts
+new file mode 100644
+index 0000000..0af30ce
+--- /dev/null
++++ b/src/export/approved.ts
+@@ -0,0 +1,20 @@
++import type { Payroll } from '../domain/types';
++import { computeWage } from '../payroll/wage';
++import { toCsv } from './csv';
++
++// Every line of every approved payroll, for the cashier, with a TOTAL row.
++export function approvedPayrollsCsv(payrolls: Payroll[], names: Map<string, string>): string {
++  const rows = [['payroll_id', 'beneficiary', 'days', 'amount_centavos']];
++  let days = 0;
++  let total = 0;
++  for (const p of payrolls.filter(x => x.status === 'approved')) {
++    for (const l of p.lines) {
++      const amount = computeWage(l.days, l.dailyRateCentavos);
++      days += l.days;
++      total += amount;
++      rows.push([p.id, names.get(l.beneficiaryId) ?? l.beneficiaryId, String(l.days), String(amount)]);
++    }
++  }
++  rows.push(['TOTAL', '', String(days), String(total)]);
++  return toCsv(rows);
++}
+diff --git a/src/payroll/state.ts b/src/payroll/state.ts
+new file mode 100644
+index 0000000..aa6d096
+--- /dev/null
++++ b/src/payroll/state.ts
+@@ -0,0 +1,20 @@
++import type { Payroll, PayrollStatus } from '../domain/types';
++
++export class IllegalTransitionError extends Error {
++  constructor(from: PayrollStatus, to: PayrollStatus) {
++    super(`a ${from} payroll cannot become ${to}`);
++    this.name = 'IllegalTransitionError';
++  }
++}
++
++const NEXT: Record<PayrollStatus, PayrollStatus[]> = {
++  draft: ['submitted'],
++  submitted: ['draft', 'approved'],
++  approved: ['paid'],
++  paid: [],
++};
++
++export function transition(p: Payroll, to: PayrollStatus): Payroll {
++  if (!NEXT[p.status].includes(to)) throw new IllegalTransitionError(p.status, to);
++  return { ...p, lines: p.lines.map(l => ({ ...l })), status: to };
++}
+diff --git a/src/server/handlers.ts b/src/server/handlers.ts
+index bbf054f..6f6633f 100644
+--- a/src/server/handlers.ts
++++ b/src/server/handlers.ts
+@@ -1,8 +1,10 @@
+-import type { Beneficiary, Payroll, User } from '../domain/types';
++import type { Beneficiary, Payroll, PayrollStatus, User } from '../domain/types';
+ import { can } from '../auth/permissions';
+ import type { AuditLog } from '../audit/log';
+ import { summarize } from '../report/summary';
+ import * as sample from '../data/sample';
++import { IllegalTransitionError, transition } from '../payroll/state';
++import type { Action } from '../auth/permissions';
+ 
+ export interface Req {
+   method: string;
+@@ -73,15 +75,28 @@ export function createApp(repo: Repo, deps: Deps = {}) {
+       return json(200, { id: p.id, status: p.status, lines: s.lines, total: pesoText(s.totalCentavos) });
+     }
+ 
+-    if (req.method === 'POST' && parts.length === 3 && parts[0] === 'payrolls' && parts[2] === 'approve') {
++    const moves: Record<string, [Action, PayrollStatus]> = {
++      submit: ['payroll:submit', 'submitted'],
++      approve: ['payroll:approve', 'approved'],
++      pay: ['payroll:pay', 'paid'],
++    };
++    const move = parts.length === 3 && parts[0] === 'payrolls' ? moves[parts[2]!] : undefined;
++    if (req.method === 'POST' && move) {
+       if (!user) return json(401, { error: 'unauthenticated' });
+       const p = repo.payrolls.get(parts[1]!);
+       if (!p) return json(404, { error: 'not found' });
+-      if (!can(user, 'payroll:approve')) return json(403, { error: 'forbidden' });
+-      if (p.status !== 'submitted') return json(409, { error: `cannot approve a ${p.status} payroll` });
+-      p.status = 'approved';
+-      audit(user.id, 'payroll:approve', `payroll ${p.id}`);
+-      return json(200, { id: p.id, status: p.status });
++      const [action, to] = move;
++      if (!can(user, action, { barangay: p.barangay, encodedBy: p.encodedBy })) return json(403, { error: 'forbidden' });
++      let next: Payroll;
++      try {
++        next = transition(p, to);
++      } catch (e) {
++        if (e instanceof IllegalTransitionError) return json(409, { error: e.message });
++        throw e;
++      }
++      repo.payrolls.set(p.id, next);
++      audit(user.id, action, `payroll ${p.id}`);
++      return json(200, { id: next.id, status: next.status });
+     }
+ 
+     return json(404, { error: 'no route' });
+diff --git a/test/workflow.test.ts b/test/workflow.test.ts
+new file mode 100644
+index 0000000..baf67e3
+--- /dev/null
++++ b/test/workflow.test.ts
+@@ -0,0 +1,24 @@
++import { describe, expect, it } from 'vitest';
++import { transition, IllegalTransitionError } from '../src/payroll/state';
++import { approvedPayrollsCsv } from '../src/export/approved';
++import { createApp, createRepo } from '../src/server/handlers';
++import { payrolls, users } from '../src/data/sample';
++
++describe('payroll workflow', () => {
++  it('moves submitted to approved without changing the input', () => {
++    const p = payrolls[0]!;
++    expect(transition(p, 'approved').status).toBe('approved');
++    expect(p.status).toBe('submitted');
++  });
++  it('refuses draft to paid', () => {
++    expect(() => transition(payrolls[1]!, 'paid')).toThrow(IllegalTransitionError);
++  });
++  it('lets the barangay encoder submit a draft', () => {
++    const res = createApp(createRepo()).handle({ method: 'POST', path: '/payrolls/p02/submit', user: users[1] });
++    expect(res).toEqual({ status: 200, body: { id: 'p02', status: 'submitted' } });
++  });
++  it('exports approved payrolls with a total', () => {
++    const out = approvedPayrollsCsv([{ ...payrolls[0]!, status: 'approved' }], new Map());
++    expect(out.split('\n').at(-1)).toBe('TOTAL,,18,711900');
++  });
++});

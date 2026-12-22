@@ -1,0 +1,53 @@
+diff --git a/src/eligibility/rules.ts b/src/eligibility/rules.ts
+index f5b12d6..5562495 100644
+--- a/src/eligibility/rules.ts
++++ b/src/eligibility/rules.ts
+@@ -18,8 +18,24 @@ export interface Eligibility {
+   reason?: 'age' | 'household' | 'yearly-limit';
+ }
+ 
++// Exact age in whole years on the given ISO date. A Feb 29 birthday falls on Mar 1 in years that are not leap years.
++function ageOn(birthDate: string, onDate: string): number {
++  const [by, bm, bd] = birthDate.split('-').map(Number) as [number, number, number];
++  const [y, m, d] = onDate.split('-').map(Number) as [number, number, number];
++  const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
++  const [month, day] = bm === 2 && bd === 29 && !leap ? [3, 1] : [bm, bd];
++  const hadBirthday = m > month || (m === month && d >= day);
++  return y - by - (hadBirthday ? 0 : 1);
++}
++
+ export function isEligible(b: Beneficiary, ctx: EligibilityContext): Eligibility {
+-  const age = Number(ctx.programStart.slice(0, 4)) - Number(b.birthDate.slice(0, 4));
++  const age = ageOn(b.birthDate, ctx.programStart);
+   if (age < 18 || age > 60) return { ok: false, reason: 'age' };
++  if (ctx.enrollments.some(e => e.programId === ctx.programId && e.householdId === b.householdId)) {
++    return { ok: false, reason: 'household' };
++  }
++  const year = ctx.programStart.slice(0, 4);
++  const thisYear = ctx.enrollments.filter(e => e.beneficiaryId === b.id && e.programStart.slice(0, 4) === year);
++  if (thisYear.length >= 2) return { ok: false, reason: 'yearly-limit' };
+   return { ok: true };
+ }
+diff --git a/test/eligibility.test.ts b/test/eligibility.test.ts
+index 78724f6..1d0ca40 100644
+--- a/test/eligibility.test.ts
++++ b/test/eligibility.test.ts
+@@ -12,3 +12,18 @@ describe('isEligible', () => {
+     expect(isEligible({ ...beneficiaries[0]!, birthDate: '2015-01-01' }, ctx)).toEqual({ ok: false, reason: 'age' });
+   });
+ });
++
++describe('isEligible rules', () => {
++  const b = { ...beneficiaries[0]!, birthDate: '2008-10-01' };
++  it('accepts someone who turns 18 on the start date', () => {
++    expect(isEligible(b, ctx)).toEqual({ ok: true });
++  });
++  it('rejects a second member of the same household in one program', () => {
++    const enrollments = [{ beneficiaryId: 'x', householdId: b.householdId, programId: ctx.programId, programStart: ctx.programStart }];
++    expect(isEligible(b, { ...ctx, enrollments })).toEqual({ ok: false, reason: 'household' });
++  });
++  it('rejects a third program in one calendar year', () => {
++    const e = (programId: string) => ({ beneficiaryId: b.id, householdId: 'other', programId, programStart: '2026-02-01' });
++    expect(isEligible(b, { ...ctx, enrollments: [e('a'), e('b')] })).toEqual({ ok: false, reason: 'yearly-limit' });
++  });
++});

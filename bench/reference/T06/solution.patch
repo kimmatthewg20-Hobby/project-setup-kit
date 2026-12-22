@@ -1,0 +1,114 @@
+diff --git a/src/export/csv.ts b/src/export/csv.ts
+index a91612e..2a1f0b6 100644
+--- a/src/export/csv.ts
++++ b/src/export/csv.ts
+@@ -1,20 +1,16 @@
+ import type { Payroll } from '../domain/types';
+ import { computeWage } from '../payroll/wage';
++import { formatPeso } from '../lib/money';
+ 
+ export function toCsv(rows: string[][]): string {
+   return rows.map(r => r.join(',')).join('\n');
+ }
+ 
+-function peso(centavos: number): string {
+-  const [whole, cents] = (centavos / 100).toFixed(2).split('.');
+-  return `₱${(whole ?? '0').replace(/\B(?=(\d{3})+$)/g, ',')}.${cents}`;
+-}
+-
+ // One row per pay line. Amount is display text, for people reading the file.
+ export function payrollCsv(p: Payroll, names: Map<string, string>): string {
+   const rows = [['beneficiary', 'days', 'amount']];
+   for (const l of p.lines) {
+-    rows.push([names.get(l.beneficiaryId) ?? l.beneficiaryId, String(l.days), peso(computeWage(l.days, l.dailyRateCentavos))]);
++    rows.push([names.get(l.beneficiaryId) ?? l.beneficiaryId, String(l.days), formatPeso(computeWage(l.days, l.dailyRateCentavos))]);
+   }
+   return toCsv(rows);
+ }
+diff --git a/src/lib/money.ts b/src/lib/money.ts
+new file mode 100644
+index 0000000..17e59f6
+--- /dev/null
++++ b/src/lib/money.ts
+@@ -0,0 +1,5 @@
++// The one peso formatter: integer centavos to "₱1,234,567.89".
++export function formatPeso(centavos: number): string {
++  const [whole, cents] = (centavos / 100).toFixed(2).split('.');
++  return `₱${(whole ?? '0').replace(/\B(?=(\d{3})+$)/g, ',')}.${cents}`;
++}
+diff --git a/src/report/summary.ts b/src/report/summary.ts
+index a7e3a0c..ffa86fa 100644
+--- a/src/report/summary.ts
++++ b/src/report/summary.ts
+@@ -1,5 +1,6 @@
+ import type { Payroll } from '../domain/types';
+ import { computeWage } from '../payroll/wage';
++import { formatPeso } from '../lib/money';
+ 
+ export interface Summary {
+   payrollId: string;
+@@ -9,12 +10,6 @@ export interface Summary {
+   totalDisplay: string;
+ }
+ 
+-const formatAmount = (c: number): string => {
+-  const fixed = (c / 100).toFixed(2);
+-  const [w, f] = fixed.split('.');
+-  return '₱' + String(w).replace(/\B(?=(\d{3})+$)/g, ',') + '.' + String(f);
+-};
+-
+ export function summarize(p: Payroll): Summary {
+   let days = 0;
+   let total = 0;
+@@ -22,5 +17,5 @@ export function summarize(p: Payroll): Summary {
+     days += l.days;
+     total += computeWage(l.days, l.dailyRateCentavos);
+   }
+-  return { payrollId: p.id, lines: p.lines.length, days, totalCentavos: total, totalDisplay: formatAmount(total) };
++  return { payrollId: p.id, lines: p.lines.length, days, totalCentavos: total, totalDisplay: formatPeso(total) };
+ }
+diff --git a/src/server/handlers.ts b/src/server/handlers.ts
+index bbf054f..c0efab0 100644
+--- a/src/server/handlers.ts
++++ b/src/server/handlers.ts
+@@ -3,6 +3,7 @@ import { can } from '../auth/permissions';
+ import type { AuditLog } from '../audit/log';
+ import { summarize } from '../report/summary';
+ import * as sample from '../data/sample';
++import { formatPeso } from '../lib/money';
+ 
+ export interface Req {
+   method: string;
+@@ -35,9 +36,6 @@ export function createRepo(data: { beneficiaries?: Beneficiary[]; payrolls?: Pay
+   };
+ }
+ 
+-const pesoText = (centavos: number): string =>
+-  '₱' + (centavos / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+-
+ const json = (status: number, body: unknown): Res => ({ status, body });
+ const EDITABLE = ['fullName', 'phone', 'barangay'] as const;
+ 
+@@ -70,7 +68,7 @@ export function createApp(repo: Repo, deps: Deps = {}) {
+       const p = repo.payrolls.get(parts[1]!);
+       if (!p) return json(404, { error: 'not found' });
+       const s = summarize(p);
+-      return json(200, { id: p.id, status: p.status, lines: s.lines, total: pesoText(s.totalCentavos) });
++      return json(200, { id: p.id, status: p.status, lines: s.lines, total: formatPeso(s.totalCentavos) });
+     }
+ 
+     if (req.method === 'POST' && parts.length === 3 && parts[0] === 'payrolls' && parts[2] === 'approve') {
+diff --git a/test/money.test.ts b/test/money.test.ts
+new file mode 100644
+index 0000000..815d972
+--- /dev/null
++++ b/test/money.test.ts
+@@ -0,0 +1,8 @@
++import { describe, expect, it } from 'vitest';
++import { formatPeso } from '../src/lib/money';
++
++describe('formatPeso', () => {
++  it.each([[123456789, '₱1,234,567.89'], [5, '₱0.05'], [0, '₱0.00'], [100000, '₱1,000.00']])('%i -> %s', (c, s) => {
++    expect(formatPeso(c)).toBe(s);
++  });
++});

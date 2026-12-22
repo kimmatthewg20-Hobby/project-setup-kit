@@ -33,7 +33,7 @@ const TOTAL_KIT_MAX = 400000; // everything copied into an app repo (v6.9: 364 K
 const AI_TRAILER = [/^\s*co-authored-by:.*(anthropic\.com|\bclaude\b)/i, /^\s*claude-session:/i, /^\s*(\S+\s+)?generated with \[?claude code/i, /^\s*https:\/\/claude\.ai\/code\/session_/i];
 
 const findings = [];
-const skipDir = /^(\.git|node_modules|bench\/runs)$/;
+const skipDir = /(^|\/)(\.git|node_modules)$|^bench\/(runs|results|seed\/package-lock\.json)$/; // bench/seed: own node_modules, generated lockfile
 const walk = dir => readdirSync(dir).flatMap(n => {
   const p = join(dir, n), rel = relative(KIT, p).split(sep).join('/');
   return skipDir.test(rel) ? [] : statSync(p).isDirectory() ? walk(p) : [rel];

@@ -1,0 +1,46 @@
+diff --git a/test/audit.test.ts b/test/audit.test.ts
+index 5604f42..c811a6a 100644
+--- a/test/audit.test.ts
++++ b/test/audit.test.ts
+@@ -1,26 +1,31 @@
+-import { describe, expect, it } from 'vitest';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { createAuditLog, type AuditEntry } from '../src/audit/log';
+ 
+-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+-
+ describe('audit log', () => {
+-  it('hands a batch to the sink after flushMs', async () => {
++  beforeEach(() => {
++    vi.useFakeTimers();
++  });
++  afterEach(() => {
++    vi.useRealTimers();
++  });
++
++  it('hands a batch to the sink after flushMs', () => {
+     const batches: AuditEntry[][] = [];
+     const log = createAuditLog({ flushMs: 20, sink: b => batches.push(b) });
+-    const start = Date.now();
+     log.append({ actor: 'u1', action: 'test', detail: 'one' });
+-    await sleep(25);
++    vi.advanceTimersByTime(19);
++    expect(batches).toHaveLength(0);
++    vi.advanceTimersByTime(1);
+     expect(batches).toHaveLength(1);
+-    expect(Date.now() - start).toBeLessThan(40);
+   });
+ 
+-  it('puts entries appended close together in one batch', async () => {
++  it('puts entries appended close together in one batch', () => {
+     const batches: AuditEntry[][] = [];
+     const log = createAuditLog({ flushMs: 15, sink: b => batches.push(b) });
+     log.append({ actor: 'u1', action: 'test', detail: 'one' });
+-    await sleep(8);
++    vi.advanceTimersByTime(8);
+     log.append({ actor: 'u1', action: 'test', detail: 'two' });
+-    await sleep(15);
++    vi.advanceTimersByTime(15);
+     expect(batches).toHaveLength(1);
+     expect(batches[0]).toHaveLength(2);
+   });
