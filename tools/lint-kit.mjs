@@ -11,7 +11,7 @@ import { KIT, MANIFEST, manifestText } from './gen-manifest.mjs';
 
 const LINE_MAX = 300;
 // Prose that predates the 300-character rule; each leaves this list when step C rewrites it (lint fails on a stale entry).
-const PENDING = new Set(['SKILL.md', 'README.md', 'docs/update-notes.md', 'docs/audits/2026-12-v6.6-audit.md', 'templates/CLAUDE.md', 'templates/REVIEW.md',
+const PENDING = new Set(['SKILL.md', 'README.md', 'docs/update-notes.md', 'docs/audits/2026-12-v6.6-audit.md',
   'kit/.claude/KIT-GUIDE.md', 'kit/.claude/agents/worker.md', 'kit/.claude/agents/doubter.md',
   ...['feature', 'kit-review', 'fix', 'mutation-testing', 'webperf', 'create-verification-skill', 'reflect', 'maintain-verification-skill']
     .map(s => `kit/.claude/skills/${s}/SKILL.md`)]);

@@ -19,7 +19,7 @@ paths:
 
 # Data safety (Supabase, Neon, Postgres)
 
-`node .claude/kit/kit.mjs data` enforces the first three in pre-commit and CI. Fix the cause; never work around the check.
+`node .claude/kit/kit.mjs data` enforces the first three in pre-commit and CI. Fix the cause.
 
 ## Row level security
 - Every `create table` in a migration gets `alter table <schema>.<name> enable row level security;` in the same migration, then its policies. A public read table still has RLS, with a `select` policy `using (true)`.

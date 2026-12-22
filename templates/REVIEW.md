@@ -1,9 +1,9 @@
 # Review rules
 
-Rules for code review in this repo, and only for review (how code is written lives in CLAUDE.md). The kit's `kit-review` reads this file as it was at the feature's start commit, never the working tree, so a run cannot loosen the rules it is judged by; Claude Code's built-in `/code-review` reads the same file. The kit's guard protects it: Kim edits it, or says "I authorize". Keep it short: every line here is read on every review.
+Rules for code review only (how code is written lives in CLAUDE.md and `.claude/rules/`). `kit-review` reads this file as it was at the feature's start commit, so a run cannot loosen the rules it is judged by; the built-in `/code-review` reads it too. Protected: Kim edits it. Keep it short.
 
 ## What Important means here
-Report as Important only what would hurt a user or the data if it shipped:
+Important = what would hurt a user or the data if it shipped:
 - wrong behavior on the main path, or an acceptance criterion that is not met;
 - data lost, corrupted or written half-way; a migration that cannot be undone safely;
 - a security hole: a missing server-side authorization check, a policy (RLS) that lets another user's rows through, unvalidated input reaching a query, a shell or the file system;
@@ -12,7 +12,7 @@ Report as Important only what would hurt a user or the data if it shipped:
 Everything else is a Nit at most.
 
 ## Nits
-Report at most 5 Nits per review, the ones most worth fixing. Say how many more were left out.
+At most 5 Nits per review, the most useful ones; say how many were cut.
 
 ## Do not report
 - Formatting, import order and anything the formatter, linter or typechecker already enforces.

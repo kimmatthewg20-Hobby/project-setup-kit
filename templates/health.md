@@ -14,12 +14,9 @@ Read before planning, ticketing and building. /deliver updates it. Kim may edit 
 - Later: <ideas>
 
 ## Quality goals
-- Ratchet numbers only go down (scripts/quality-ratchet.mjs). Page load: CLS < 0.1, LCP < 2.5 s.
+- Page load: CLS < 0.1, LCP < 2.5 s (web apps).
 - <app-specific goals>
 
 ## Debt list
 | What | Where | Impact | Status |
 |---|---|---|---|
-
-## Health log
-<!-- /deliver appends: date · feature · ratchet report -->
