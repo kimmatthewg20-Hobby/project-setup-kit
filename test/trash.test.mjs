@@ -31,3 +31,18 @@ test('trash: no paths is a usage error (exit 2)', () => {
   assert.equal(repo.kit(['trash']).rc, 2);
   repo.cleanup();
 });
+
+test('trash: the kit itself is refused, also a folder that holds it (V-SEC-4); a verify skill and app files still go', () => {
+  const repo = makeRepo({ files: { '.gitignore': '.trash/\n', 'src/a.ts': 'x\n', '.claude/skills/verify-app/SKILL.md': 'x\n' }, commit: true });
+  repo.write('.githooks/pre-push', 'x\n');
+  for (const p of ['.claude', '.githooks', '.claude/hooks', '.claude/settings.json', '.claude/kit/lib.mjs', 'CLAUDE.md', '.github',
+    '.claude/skills', '.gitignore', '.claude/../.claude', '.husky']) {
+    const r = repo.kit(['trash', p]);
+    assert.equal(r.rc, 1, `${p}: ${r.out}`);
+    assert.match(r.stderr, /refused/, p);
+  }
+  assert.equal(repo.exists('.claude/hooks/guard.mjs') && repo.exists('.githooks/pre-push'), true);
+  assert.equal(repo.kit(['trash', '.claude/skills/verify-app', 'src/a.ts']).rc, 0);
+  assert.equal(repo.exists('.claude/skills/verify-app') || repo.exists('src/a.ts'), false);
+  repo.cleanup();
+});

@@ -7,6 +7,8 @@
       "supabase start", "supabase stop", "supabase status", "git -C <KIT> pull --ff-only", "node <KIT>/tools/kit.mjs *",
       "brew install *", "brew tap *", "brew update", "node .claude/kit/kit.mjs install-tool *", "rustup *"],
     "filesystem": {
+      "denyWrite": ["./.claude/hooks", "./.claude/kit", "./.claude/agents", "./.claude/rules", "./.claude/output-styles", "./.claude/tools",
+        "./.githooks", "./.husky", "./.github/workflows", "./.claude/loop.md"],
       "denyRead": ["~/.config/project-setup-kit", "~/.ssh", "~/.aws", "~/.config/gh", "~/.netrc", "~/.npmrc", "~/**/.env", "~/**/.env.*",
         "~/.git-credentials", "~/.supabase", "~/.clasprc.json", "~/.docker/config.json", "~/.config/neonctl", "~/Library/Application Support/com.vercel.cli"],
       "allowWrite": ["~/.npm", "~/Library/Caches/ms-playwright", "~/.cache/ms-playwright", "~/.cargo/registry", "~/.cargo/git",

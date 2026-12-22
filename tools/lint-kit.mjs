@@ -36,7 +36,7 @@ const CAPS = [
   [/^templates\/health\.md$/, K(1.5)],
   [/^kit\/\.claude\/kit\/GUIDE\.md$/, K(14)],
   // Code: the sizes after the v7 trim plus about 5% (raise a cap only with a reason in the commit message).
-  [/^kit\/\.claude\/hooks\/guard\.mjs$/, 34300],
+  [/^kit\/\.claude\/hooks\/guard\.mjs$/, 39129],
   [/^kit\/\.claude\/hooks\//, 10200],
   [/^kit\/\.claude\/kit\/cmd\/deps\.mjs$/, 24000],
   [/^kit\/\.claude\/kit\/cmd\/run\.mjs$/, 20100],

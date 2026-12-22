@@ -8,6 +8,14 @@ export { isTestFile, detectStacks } from './stacks.mjs';
 export const KIT_HOME = dirname(fileURLToPath(import.meta.url)); // this installed kit folder (absolute)
 // Folders the kit installs and owns: the guard protects them and the floor guard skips them.
 export const KIT_PREFIXES = ['.claude/kit/', '.claude/hooks/', '.claude/agents/', '.claude/rules/', '.claude/skills/', '.claude/output-styles/', '.claude/tools/'];
+// What a delete or move must never take away, nor a folder that holds it (trash refuses; the guard checks globs too).
+export const KIT_KEEP = [...KIT_PREFIXES, '.claude/settings.json', '.claude/settings.local.json', '.claude/state/', '.claude/loop.md',
+  '.githooks/', '.husky/', '.github/workflows/', 'CLAUDE.md', 'REVIEW.md', 'skills-lock.json', '.gitignore'];
+export const holdsKit = rel => {
+  const r = String(rel).replace(/\\/g, '/').replace(/^(\.\/)+|\/+$/g, '').toLowerCase();
+  if (/^\.claude\/skills\/verify-(?!ticket(\/|$))/.test(r)) return false; // a web app's own verify skill
+  return !r || r === '.' || KIT_KEEP.some(k => (k = k.toLowerCase().replace(/\/$/, '')) === r || r.startsWith(`${k}/`) || k.startsWith(`${r}/`));
+};
 
 // The lines the kit's git hooks run (the installer writes them into .husky/ or .githooks/). data --staged exits 0 at once in a
 // repo with no database, so one added later is covered too.

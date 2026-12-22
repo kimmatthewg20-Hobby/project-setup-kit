@@ -2,11 +2,11 @@
 //   node .claude/kit/kit.mjs trash <path>...                 gitignored build/test output is deleted; anything else moves to
 //                                                            .trash/ (undoable until the next commit)
 //   node .claude/kit/kit.mjs trash --empty [--older-than H]  empty .trash/ (after each commit; at session start, items older than H hours)
-// Never touches .env files, .git or anything outside the repo.
+// Never touches .env files, .git, the kit's own files (lib holdsKit) or anything outside the repo.
 import { existsSync, mkdirSync, renameSync, rmSync, readdirSync, lstatSync, cpSync } from 'node:fs';
 import { resolve, relative, basename, join, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { exit, repoRoot, parseArgs } from '../lib.mjs';
+import { exit, repoRoot, parseArgs, holdsKit } from '../lib.mjs';
 
 export async function main(argv) {
   const root = repoRoot() || process.cwd();
@@ -50,6 +50,7 @@ export async function main(argv) {
       console.error(`trash: refused ${arg} (outside the repo, the repo itself, .git or .trash)`); failed++; continue;
     }
     if (/^\.env(?!\.example$)/.test(basename(rel))) { console.error(`trash: refused ${arg} (secrets: Kim handles .env files)`); failed++; continue; }
+    if (holdsKit(rel)) { console.error(`trash: refused ${arg} (the kit's own files: Kim removes them)`); failed++; continue; }
     if (!lstat(abs)) { say(`trash: ${rel} not found, nothing to do`); continue; }
     if (generatedName(rel) && ignored(rel) && !tracked(rel)) {
       rmSync(abs, { recursive: true, force: true });
