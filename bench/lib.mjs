@@ -48,13 +48,15 @@ export function copySeed(dir, ticket) {
   if (existsSync(overlay)) cpSync(overlay, dir, { recursive: true });
 }
 
-// node_modules for a repo: copied from bench/seed (installed once, never shared), else `npm ci --prefer-offline`.
+// node_modules for a repo: a copy of bench/seed's (installed once with npm ci), so no run shares or changes another's.
 export function ensureNodeModules(dir) {
   if (existsSync(join(dir, 'node_modules', 'vitest'))) return 'present';
-  if (existsSync(join(SEED, 'node_modules', 'vitest'))) { cpSync(join(SEED, 'node_modules'), join(dir, 'node_modules'), { recursive: true }); return 'copied'; }
-  const r = sh('npm', ['ci', '--prefer-offline', '--no-audit', '--no-fund'], { cwd: dir });
-  if (r.status !== 0) throw new Error(`npm ci failed in ${dir}: ${r.stderr.slice(-400)}`);
-  return 'npm ci';
+  if (!existsSync(join(SEED, 'node_modules', 'vitest'))) { // first use on this machine: install the seed once, from its lockfile
+    const r = sh('npm', ['ci', '--prefer-offline', '--no-audit', '--no-fund'], { cwd: SEED });
+    if (r.status !== 0) throw new Error(`npm ci failed in ${SEED}: ${r.stderr.slice(-400)}`);
+  }
+  cpSync(join(SEED, 'node_modules'), join(dir, 'node_modules'), { recursive: true });
+  return 'copied';
 }
 
 // A fresh git repo with the seed (+ overlay) committed and tagged `seed`. Returns the seed commit.
