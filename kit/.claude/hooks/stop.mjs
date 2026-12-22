@@ -30,7 +30,9 @@ process.stdin.on('data', d => (raw += d)).on('end', async () => {
     const next = run.nextOf(own.run, { usage, budget: cfg.budget });
     const slice = next.kind === 'DONE' || next.kind === 'BLOCKED' ? run.openSlice(root, own.folder) : null;
     const what = next.kind === 'TICKET' ? `Ticket ${next.tickets[0].id} (${next.tickets[0].title})` : next.kind === 'FINISH' ? `Finish step ${next.step}` : null;
-    if (!what && !slice) return;
+    // A weekly wait needs its one-shot resume job; session_crons (when Claude Code sends it) shows whether it was made.
+    const noJob = next.kind === 'WAIT-WEEKLY' && Array.isArray(input.session_crons) && !input.session_crons.some(c => /^\s*\/(?:[\w-]+:)?(deliver|feature\s+continue)\b/.test(c.prompt || ''));
+    if (!what && !slice && !noJob) return;
     // Count continuations in a row (stop_hook_active) that changed nothing; a ticket or finish step that moved on resets it.
     const file = join(root, '.claude/state/stop-hook.json'), stamp = `${own.folder}|${run.progress(own.run)}|${slice ? `${slice.id} ${slice.status}` : ''}`;
     let s = {};
@@ -38,12 +40,13 @@ process.stdin.on('data', d => (raw += d)).on('end', async () => {
     const count = s.stamp === stamp && input.stop_hook_active ? (s.count || 0) + 1 : 1; // a fresh stop starts a new chain
     mkdirSync(join(root, '.claude/state'), { recursive: true });
     writeFileSync(file, JSON.stringify({ stamp, count }));
-    const label = what || `Slice ${slice.id} (${slice.status}) in ${slice.file}`;
+    const label = what || (noJob ? 'the weekly resume job' : `Slice ${slice.id} (${slice.status}) in ${slice.file}`);
     if (count > cfg.run.stopBlocks) {
       if (count === cfg.run.stopBlocks + 1) run.problem(root, own.folder, `stop hook gave up: ${cfg.run.stopBlocks} continuations with no progress on ${label}`);
       return;
     }
     const reason = what ? `${what} is next${next.kind === 'FINISH' ? ' (.claude/skills/deliver/finish.md)' : ''}. Continue /deliver ${own.folder}: node .claude/kit/kit.mjs run next.`
+      : noJob ? `The weekly wait has no resume job: make one one-shot CronCreate at "${next.cron}" with the prompt "/deliver ${own.folder}" (quiet under /feature: say deliver: wait-weekly ${next.cron}), then end the turn.`
       : `${label} is open. Continue /feature continue ${slice.feature}.`;
     console.log(JSON.stringify({ decision: 'block', reason }));
   } catch { /* a broken state file never traps the session */ }

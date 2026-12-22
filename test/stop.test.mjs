@@ -76,6 +76,17 @@ test('stop hook: Kim\'s own message that is not a resume pauses it; continue or 
   repo.cleanup();
 });
 
+test('stop hook: a weekly wait with no resume job in session_crons sends Claude back to make it', () => {
+  const repo = setup();
+  repo.write('.claude/state/usage.json', JSON.stringify({ sevenDay: 95, sevenDayResets: Math.floor(Date.now() / 1000) + 86400 }));
+  const r = JSON.parse(repo.hook({ session_id: 's1', session_crons: [{ id: 'c', schedule: '1 2 3 4 *', recurring: true, prompt: 'check the build' }] }).stdout);
+  assert.match(r.reason, /^The weekly wait has no resume job: make one one-shot CronCreate at "\d+ \d+ \d+ \d+ \*" with the prompt "\/deliver \.scratch\/f"/);
+  for (const prompt of ['/deliver .scratch/f', '/feature continue f'])
+    assert.equal(repo.hook({ session_id: 's1', session_crons: [{ id: 'c', schedule: '1 2 3 4 *', recurring: false, prompt }] }).stdout, '', prompt);
+  assert.equal(repo.hook({ session_id: 's1' }).stdout, '', 'no session_crons field (registry not reachable): silent');
+  repo.cleanup();
+});
+
 test('stop hook: gives up after run.stopBlocks continuations with no progress (reading state is not progress), resets on progress', () => {
   const repo = setup();
   repo.write('.claude/kit.json', JSON.stringify({ run: { stopBlocks: 3 } }));
