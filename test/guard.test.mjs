@@ -57,3 +57,11 @@ test('settings: push asks Kim, connector writes and kit folders are denied, the 
   assert.equal(local.sandbox.failIfUnavailable, true);
   assert.ok(!local.sandbox.excludedCommands.some(c => /docker|supabase \*|-g|--global|cargo install|pipx|uv tool|go install|git (fetch|pull) \*/.test(c)), local.sandbox.excludedCommands.join(', '));
 });
+
+test('app CI template: every action pinned by commit, a gitleaks job with a checked download (S-6, S-12)', () => {
+  const ci = readFileSync(join(KIT_REPO, 'merge/ci.yml'), 'utf8');
+  const uses = [...ci.matchAll(/uses:\s*(\S+)/g)].map(m => m[1]);
+  assert.ok(uses.length > 5);
+  for (const u of uses) assert.match(u, /@[0-9a-f]{40}$/, u);
+  assert.match(ci, /\n {2}secrets:\n[\s\S]*?sha256sum -c -[\s\S]*?gitleaks git --redact/);
+});

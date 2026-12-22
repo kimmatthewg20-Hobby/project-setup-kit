@@ -65,33 +65,30 @@ export const AI_LINE = [
 export const hasAiLine = text => String(text).split('\n').some(l => AI_LINE.some(re => re.test(l)));
 
 // Was this command started by Claude Code? Its variables, or a Claude Code process among the parents (a script that drops
-// the variables is still caught). A parent walk that cannot run counts as "not Claude": the variables already said no.
-const claudeProc = (name, args = '') => /^claude(-code)?(\.exe)?$/i.test(name) || /@anthropic-ai[\\/]claude-code\b/.test(args);
-function claudeParent() {
-  if (process.platform === 'win32') {
-    const r = spawnSync('powershell', ['-NoProfile', '-Command',
-      'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine | ConvertTo-Json -Compress'], { encoding: 'utf8', timeout: 15000 });
-    let list;
-    try { list = [].concat(JSON.parse(r.stdout)); } catch { return false; }
-    const byId = new Map(list.map(p => [p.ProcessId, p]));
-    let pid = process.ppid;
-    for (let i = 0; i < 40 && byId.has(pid); i++) {
-      const p = byId.get(pid);
-      if (claudeProc(String(p.Name || ''), String(p.CommandLine || ''))) return true;
-      pid = p.ParentProcessId;
-    }
-    return false;
-  }
-  let pid = process.ppid;
-  for (let i = 0; i < 40 && pid > 1; i++) {
-    const r = spawnSync('ps', ['-o', 'ppid=', '-o', 'args=', '-p', String(pid)], { encoding: 'utf8' });
-    const m = String(r.stdout || '').trim().match(/^(\d+)\s+(.*)$/);
-    if (!m) return false;
-    if (m[2].split(/\s+/).slice(0, 2).some(a => claudeProc(a.split('/').pop())) || claudeProc('', m[2])) return true;
-    pid = Number(m[1]);
+// the variables is still caught). One process-table read on every platform (ps, or PowerShell on Windows); a table that
+// cannot be read counts as "not Claude": the variables already said no.
+const claudeProc = (name, args = '') => /^claude(-code)?(\.exe)?$/i.test(name) || /@anthropic-ai[\\/]claude-code\b/.test(args)
+  || args.split(/\s+/).slice(0, 2).some(a => /^claude(-code)?(\.exe)?$/i.test(a.split(/[\\/]/).pop()));
+// procs: Map(pid -> { ppid, name, args }). True when a Claude Code process is among pid's ancestors (40 levels at most).
+export function claudeInChain(procs, pid) {
+  for (let i = 0; i < 40 && procs.has(pid); i++) {
+    const p = procs.get(pid);
+    if (claudeProc(String(p.name || ''), String(p.args || ''))) return true;
+    pid = p.ppid;
   }
   return false;
 }
+function processTable() {
+  if (process.platform === 'win32') {
+    const r = spawnSync('powershell', ['-NoProfile', '-Command',
+      'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine | ConvertTo-Json -Compress'], { encoding: 'utf8', timeout: 15000 });
+    try { return new Map([].concat(JSON.parse(r.stdout)).map(p => [p.ProcessId, { ppid: p.ParentProcessId, name: p.Name, args: p.CommandLine }])); } catch { return null; }
+  }
+  const r = spawnSync('ps', ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'args='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const rows = String(r.stdout || '').split('\n').map(l => l.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/)).filter(Boolean);
+  return rows.length ? new Map(rows.map(m => [Number(m[1]), { ppid: Number(m[2]), name: m[3].split(/\s+/)[0].split('/').pop(), args: m[3] }])) : null;
+}
+const claudeParent = () => { const t = processTable(); return !!t && claudeInChain(t, process.ppid); };
 export const isClaude = (env = process.env) =>
   env.CLAUDECODE === '1' || !!env.CLAUDE_CODE_ENTRYPOINT || !!env.CLAUDE_CODE_SESSION_ID || claudeParent();
 

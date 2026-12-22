@@ -1,6 +1,6 @@
-// Commit identity (project-setup v3): Kim is the only author of every commit.
-//   node .claude/kit/kit.mjs identity <msg-file>     commit-msg hook: strip AI attribution lines, check the author
-//   node .claude/kit/kit.mjs identity --range A..B   CI: check every commit in a range
+// Commit identity: Kim is the only author and committer of every commit.
+//   node .claude/kit/kit.mjs identity <msg-file>     commit-msg hook: strip AI attribution lines, check author and committer
+//   node .claude/kit/kit.mjs identity --range A..B   CI: check every commit in a range (author, committer, AI lines)
 // Kim's identity comes from .claude/identity.json ({"name","email"}); without it only the attribution lines are checked.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { exit, git as runGit, readJson, AI_LINE, hasAiLine } from '../lib.mjs';
@@ -18,8 +18,9 @@ export async function main(argv) {
     const problems = [];
     const shas = git('rev-list', '--no-merges', range).split('\n').filter(Boolean);
     for (const sha of shas) {
-      const [email, ...body] = git('show', '-s', '--format=%ae%n%B', sha).split('\n');
+      const [email, committer, ...body] = git('show', '-s', '--format=%ae%n%ce%n%B', sha).split('\n');
       if (id && email.toLowerCase() !== id.email.toLowerCase()) problems.push(`${sha.slice(0, 7)} author is ${email}, expected ${id.email}`);
+      if (id && committer.toLowerCase() !== id.email.toLowerCase()) problems.push(`${sha.slice(0, 7)} committer is ${committer}, expected ${id.email}`);
       if (hasAiLine(body.join('\n'))) problems.push(`${sha.slice(0, 7)} has an AI attribution line`);
     }
     if (problems.length) fail(problems);

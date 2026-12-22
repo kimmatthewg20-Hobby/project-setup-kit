@@ -42,3 +42,15 @@ test('push-gate: Kim\'s own push of his own commits passes; another author or an
   assert.match(ai.stderr, /has an AI attribution line/);
   repo.cleanup();
 });
+
+test('isClaude: the process walk (the same on Windows, from PowerShell\'s table) finds Claude Code among the ancestors (S-4)', async () => {
+  const { claudeInChain } = await import('../kit/.claude/kit/lib.mjs');
+  const win = new Map([[40, { ppid: 30, name: 'node.exe', args: 'node .claude\\kit\\kit.mjs push-gate' }], [30, { ppid: 20, name: 'git.exe', args: 'git push' }],
+    [20, { ppid: 10, name: 'node.exe', args: 'C:\\npm\\node_modules\\@anthropic-ai\\claude-code\\cli.js' }], [10, { ppid: 1, name: 'explorer.exe', args: '' }]]);
+  assert.equal(claudeInChain(win, 40), true);
+  win.delete(20);
+  assert.equal(claudeInChain(win, 40), false);
+  assert.equal(claudeInChain(new Map([[7, { ppid: 6, name: 'sh', args: '/bin/sh' }], [6, { ppid: 5, name: 'claude.exe', args: 'claude.exe' }]]), 7), true);
+  assert.equal(claudeInChain(new Map([[7, { ppid: 6, name: 'sh', args: '/usr/local/bin/node /opt/homebrew/bin/claude --resume' }]]), 7), true);
+  assert.equal(claudeInChain(new Map([[3, { ppid: 4, name: 'a', args: 'a' }], [4, { ppid: 3, name: 'b', args: 'b' }]]), 3), false, 'a loop ends');
+});

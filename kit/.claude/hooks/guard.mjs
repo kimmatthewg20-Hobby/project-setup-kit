@@ -110,7 +110,7 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
   const PROTECTED = [...kitDirs, /(^|\/)\.claude\/settings(\.local)?\.json$/i, /(^|\/)\.claude\/state(\/|$)/i,
     /(^|\/)\.claude\/(identity|git|kit|learned-checks)\.json$/i, /(^|\/)\.(husky|githooks)(\/|$)/i, /(^|\/)REVIEW\.md$/i,
     /^(\.\/)?(CLAUDE\.md|skills-lock\.json)$/i, /(^|\/)\.claude\/KIT-GUIDE\.md$/i, /(^|\/)\.github\/workflows(\/|$)/i,
-    /(^|\/)\.scratch\/[^/]+\/run\.json$/i, /(^|\/)\.claude\/skills(\/(?!verify-(?!ticket(\/|$))[^/]+)|$)/i,
+    /(^|\/)\.scratch\/.+\/run\.json$/i, /(^|\/)\.claude\/skills(\/(?!verify-(?!ticket(\/|$))[^/]+)|$)/i,
     /(^|\/)\.claude\/worktrees\/[^/]+\/(CLAUDE\.md|skills-lock\.json)$/i];
   const rootSlash = path.resolve(root).replace(/\\/g, '/').replace(/\/?$/, '/');
   const norm = p => {
@@ -310,7 +310,7 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
     if (!canEdit) {
       const fail = f => no('protected-file', `changing a protected toolkit file from the shell (${f}). ${LOCKED}`);
       const IGN = '.gitignore (append with >> without ! lines, or use the Edit tool)';
-      if (/(^|[\s'"/])tools\/(install|kit)\.mjs\b/.test(noHeredoc) && !/\s--(dry-run|check)\b/.test(noHeredoc)) no('protected-file', `running the kit installer outside /project-setup. ${LOCKED}`);
+      if (/(^|[\s'"/])tools\/(install|kit)\.mjs\b/.test(noHeredoc) && !/\s--(dry-run|check)\b|tools\/kit\.mjs\s+doctor\b/.test(noHeredoc)) no('protected-file', `running the kit installer outside /project-setup. ${LOCKED}`);
       for (const m of noHeredoc.matchAll(/(?:^|[^<>\d&])(?:&|\d)?(>{1,2})\|?\s*(?!&)(['"]?)([^\s;&|'"<>]+)\2/g)) {
         if (isProtected(m[3])) fail(m[3]);
         if (isGitignore(m[3]) && (m[1] === '>' || /!/.test(cmd))) fail(IGN);

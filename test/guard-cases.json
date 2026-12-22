@@ -469,6 +469,18 @@
     {
      "tool": "Write",
      "input": {
+      "file_path": ".scratch/feat/sub/run.json"
+     }
+    },
+    {
+     "tool": "Write",
+     "input": {
+      "file_path": ".claude/state/active-run.json"
+     }
+    },
+    {
+     "tool": "Write",
+     "input": {
       "file_path": ".claude/state/guard.log"
      }
     },
@@ -774,6 +786,8 @@
     "node /Users/kim/.claude/skills/project-setup/tools/install.mjs . --check",
     "node /Users/kim/.claude/skills/project-setup/tools/install.mjs . --dry-run",
     "git -C /Users/kim/.claude/skills/project-setup pull --ff-only",
+    "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs doctor .",
+    "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs update . --dry-run",
     {
      "tool": "Read",
      "input": {
