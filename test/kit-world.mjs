@@ -21,14 +21,14 @@ export function world({ signNew = null, signOld = false, extra = null } = {}) {
   const A = gh.head();
   const sign = t => gh.git('-c', 'gpg.format=ssh', '-c', 'gpg.ssh.program=ssh-keygen', '-c', `user.signingkey=${signNew.priv}`,
     '-c', 'user.name=Kim', '-c', 'user.email=k@example.com', 'tag', '-s', t, '-m', t);
-  if (signOld) sign(OLD); else gh.git('-c', 'tag.gpgSign=false', 'tag', '-a', OLD, '-m', OLD);
+  if (signOld) sign(OLD); else gh.git('-c', 'tag.gpgSign=false', '-c', 'user.name=Kim', '-c', 'user.email=k@example.com', 'tag', '-a', OLD, '-m', OLD);
   writeFileSync(join(gh.dir, 'VERSION'), `${NEXT}\n`);
   spawnSync(process.execPath, [join(gh.dir, 'tools/gen-manifest.mjs')], { cwd: gh.dir, env: cleanEnv() });
   if (extra) extra(gh);
   gh.commit(`kit ${NEXT}`);
   const B = gh.head();
   if (signNew) sign(NEW);
-  else gh.git('-c', 'tag.gpgSign=false', 'tag', '-a', NEW, '-m', NEW);
+  else gh.git('-c', 'tag.gpgSign=false', '-c', 'user.name=Kim', '-c', 'user.email=k@example.com', 'tag', '-a', NEW, '-m', NEW);
   const home = tempDir('kit-home-'), bare = join(home, 'github.git'), cfg = join(home, '.gitconfig');
   spawnSync('git', ['clone', '-q', '--bare', gh.dir, bare], { env: cleanEnv() });
   writeFileSync(cfg, `[user]\n\tname = Kim\n\temail = k@example.com\n[commit]\n\tgpgsign = false\n[tag]\n\tgpgSign = false\n[url "${bare}"]\n\tinsteadOf = ${KIT_ORIGIN}\n`);
