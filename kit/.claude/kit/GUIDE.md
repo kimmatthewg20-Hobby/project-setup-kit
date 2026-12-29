@@ -99,6 +99,11 @@ A wrong value stops `check`, and so every commit and push, until it is fixed; `n
 | `data.clientPaths` | 6 entries | list | Browser code paths: a server secret there fails the commit. |
 | `data.allowNames` | `[]` | list | Names the client-secret rule allows. |
 | `data.prodHosts` | `[]` | list | Production hosts: a local DATABASE_URL there warns. |
+| `marks.owner` |  | self, employer | Kim's answer at setup (a reading, not legal advice): his own app, or work for an employer. |
+| `marks.holder` |  | text | Name the LICENSE gives: Kim's full name, or the employer's. |
+| `marks.prefix` |  | text | Build ID start (default: the holder's initials). |
+| `marks.ai` | `train` | train, all, off | AI bots asked to stay out: train (training only), all (search too), off. |
+| `marks.out` | `[]` | list | Build folders marks stamp writes into (default: dist, build, out, .next/static). |
 <!-- end of generated keys -->
 
 Also: `.claude/identity.json` (the author of every commit); `.claude/git.json` `"cloudBackupPush": true` (a cloud session may push its own `claude/...` branch as a backup, never `main`).
@@ -169,3 +174,20 @@ Machines share the kit, specs and notes through git: push, then pull elsewhere.
 New commits are yours only (identity, AI lines stripped, push gate). Old history keeps its authors until you rewrite it, yourself, once:
 `git clone --mirror <url> ../backup.git`; in a fresh clone, `mailmap.txt` (`You <noreply> <their-email>` per author) and `git filter-repo --mailmap mailmap.txt`
 (add a `--message-callback` that drops Claude `Co-Authored-By` lines); `git push --force --all` and `--tags`; re-clone elsewhere.
+
+## 11. Build marks: ownership and copies
+
+`/project-setup` asks whether the app is yours or work for an employer and writes `marks` in `.claude/kit.json` (your answer is a reading, not legal advice).
+`node .claude/kit/kit.mjs marks <sub>`:
+
+| Sub | What it does |
+|---|---|
+| `init` | LICENSE for that owner; a web app also gets TERMS.md and robots.txt AI rules. Never overwrites. Prints the footer, headers and firewall lines. |
+| `key` | The marks key (`~/.config/kit-marks/key`), once per machine, in your own terminal. Back it up; on Vercel: `KIT_MARKS_KEY`. |
+| `stamp` | The web build's `postbuild`: a build ID (with the key, also a canary word) in each HTML, JS and CSS file. `--for <office>`: one office's copy. |
+| `sign` | At a release, on your Mac: a proof of the source, signed with your SSH key and dated with OpenTimestamps when its client is installed. |
+| `verify <path>` | Is a found copy one of your builds? |
+| `find` | Searches public GitHub code for recent builds' canary words. Report only; a takedown is your call. |
+
+What it cannot do: stop a copy, or survive a rewrite or an AI rebuild. robots.txt only asks; the Vercel (or Cloudflare) AI bot rule enforces.
+Keep app repos private: GitHub's terms let it train AI on public repos.

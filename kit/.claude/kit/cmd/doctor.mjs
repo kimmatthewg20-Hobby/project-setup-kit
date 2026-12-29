@@ -67,6 +67,9 @@ export async function main(argv) {
       : `set "${key}" in .claude/kit.json to a valid value, or delete it for the default ${LOCK}`);
   }
   if (!cfg.errors.length) pass('.claude/kit.json valid');
+  const mk = cfg.value.marks || {};
+  if (!mk.owner) info('build marks off: no marks.owner in .claude/kit.json (/project-setup asks who owns the app)');
+  else ['LICENSE', 'LICENSE.md', 'LICENSE.txt', 'COPYING'].some(has) ? pass(`build marks: owner ${mk.owner}, LICENSE present`) : fix('build marks on, no LICENSE', 'node .claude/kit/kit.mjs marks init');
   const repoVersion = readJson('.claude/kit.json').version;
   if (manifest && repoVersion !== manifest.version) fix(`.claude/kit.json says v${repoVersion || '?'}, the installed files are v${manifest.version}`, UPDATE);
   if (KIT) {

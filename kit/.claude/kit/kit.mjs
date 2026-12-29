@@ -21,6 +21,7 @@ export const COMMANDS = {
   'install-tool': 'official toolchain installers (rustup, uv, bun, deno)',
   doctor: 'is the kit set up right? PASS / FIX lines with the command to run',
   smoke: 'do the hooks run on this machine? (guard, Stop, status line through run.sh)',
+  marks: 'build marks: init, key, stamp, sign, verify, find (who owns it, where a copy came from)',
 };
 
 // A command's usage is the comment block at the top of its module.

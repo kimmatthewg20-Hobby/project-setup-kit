@@ -30,19 +30,21 @@ A fresh repo gets its hooks at step 11, unlocked by nothing: Setup writes every 
 1. `git rev-parse --show-toplevel`. Not a git repo: ask Kim before `git init`. Never run in the home folder.
 2. Need git, Node 20+ and the stack's toolchain (Rust: clippy, rustfmt). Missing: say which, stop.
 3. Kim's changed files (`git status --porcelain`): never staged or edited; in `.gitignore`, `package.json` or `.claude/kit.json`, ask him to commit first. Stay on the branch.
-4. `gh repo view --json visibility -q .visibility`. `PUBLIC`: tell Kim specs, notes and the codemap would be public; go on only if he makes it private or says so. Unknown: ask him to confirm it is private.
+4. `gh repo view --json visibility -q .visibility`. `PUBLIC`: tell Kim specs, notes, the codemap and code would be public, and GitHub's terms let it train AI on public repos; go on only if he makes it private or says so. Unknown: ask him to confirm it is private.
 
 ## Setup
 
 1. **Scan (read-only):** manifests and lockfiles (`package.json`, `Cargo.toml`, `src-tauri/Cargo.toml`, `pyproject.toml`, `requirements.txt`, `go.mod`), framework, real commands,
    app type (web, API, CLI, desktop, library), layout, `supabase/`, `vercel.json`, `.github/`, an existing `CLAUDE.md` or `AGENTS.md`, a sign-in.
 2. **Baseline:** run the repo's format check, lint, typecheck, tests and build. Red ones go on the Debt list as High (step 12) and stay out of the git hooks (step 9).
-3. **Questions,** at most three, one at a time, recommended answer first, none the scan answers:
+3. **Questions,** at most four, one at a time, recommended answer first, none the scan answers:
    a. "Commit as `<name> <email>`?" from `gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com|\(.name // .login)"'` (recommended), else `git config user.name` / `user.email`.
    b. What the app is for, its users, its sensitive data. c. Anything Claude must never touch.
+   d. "Your own app, or work for an employer (name)?" Kim decides; it sets the LICENSE and build marks (say: a reading, not legal advice).
 4. **Identity** (the installer never writes it): `.claude/identity.json` `{"name": "...", "email": "..."}`, then `git config user.name` and `user.email`. The email must be on Kim's GitHub account.
 5. **Checks:** `node KIT/kit/.claude/kit/kit.mjs check --list` (the kit's copy) against the scan. A missed or wrong check, or an unknown stack: `.claude/kit.json` `"checks": {"<step>": "<command>"}`
    (format, lint, typecheck, test, build, fix, e2e; `false` drops one; no shell), plus step 13's e2e command. No code: `"allowNone": true` in `checks`. Only keys that differ from the defaults.
+   From 3d: `"marks": {"owner": "self" or "employer", "holder": "<Kim's full name or the employer>"}`.
 6. **CLAUDE.md** from `KIT/templates/CLAUDE.md` (an existing one: edit in place, keep Kim's text, `## Agent skills`, `## Learned rules`). Real commands, `(none yet)` where missing, under 200 lines:
    header with the sensitive-data note (3b) and the Stack line (empty repo: Next.js App Router, TypeScript strict, Supabase, Tailwind + shadcn/ui, Zod, Vercel); `## Commands` (what an agent could not guess);
    `## Words` (domain words agents get wrong); `## Never touch` (3c). `## Agent skills`: step 8.
@@ -54,10 +56,11 @@ A fresh repo gets its hooks at step 11, unlocked by nothing: Setup writes every 
    **Never install:** `code-review` (hides the built-in one), `implement-spec`, `triage`, `pr`, `ask-matt`, `retro`, `poteto-mode` or multi-model panels, Addy Osmani's `agent-skills`, `git-guardrails-claude-code`,
    the `mattpocock-skills` plugin, dependency-cruiser, Dependabot version updates (its bot opens PRs), any other orchestrator (e.g. conductor).
 9. **Git hooks.** JS/TS, now, so the installer adds its lines to `.husky/`: dev packages `husky lint-staged prettier`, `npx husky init`, `.husky/pre-commit` = `npx lint-staged`,
-   `package.json` `"lint-staged": {"*": "prettier --ignore-unknown --write"}`; stage no file of Kim's. Other repos: the installer writes `.githooks/`.
+   `package.json` `"lint-staged": {"*": "prettier --ignore-unknown --write"}`, web build: `"postbuild": "node .claude/kit/kit.mjs marks stamp"`; stage no file of Kim's. Other repos: the installer writes `.githooks/`.
    Red baseline: the pre-push hook (`.husky/` or `.githooks/`) gets one line, `node .claude/kit/kit.mjs check --skip <red steps>` (the installer keeps it); red format or lint outside JS/TS: `.githooks/pre-commit` with only `#!/bin/sh`.
 10. **CI** (repo on GitHub): `.github/workflows/ci.yml` from `KIT/merge/ci.yml`, fitted to the package manager and scripts, only this repo's stacks (Python or Go: a job like the rust one).
 11. **Install:** `node KIT/tools/kit.mjs install .` (kit files, git hooks, settings, the sandbox on Kim's Mac only, `.gitignore` block, version). Show its summary. The guard is live: no protected writes after this.
+    Then `node .claude/kit/kit.mjs marks init`: add its footer line and headers to the app; its firewall and key lines go in step 18.
 12. **Memory:** `.claude/memory/health.md` from `KIT/templates/health.md` (architecture from the scan, roadmap from Kim's answers, step 2's reds as Debt);
     `.claude/memory/codemap.md`: one line per module or shared helper (what, where, entry), under 150 lines.
 13. **End-to-end check** by app type; each new package (14 too): `node .claude/kit/kit.mjs deps <eco> <name> --why "<use>"`, then the add command. Web screens: `@playwright/test` (dev), `npx playwright install chromium`,
@@ -69,14 +72,14 @@ A fresh repo gets its hooks at step 11, unlocked by nothing: Setup writes every 
 16. **Doctor:** `node KIT/tools/kit.mjs doctor .`. A FIX a step owns: redo it if no protected write is needed, else list it for Kim. INFO lines go in the end message.
 17. **Commit** `chore: dev tooling and Claude Code kit`, by explicit path: every file this run wrote or changed (`git status`), never Kim's earlier changes. A secret-scan hit: stop, show Kim, never print the value.
 18. **Tell Kim** (caveman, 10 lines at most): `check --list` in one line; start a NEW session; `/feature`, `autogrill:`, `/fix`, `/report`; push = "push it, I authorize" + one click; his one-time GitHub
-    rulesets and push protection; desktop: tick "Auto-continue when limits reset"; `/project-setup cloud-env`; Debt reds; Rust: the cargo-mutants line; the rest: GUIDE.md.
+    rulesets and push protection; marks: `marks key` once per machine, KIT_MARKS_KEY on Vercel, the AI firewall line; desktop: tick "Auto-continue when limits reset"; `/project-setup cloud-env`; Debt reds; Rust: the cargo-mutants line; the rest: GUIDE.md.
 
 ## Update
 
 1. `node KIT/tools/kit.mjs update . --dry-run`, then `node KIT/tools/kit.mjs update .` (kit files, migrations from v6.0, hooks, settings; dropped files to `.trash/kit-update/`). Show its change lines.
    Exit 2: a downgrade (the repo's release is newer than KIT: Step 0), a kit older than v6.0 (do Setup), or an unreadable settings or kit.json file (show Kim, stop).
 2. **Skills:** step 8's command again (moves them to MATT); `SKILLS remove -s setup-pre-commit -y` where it is installed. Report what changed; never a never-install one.
-3. **Doctor:** `node KIT/tools/kit.mjs doctor .`; run each FIX's command or the Setup step that owns it (identity 4, checks 5, REVIEW.md 7, git hooks 9, CI 10: keep Kim's own jobs).
+3. **Doctor:** `node KIT/tools/kit.mjs doctor .`; run each FIX's command or the Setup step that owns it (identity 4, checks 5, REVIEW.md 7, git hooks 9, CI 10: keep Kim's own jobs). Build marks off: ask Setup 3d, then 5's and 11's marks lines.
 4. **CLAUDE.md:** add missing template sections (Setup 6). Over 20 KB: move feature notes and history word for word into `docs/agents/notes.md` (one `## <area>` each); report sizes before and after.
    A `## Learned rules` line a pattern can catch becomes a learned check (`node .claude/kit/kit.mjs learned --add`).
    `## Kept from the old kit sections` (Kim's own lines update kept): show it; Kim moves or deletes each.

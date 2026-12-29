@@ -18,5 +18,6 @@
     "clientPaths": ["public/**", "static/**", "**/client/**", "**/browser/**", "**/client.*", "**/*[._-]client.*"],
     "allowNames": [],
     "prodHosts": []
-  }
+  },
+  "marks": { "ai": "train", "out": [] }
 }

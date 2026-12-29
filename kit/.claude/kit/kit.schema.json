@@ -100,6 +100,17 @@
         "allowNames": { "description": "Names the client-secret rule allows.", "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" } },
         "prodHosts": { "description": "Production hosts: a local DATABASE_URL there warns.", "type": "array", "items": { "type": "string", "pattern": "^.{3,}$" } }
       }
+    },
+    "marks": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "owner": { "description": "Kim's answer at setup (a reading, not legal advice): his own app, or work for an employer.", "enum": ["self", "employer"] },
+        "holder": { "description": "Name the LICENSE gives: Kim's full name, or the employer's.", "type": "string", "pattern": "^.{2,}$" },
+        "prefix": { "description": "Build ID start (default: the holder's initials).", "type": "string", "pattern": "^[A-Z0-9]{2,8}$" },
+        "ai": { "description": "AI bots asked to stay out: train (training only), all (search too), off.", "enum": ["train", "all", "off"] },
+        "out": { "description": "Build folders marks stamp writes into (default: dist, build, out, .next/static).", "type": "array", "items": { "type": "string" } }
+      }
     }
   }
 }
