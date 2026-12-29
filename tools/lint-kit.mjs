@@ -58,6 +58,7 @@ const CAPS = [
   [/^kit\//, 35000],
   [/^SKILL\.md$/, K(12)],
   [/^README\.md$/, K(4)],
+  [/^INSTALL\.md$/, K(5)], // what an agent reads to install the kit
   [/^CHANGELOG\.md$/, K(5)], // the v7.0 entry is about 3 KB; older versions get one line each
   [/^test\//, 80000],
   [/./, 30000],

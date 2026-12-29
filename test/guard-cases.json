@@ -2364,7 +2364,9 @@
     "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs verify 0123456789abcdef0123456789abcdef01234567 --tag v7.1",
     "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs latest",
     "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs prompt",
-    "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs install . --dry-run"
+    "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs install . --dry-run",
+    "npx skills@1.13.1 add mattpocock/skills@558baad362af1352fb24c7998d758ba15ed8d581 -a claude-code --copy -y -s grilling tdd wait-what",
+    "npx skills@1.13.1 remove -s setup-pre-commit -y"
    ],
    "block": [
     [

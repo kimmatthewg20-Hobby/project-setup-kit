@@ -7,14 +7,14 @@ description: Use for /project-setup, or when Kim asks what the kit can do. Sets 
 
 The kit goes into the repo and is committed. Code does the fixed work (`node KIT/tools/kit.mjs install|update|doctor`); this file holds judgement only.
 
-**KIT** = the base directory Claude Code shows for this skill (normally `~/.claude/skills/project-setup`). In commands: the full absolute path, no `~`, no `$VAR`.
+**KIT** = this file's folder (normally `~/.claude/skills/project-setup`). In commands: the full absolute path, no `~`, no `$VAR`.
+**SKILLS** = `npx skills@1.13.1`, **MATT** = `mattpocock/skills@558baad362af1352fb24c7998d758ba15ed8d581` (pinned; kit releases move them).
 
 ## Step 0 (every mode, first)
 
-1. `git -C KIT pull --ff-only`. If it updated and `git -C KIT diff --stat HEAD@{1} HEAD -- SKILL.md` prints a line: read `KIT/SKILL.md` again and follow it.
-   Offline or failed: say `kit pull failed, using v<VERSION>`. KIT not a git folder: skip it, say so once.
-   Never reset, stash, force or merge in KIT: local changes there: stop, tell Kim.
-2. `KIT/tools/kit.mjs`, `KIT/kit/` and `KIT/VERSION` exist; else stop: the install is broken, Kim clones it again.
+1. `node KIT/tools/kit.mjs latest`: say its line. Never pull, reset, stash, force or merge in KIT.
+   Kim's message holds his install line (a tag and a commit): do `KIT/INSTALL.md` steps 3 to 5 for KIT first, then read `KIT/SKILL.md` again.
+2. `KIT/tools/kit.mjs`, `KIT/kit/` and `KIT/VERSION` exist; else stop: broken install, see `KIT/INSTALL.md`.
 
 ## Which mode
 
@@ -46,15 +46,15 @@ A fresh repo gets its hooks at step 11, unlocked by nothing: Setup writes every 
    header with the sensitive-data note (3b) and the Stack line (empty repo: Next.js App Router, TypeScript strict, Supabase, Tailwind + shadcn/ui, Zod, Vercel); `## Commands` (what an agent could not guess);
    `## Words` (domain words agents get wrong); `## Never touch` (3c). `## Agent skills`: step 8.
 7. **REVIEW.md** from `KIT/templates/REVIEW.md` (an existing one is Kim's: add missing sections). Fill its commented lines: generated paths to skip, always-check lines for this app's real risks.
-8. **Matt Pocock's skills:** `npx skills@latest add mattpocock/skills -a claude-code --copy -y -s` and these 17 names, as one command:
-   `grill-with-docs grilling domain-modeling wayfinder research prototype to-spec to-tickets setup-matt-pocock-skills implement tdd diagnosing-bugs improve-codebase-architecture codebase-design wait-what writing-for-agents setup-pre-commit`.
-   A missing one was renamed (`npx skills@latest add mattpocock/skills -l`, take the successor, tell Kim). Then follow `.claude/skills/setup-matt-pocock-skills/SKILL.md` with fixed choices
+8. **Matt Pocock's skills:** `SKILLS add MATT -a claude-code --copy -y -s` and these 16 names, as one command:
+   `grill-with-docs grilling domain-modeling wayfinder research prototype to-spec to-tickets setup-matt-pocock-skills implement tdd diagnosing-bugs improve-codebase-architecture codebase-design wait-what writing-for-agents`.
+   One missing: stop, tell Kim (MATT is pinned, so it is a kit bug). Then follow `.claude/skills/setup-matt-pocock-skills/SKILL.md` with fixed choices
    (local markdown tracker, single-context domain, no triage labels): `docs/agents/issue-tracker.md`, `docs/agents/domain.md`, CLAUDE.md's `## Agent skills`.
    **Never install:** `code-review` (hides the built-in one), `implement-spec`, `triage`, `pr`, `ask-matt`, `retro`, `poteto-mode` or multi-model panels, Addy Osmani's `agent-skills`, `git-guardrails-claude-code`,
    the `mattpocock-skills` plugin, dependency-cruiser, Dependabot version updates (its bot opens PRs), any other orchestrator (e.g. conductor).
-9. **Git hooks.** JS/TS: follow `.claude/skills/setup-pre-commit/SKILL.md` (Husky, lint-staged, Prettier, typecheck, tests) now, so the installer adds its lines to `.husky/`. Other repos: the installer writes `.githooks/`.
+9. **Git hooks.** JS/TS, now, so the installer adds its lines to `.husky/`: dev packages `husky lint-staged prettier`, `npx husky init`, `.husky/pre-commit` = `npx lint-staged`,
+   `package.json` `"lint-staged": {"*": "prettier --ignore-unknown --write"}`; stage no file of Kim's. Other repos: the installer writes `.githooks/`.
    Red baseline: the pre-push hook (`.husky/` or `.githooks/`) gets one line, `node .claude/kit/kit.mjs check --skip <red steps>` (the installer keeps it); red format or lint outside JS/TS: `.githooks/pre-commit` with only `#!/bin/sh`.
-   Then `npx skills@latest remove -s setup-pre-commit -y`.
 10. **CI** (repo on GitHub): `.github/workflows/ci.yml` from `KIT/merge/ci.yml`, fitted to the package manager and scripts, only this repo's stacks (Python or Go: a job like the rust one).
 11. **Install:** `node KIT/tools/kit.mjs install .` (kit files, git hooks, settings, the sandbox on Kim's Mac only, `.gitignore` block, version). Show its summary. The guard is live: no protected writes after this.
 12. **Memory:** `.claude/memory/health.md` from `KIT/templates/health.md` (architecture from the scan, roadmap from Kim's answers, step 2's reds as Debt);
@@ -73,8 +73,8 @@ A fresh repo gets its hooks at step 11, unlocked by nothing: Setup writes every 
 ## Update
 
 1. `node KIT/tools/kit.mjs update . --dry-run`, then `node KIT/tools/kit.mjs update .` (kit files, migrations from v6.0, hooks, settings; dropped files to `.trash/kit-update/`). Show its change lines.
-   Exit 2: a downgrade (Step 0's pull failed: tell Kim), a kit older than v6.0 (do Setup), or an unreadable settings or kit.json file (show Kim, stop).
-2. **Skills:** `npx skills@latest update -p -y`; `npx skills@latest add mattpocock/skills -l` against step 8's list: report renamed, removed and new skills; ask before adding; never a never-install one.
+   Exit 2: a downgrade (the repo's release is newer than KIT: tell Kim to paste its install line), a kit older than v6.0 (do Setup), or an unreadable settings or kit.json file (show Kim, stop).
+2. **Skills:** step 8's command again (moves them to MATT); `SKILLS remove -s setup-pre-commit -y` where it is installed. Report what changed; never a never-install one.
 3. **Doctor:** `node KIT/tools/kit.mjs doctor .`; run each FIX's command or the Setup step that owns it (identity 4, checks 5, REVIEW.md 7, git hooks 9, CI 10: keep Kim's own jobs).
 4. **CLAUDE.md:** add missing template sections (Setup 6). Over 20 KB: move feature notes and history word for word into `docs/agents/notes.md` (one `## <area>` each); report sizes before and after.
    A `## Learned rules` line a pattern can catch becomes a learned check (`node .claude/kit/kit.mjs learned --add`).
