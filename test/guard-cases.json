@@ -2384,6 +2384,14 @@
     [
      "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs install . --dry-run; node /Users/kim/.claude/skills/project-setup/tools/kit.mjs install .",
      "protected-file"
+    ],
+    [
+     "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs verify $(node /Users/kim/.claude/skills/project-setup/tools/kit.mjs install .)",
+     "protected-file"
+    ],
+    [
+     "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs latest `node /Users/kim/.claude/skills/project-setup/tools/kit.mjs update .`",
+     "protected-file"
     ]
    ]
   }
