@@ -1,25 +1,29 @@
 # Changelog
 
-## v7.3
+## v7.4
 
-Build marks: each repo says who owns the app, and each web build carries marks that show where a copy came from.
+The kit installs and updates inside Claude Code's sandbox, where v7.2 stopped on Kim's Mac.
 
-**Usability**
-- `/project-setup` asks one more question: Kim's own app, or work for an employer. The answer goes into `.claude/kit.json` `marks` and sets the LICENSE (a reading, not legal advice).
-- `kit.mjs marks init` writes the LICENSE for that owner; a web app also gets TERMS.md and robots.txt AI rules. It never overwrites, and prints the footer line, headers and the Vercel AI bot firewall command.
+**Why it stopped**
+- Claude Code's sandbox locks most of `~/.claude` (the kit folder) and a repo's `.claude` hooks, skills and settings; `allowWrite` cannot open them.
+- The kit's own Mac settings turn retries outside the sandbox off, and `git -C <KIT> ...` stays sandboxed even when excluded, so the old exclusions never applied.
+
+**Automation and usability**
+- `kit.mjs move --tag vX.Y --commit <sha>` (install line) and `kit.mjs move --signed` (hands-free) move KIT in one command: fetch the tag into a ref of its own, check the commit or Kim's signature, check out, run that release's verify. A release that does not verify leaves KIT where it was.
+- `kit.mjs sandbox --write`, typed once per computer by Kim after `!`, adds `node <KIT>/tools/kit.mjs *` to `sandbox.excludedCommands` in his own settings. Every kit step goes through that one command.
+- A kit Kim re-signed, or a stale local tag, no longer breaks a move.
 
 **Security**
-- `marks stamp` (the web build's `postbuild`) puts a build ID, and with Kim's marks key a made-up canary word, in each HTML, JS and CSS file. `--for <office>` marks one office's copy. It never fails a build.
-- `marks verify` tells whether a found copy is one of these builds; `marks find` searches public GitHub code for recent builds' words (report only).
-- `marks sign` writes a proof of HEAD's source, signed with Kim's SSH key and dated with OpenTimestamps when its client is installed.
-- Setup's public-repo warning adds that GitHub's terms let it train AI on public repos.
+- `move --signed` reads Kim's key from his hands-free kit block itself (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`); an agent cannot pass another key. A signed tag must name itself, and an older release is refused.
+- `sandbox --write` refuses a kit folder outside `~/.claude`, where a sandboxed command could plant code; the guard keeps the agent from running it.
+- The two `git -C <KIT>` exclusions leave the repo settings on update.
 
 **Maintainability**
-- IDs and words come from the commit and the key, so they can be checked later with no list. `doctor` shows whether marks are on and the LICENSE is there.
-- Size caps raised for the new command, its schema keys and guide section (lint-kit comments say why).
+- Tests under Anthropic's sandbox runtime (the base of Claude Code's sandbox) reproduce the failure and check the fix; kit CI runs them on Linux.
 
 ## Earlier versions
-- v7.2: hands-free install and update of releases Kim signed with his SSH key.
+- v7.3: build marks: owner per repo and its LICENSE, build IDs and canary words in web builds, signed source proofs, copy search.
+- v7.2: hands-free install and update of releases Kim signed with his SSH key; macOS paths fixed.
 - v7.1: any agent installs the kit from one pinned line (tag and commit) via INSTALL.md; other agents' pushes refused; skills pinned.
 - v7.0: lean rebuild against the six standards: one CLI, doctor, signed unlocks for pushes, manifest, schema, run state in code, benchmark.
 - v6.9: signed unlocks kept outside the repo; the guard reads the code a command runs; CLAUDE.md, skills and CI protected.

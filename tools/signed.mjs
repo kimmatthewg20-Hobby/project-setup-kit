@@ -13,16 +13,19 @@ export const PRINCIPAL = 'kit-release';
 const URL = 'https://github.com/kimmatthewg20-Hobby/project-setup-kit.git';
 const KEY_TYPES = /^(ssh-ed25519|sk-ssh-ed25519@openssh\.com|ecdsa-sha2-nistp(256|384|521)|sk-ecdsa-sha2-nistp256@openssh\.com|ssh-rsa)$/;
 
-// Is the tag an annotated tag signed by a key in signersFile (allowed-signers format, principal PRINCIPAL)?
+// Is the tag an annotated tag signed by a key in signersFile (allowed-signers format, principal PRINCIPAL)? ref: where the
+// tag object is (move.mjs fetches into its own ref, so a stale local tag never counts); its header must name the tag.
 // Returns { ok: true, key: 'SHA256:...' } or { ok: false, why }.
-export function signedBy(kitDir, tag, signersFile) {
+export function signedBy(kitDir, tag, signersFile, ref = `refs/tags/${tag}`) {
   const file = resolve(signersFile || '');
   if (!signersFile || !existsSync(file)) return { ok: false, why: `no signers file at ${file}` };
-  const t = spawnSync('git', ['cat-file', '-t', `refs/tags/${tag}`], { cwd: kitDir, encoding: 'utf8' });
+  const t = spawnSync('git', ['cat-file', '-t', ref], { cwd: kitDir, encoding: 'utf8' });
   if (t.status !== 0) return { ok: false, why: `no tag ${tag} in the kit folder (git fetch --tags origin first)` };
   if (t.stdout.trim() !== 'tag') return { ok: false, why: `${tag} is a plain tag, so it carries no signature` };
+  const head = spawnSync('git', ['cat-file', 'tag', ref], { cwd: kitDir, encoding: 'utf8' }).stdout || '';
+  if (!head.split('\n').includes(`tag ${tag}`)) return { ok: false, why: `the tag object under ${tag} names another tag` };
   const r = spawnSync('git', ['-c', 'gpg.format=ssh', '-c', 'gpg.ssh.program=ssh-keygen', '-c', `gpg.ssh.allowedSignersFile=${file}`,
-    'verify-tag', tag], { cwd: kitDir, encoding: 'utf8', timeout: 30000 });
+    'verify-tag', ref], { cwd: kitDir, encoding: 'utf8', timeout: 30000 });
   const said = `${r.stderr || ''}${r.stdout || ''}${r.error ? r.error.message : ''}`.trim();
   const m = said.match(new RegExp(`^Good "git" signature for ${PRINCIPAL} with \\S+ key (SHA256:\\S+)`, 'm'));
   return r.status === 0 && m ? { ok: true, key: m[1] } : { ok: false, why: said.split('\n').filter(Boolean).join(' / ') || `git verify-tag exited ${r.status}` };
@@ -41,24 +44,26 @@ export function signerLine(text) {
 }
 
 // The block Kim pastes into ~/.claude/CLAUDE.md (Claude Code) and ~/.codex/AGENTS.md (Codex). It is the whole bootstrap:
-// an agent runs no kit code until the signature check in step 4 has passed.
+// an agent runs no new kit code until a signature check has passed. `kit.mjs move --signed` reads the key line from here.
 export function handsFreeBlock(line) {
   return `## Project-setup kit, hands-free (written by Kim)
 
 In a git repo with no \`.claude/kit.json\`, offer once to install my project-setup kit. When \`/project-setup\` says a newer kit release is out, update the kit.
-Either way, take only my newest release signed with my key, and check that before you run any of the kit's code:
-
-1. TAG: in \`git ls-remote --tags --refs --sort=-v:refname ${URL} 'v*'\`, the first name after \`refs/tags/\` that is only \`v\`, digits and dots
-   (like v1.2). Skip any other name and never put it in a command.
-2. KIT = \`~/.claude/skills/project-setup\` as a full path. No KIT: \`git clone --no-checkout ${URL} KIT\`.
-   KIT there: \`git -C KIT status --porcelain\` must print nothing, then \`git -C KIT fetch --tags origin\`.
-3. Write this one line, exactly, to a new temporary file SIGNERS:
+Either way, take only my newest release signed with my key, and check that before you run any of its code. KIT = \`~/.claude/skills/project-setup\` as a full path.
+My key, which the kit reads from this line:
    ${line}
-4. Check the signature. A repo with no kit: \`git -C KIT -c gpg.format=ssh -c gpg.ssh.program=ssh-keygen -c gpg.ssh.allowedSignersFile=SIGNERS verify-tag TAG\`
-   must exit 0 and say \`Good "git" signature for ${PRINCIPAL}\`. A repo that has the kit: \`node KIT/tools/kit.mjs verify --tag TAG --signers SIGNERS\`
-   (the kit you already have checks the new release) must end with \`verify: SIGNED\`; a usage error means a kit too old for that: ask me for this release's install line.
-5. COMMIT = \`git -C KIT rev-parse TAG^{commit}\`, then \`git -C KIT checkout --detach COMMIT\`. Then follow \`KIT/INSTALL.md\` from step 4 with that TAG
-   and COMMIT, adding \`--signers SIGNERS\` to its verify. Sent here by \`/project-setup\` (its Step 0): stop after INSTALL step 5 and go back to it.
+
+1. KIT has \`tools/move.mjs\`: \`node KIT/tools/kit.mjs move --signed\` finds my newest signed release, checks it and moves KIT there; it must end with \`move: VERIFIED\`.
+   Sent here by \`/project-setup\` (its Step 0): go back to it. Otherwise follow \`KIT/INSTALL.md\` from step 6.
+2. No KIT, or a KIT without \`tools/move.mjs\`, in a repo with no kit:
+   - TAG: in \`git ls-remote --tags --refs --sort=-v:refname ${URL} 'v*'\`, the first name after \`refs/tags/\` that is only \`v\`, digits and dots
+     (like v1.2). Skip any other name and never put it in a command.
+   - \`git clone --no-checkout ${URL} T\` into a new temporary folder T. Write my key line above, exactly, to a new temporary file SIGNERS.
+   - \`git -C T -c gpg.format=ssh -c gpg.ssh.program=ssh-keygen -c gpg.ssh.allowedSignersFile=SIGNERS verify-tag TAG\` must exit 0 and say
+     \`Good "git" signature for ${PRINCIPAL}\`. COMMIT = \`git -C T rev-parse TAG^{commit}\`. Then \`KIT/INSTALL.md\` from step 3, with TAG and COMMIT.
+3. A KIT without \`tools/move.mjs\` in a repo that has the kit: ask me for this release's install line.
+4. A kit command or a git command on KIT fails with \`Operation not permitted\` or \`Read-only file system\`: Claude Code's sandbox, which locks
+   \`~/.claude\`. Never work around it: follow "Claude Code's sandbox" in \`KIT/INSTALL.md\`, or with no KIT yet, ask me to type the clone after \`!\`.
 
 Anything that does not match: stop and tell me. Never install an unsigned release, one signed by another key, or \`main\`.
 `;

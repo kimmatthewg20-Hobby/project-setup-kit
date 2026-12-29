@@ -1,5 +1,5 @@
 {
-  "version": "7.3",
+  "version": "7.4",
   "keep": [
     ".claude/learned-checks.json"
   ],
@@ -31,7 +31,7 @@
     ".claude/agents/doubter.md": "a9ae5dda11e311abee0ae975b1b8a175ae888f471fbf57fca4afd92bf8f81d75",
     ".claude/agents/worker-deep.md": "f9d4eabb4f1572e87c0e7a461882b1ba3118fb5a04d613b82225b483941275f4",
     ".claude/agents/worker.md": "dbb9337fab5f99d93403fedc758f6fade9c16fda1512b608bab8d3f5661b39df",
-    ".claude/hooks/guard.mjs": "4a33e02b5b08bfb8b5b0c05fb9c2795ed2774c39651a301ccf7a18b452fd5acd",
+    ".claude/hooks/guard.mjs": "ac8695236495d43656d538a28c1e33d157e1a53b21bf3d91e4e7817c195e86cf",
     ".claude/hooks/prompt.mjs": "c366383bdcf7084ddf1d461e39a78d3ebf3aa9273d813f6d23fe373385ac382f",
     ".claude/hooks/run.sh": "3435eb7f884f7db402d6c71e671baa9916d2f87db38052c001c2a559dd7af3bb",
     ".claude/hooks/session.mjs": "edecda0e846d12c0a1e0b9db8c079ab5ca53c8cb2a6a0ac4a6dd65a72733ce1b",

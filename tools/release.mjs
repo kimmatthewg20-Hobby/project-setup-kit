@@ -73,7 +73,7 @@ export function verify(argv) {
   if (!st.ok || st.out) stop(`the kit folder has local changes: ${st.out.split('\n').slice(0, 3).join(', ') || st.err}`);
   else pass('no local changes in the kit folder');
 
-  const origin = git('remote', 'get-url', 'origin').out;
+  const origin = git('config', '--get', 'remote.origin.url').out; // as configured; an insteadOf rewrite is the machine owner's
   isKimsRepo(origin) ? pass(`origin is github.com/${REPO}`) : stop(`origin is ${origin || 'missing'}, not github.com/${REPO}`);
 
   const v = version();

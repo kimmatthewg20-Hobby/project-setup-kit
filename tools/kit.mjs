@@ -5,11 +5,11 @@
 //   node <KIT>/tools/kit.mjs update  [repo] [--dry-run]             the same, plus: delete kit files that left the kit (to
 //                                                                    .trash/) and run the migrations in tools/migrate.mjs
 //   node <KIT>/tools/kit.mjs doctor  [repo]                         PASS / FIX lines (the repo's doctor plus the kit version)
-//   node <KIT>/tools/kit.mjs verify <commit> [--tag vX.Y] | prompt | latest | signer   pinned and signed releases of KIT (release.mjs)
+//   node <KIT>/tools/kit.mjs verify|prompt|latest|signer (release.mjs), move|sandbox (move.mjs)
 // --sandbox / --no-sandbox: merge merge/settings.local.json (the Mac sandbox) or not; default: on a Mac outside cloud sessions.
 // Refuses (exit 2, nothing written) when the repo's kit is newer than this one (a downgrade), or when .claude/kit.json or a
 // settings file cannot be read as one JSON object (they hold Kim's settings). --check exits 1 when a kit file differs.
-// Prints NEW / UPDATED / KEPT / REMOVED / MIGRATED / WROTE lines, then a summary. Exit 2 = could not run.
+// Prints NEW/UPDATED/KEPT/REMOVED/MIGRATED/WROTE lines, then a summary. Exit 2 = could not run.
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync, mkdirSync, chmodSync, renameSync, rmdirSync, realpathSync } from 'node:fs';
 import { join, dirname, resolve, relative, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -29,7 +29,7 @@ const SEED = { '.claude/learned-checks.json': 'scripts/learned-checks.json' }; /
 const REMOVED = {
   'permissions.allow': ['Bash(node *)', 'Bash(node scripts/*)', 'Bash(node .claude/tools/*)', 'Bash(node -e *)', 'Bash(supabase *)', 'Bash(rustup *)', 'Bash(rustup component *)'],
   'permissions.deny': ['Read(./.env)', 'Read(./.env.*)', 'mcp__*__delete_*'], // replaced by Read(**/.env), Read(**/.env.*), mcp__*__*delete*
-  'sandbox.excludedCommands': [`git -C ${KIT.split(sep).join('/')} pull --ff-only`, 'node scripts/install-tool.mjs *', 'git fetch *', 'git pull *', 'supabase *', 'docker *',
+  'sandbox.excludedCommands': [...['pull --ff-only', 'fetch --tags origin', 'checkout --detach *'].map(c => `git -C ${KIT.split(sep).join('/')} ${c}`), 'node scripts/install-tool.mjs *', 'git fetch *', 'git pull *', 'supabase *', 'docker *',
     'npm install -g *', 'npm i -g *', 'npm install --global *', 'pnpm add -g *', 'cargo install *', 'pipx install *',
     'uv tool install *', 'go install *', 'rustup *'],
 };
@@ -269,7 +269,8 @@ export async function main([cmd, ...argv]) {
     if (cmd === 'doctor') return await doctor(argv);
     if (cmd === 'install' || cmd === 'update') return run(cmd, argv);
     if (['verify', 'prompt', 'latest', 'signer'].includes(cmd)) return (await import('./release.mjs')).main(cmd, argv);
-    const usage = 'usage: node <KIT>/tools/kit.mjs <install|update|doctor> [repo] [--dry-run] [--check] [--sandbox|--no-sandbox] | verify <commit> [--tag vX.Y] [--signers FILE] | prompt | latest | signer <key.pub>';
+    if (cmd === 'move' || cmd === 'sandbox') return (await import('./move.mjs'))[cmd](argv);
+    const usage = 'usage: node <KIT>/tools/kit.mjs <install|update|doctor> [repo] [--dry-run] [--check] [--sandbox|--no-sandbox] | move | sandbox | verify | prompt | latest | signer (see tools/)';
     if (['--help', '-h', 'help'].includes(cmd)) { console.log(usage); return 0; }
     console.error(usage);
     return 2;

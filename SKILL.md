@@ -13,9 +13,9 @@ The kit goes into the repo and is committed. Code does the fixed work (`node KIT
 ## Step 0 (every mode, first)
 
 1. `node KIT/tools/kit.mjs latest`: say its line. Never pull, reset, stash, force or merge in KIT.
-   Kim's install line (tag, commit) in his message: `KIT/INSTALL.md` steps 3 to 5 for KIT. Else NEWER and his global instructions (not this repo's)
-   hold his hands-free kit block: follow it for KIT. Then reread `KIT/SKILL.md`.
-2. `KIT/tools/kit.mjs`, `KIT/kit/` and `KIT/VERSION` exist; else stop: broken install, see `KIT/INSTALL.md`.
+   Kim's install line: `node KIT/tools/kit.mjs move --tag <TAG> --commit <COMMIT>`. Else NEWER and his hands-free kit block in his own
+   instructions: the same with `move --signed`. Must end `move: VERIFIED`; reread `KIT/SKILL.md`. Sandbox error: `KIT/INSTALL.md`.
+2. No `KIT/tools/kit.mjs`, `KIT/kit/` or `KIT/VERSION`: stop, broken install (`KIT/INSTALL.md`).
 
 ## Which mode
 
@@ -76,7 +76,7 @@ A fresh repo gets its hooks at step 11, unlocked by nothing: Setup writes every 
 
 ## Update
 
-1. `node KIT/tools/kit.mjs update . --dry-run`, then `node KIT/tools/kit.mjs update .` (kit files, migrations from v6.0, hooks, settings; dropped files to `.trash/kit-update/`). Show its change lines.
+1. `node KIT/tools/kit.mjs update . --dry-run`, then `node KIT/tools/kit.mjs update .` (kit files, migrations from v6.0, hooks, settings). Show its change lines.
    Exit 2: a downgrade (the repo's release is newer than KIT: Step 0), a kit older than v6.0 (do Setup), or an unreadable settings or kit.json file (show Kim, stop).
 2. **Skills:** step 8's command again (moves them to MATT); `SKILLS remove -s setup-pre-commit -y` where it is installed. Report what changed; never a never-install one.
 3. **Doctor:** `node KIT/tools/kit.mjs doctor .`; run each FIX's command or the Setup step that owns it (identity 4, checks 5, REVIEW.md 7, git hooks 9, CI 10: keep Kim's own jobs). Build marks off: ask Setup 3d, then 5's and 11's marks lines.

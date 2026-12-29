@@ -10,7 +10,7 @@
 //      (hooks/unlock.mjs LIFE) are never retold elsewhere; a lifetime written in prose must equal LIFE; no test counts in docs
 //   7. tools/kit.mjs and tools/migrate.mjs never read as a push or an unlock to v6.9's guard, which reads those scripts on the first update
 // Exit 0 = clean, 1 = findings, 2 = could not run.
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { KIT, MANIFEST, manifestText } from './gen-manifest.mjs';
@@ -58,12 +58,12 @@ const CAPS = [
   [/^kit\//, 35000],
   [/^SKILL\.md$/, K(12.75)], // + the ownership question and the marks lines (Kim, Dec 29)
   [/^README\.md$/, K(6)], // both install ways, Kim's one-time hands-free setup and the install and update flows (Kim, Dec 29)
-  [/^INSTALL\.md$/, K(5)], // what an agent reads to install the kit
+  [/^INSTALL\.md$/, K(7)], // what an agent reads to install the kit, with the steps for Claude Code's sandbox
   [/^CHANGELOG\.md$/, K(5)], // the v7.0 entry is about 3 KB; older versions get one line each
   [/^test\//, 80000],
   [/./, 30000],
 ];
-const TOTAL_KIT_MAX = 360000; // everything copied into an app repo: measured size (Dec 22: 323.7 KB) + 5%, + 2 KB for v7.1's other-agent push block, + 18 KB for build marks (Kim, Dec 29). Spec aim 250 KB: not met
+const TOTAL_KIT_MAX = 360512; // everything copied into an app repo: measured size (Dec 22: 323.7 KB) + 5%, + 2 KB for v7.1's other-agent push block, + 18 KB for build marks (Kim, Dec 29), + 0.5 KB for the guard's sandbox --write rule. Spec aim 250 KB: not met
 const AI_TRAILER = [/^\s*co-authored-by:.*(anthropic\.com|\bclaude\b)/i, /^\s*claude-session:/i, /^\s*(\S+\s+)?generated with \[?claude code/i, /^\s*https:\/\/claude\.ai\/code\/session_/i];
 
 // v6.9's guard (codeRisk) on a script it is asked to run: the reasons it would block it, [] when it would not.
@@ -102,7 +102,7 @@ export function oneSourceHits(rel, text, { version, defaults, life }) {
   return hits;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || '').href) main();
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) main(); // real path: a Mac's /var
 
 function main() {
   const findings = [];
@@ -146,7 +146,7 @@ function main() {
     // 8. One source for numbers.
   findings.push(...oneSourceHits(rel, text, { version, defaults, life: LIFE }));
   // 7. What v6.9's guard would block in the updater.
-    if (/^tools\/(kit|migrate)\.mjs$/.test(rel)) for (const h of oldGuardHits(text)) findings.push(`${rel}: ${h} to v6.9's guard, which then blocks the first update`);
+    if (/^tools\/(kit|migrate|move)\.mjs$/.test(rel)) for (const h of oldGuardHits(text)) findings.push(`${rel}: ${h} to v6.9's guard, which then blocks the first update`);
     // 5. AI attribution lines (the tests may hold samples; they are not kit files).
     if (!rel.startsWith('test/'))
       text.split('\n').forEach((l, i) => { if (AI_TRAILER.some(re => re.test(l))) findings.push(`${rel}:${i + 1}: AI attribution line`); });

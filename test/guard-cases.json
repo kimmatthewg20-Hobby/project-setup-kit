@@ -2411,6 +2411,60 @@
    "block": [
     "git -C /Users/kim/.claude/skills/project-setup -c gpg.format=ssh -c gpg.ssh.program=ssh-keygen -c gpg.ssh.allowedSignersFile=/tmp/kit-signers verify-tag v7.2"
    ]
+  },
+  {
+   "name": "v7.4 sandbox: the kit folder moves in one kit command (move); Kim's own settings change only when he types it",
+   "session": "s73",
+   "prompt": "/project-setup",
+   "allow": [
+    "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs move --signed",
+    "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs move --tag v7.4 --commit 0123456789abcdef0123456789abcdef01234567",
+    "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs move --signed --tag v7.4",
+    "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs sandbox",
+    "git -C /Users/kim/.claude/skills/project-setup fetch --no-tags origin refs/tags/v7.4",
+    "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs update ."
+   ],
+   "block": [
+    [
+     "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs sandbox --write",
+     "protected-file"
+    ],
+    [
+     "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs latest && node /Users/kim/.claude/skills/project-setup/tools/kit.mjs sandbox --write",
+     "protected-file"
+    ],
+    [
+     "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs sandbox --dry --write",
+     "protected-file"
+    ]
+   ]
+  },
+  {
+   "name": "v7.4 sandbox outside /project-setup: reading the settings entry is fine; moving the kit folder or writing Kim's settings is not",
+   "session": "s73b",
+   "prompt": "what does the kit do?",
+   "allow": [
+    "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs sandbox",
+    "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs latest"
+   ],
+   "block": [
+    [
+     "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs move --signed",
+     "protected-file"
+    ],
+    [
+     "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs move --tag v7.4 --commit 0123456789abcdef0123456789abcdef01234567",
+     "protected-file"
+    ],
+    [
+     "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs sandbox --write",
+     "protected-file"
+    ],
+    [
+     "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs sandbox; node /Users/kim/.claude/skills/project-setup/tools/kit.mjs move --signed",
+     "protected-file"
+    ]
+   ]
   }
  ]
 }

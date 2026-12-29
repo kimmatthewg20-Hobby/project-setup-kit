@@ -43,7 +43,8 @@ test('kit.mjs signer prints the hands-free block with Kim\'s key; never anything
   assert.ok(r.stdout.includes(signerLine(key.pub).line));
   assert.match(r.stdout, /^## Project-setup kit, hands-free \(written by Kim\)/);
   assert.match(r.stdout, /verify-tag TAG/);
-  assert.match(r.stdout, /--signers SIGNERS/);
+  assert.match(r.stdout, /kit\.mjs move --signed/);
+  assert.match(r.stdout, /Claude Code's sandbox/);
   assert.match(r.stderr, /key SHA256:/);
   r = k.kit('signer', key.priv);
   assert.equal(r.rc, 2);
@@ -125,7 +126,7 @@ test('the hands-free block\'s own commands, run as written, find and check the n
   assert.ok(!existsSync(join(remote.dir, 'pwned')));
   const kitDir = join(tempDir('kit-home-'), 'project-setup');
   spawnSync('git', ['clone', '-q', '--no-checkout', remote.dir, kitDir], { env: cleanEnv() });
-  const check = block.match(/`(git -C KIT -c gpg[^`]+)`/)[1].replace('KIT', kitDir).replace('SIGNERS', kim.signers).replace('TAG', 'v99.10');
+  const check = block.match(/`(git -C T -c gpg[^`]+)`/)[1].replace('-C T', `-C ${kitDir}`).replace('SIGNERS', kim.signers).replace('TAG', 'v99.10');
   const r = spawnSync('sh', ['-c', check], { encoding: 'utf8', env: cleanEnv() });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stderr, new RegExp(`Good "git" signature for ${PRINCIPAL}`));

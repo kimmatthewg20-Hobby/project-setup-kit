@@ -3,7 +3,7 @@
 // in Kim's words) and defaults.json (defaults), so the guide never retypes a number or a sentence. gen-manifest runs it first; lint-kit fails when the table is stale.
 //   node tools/gen-guide.mjs           write it
 //   node tools/gen-guide.mjs --check   exit 1 if it is out of date (writes nothing)
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -51,7 +51,7 @@ export function guideText() {
   return `${text.slice(0, i + BEGIN.length)}\n${table}\n${text.slice(j)}`;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) { // real path: a Mac's /var
   const want = guideText();
   if (process.argv.includes('--check')) process.exitCode = readFileSync(GUIDE, 'utf8') === want ? 0 : 1;
   else { writeFileSync(GUIDE, want); console.log('guide: kit.json key table written'); }

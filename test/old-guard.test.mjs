@@ -15,7 +15,8 @@ test('update: v6.9\'s guard lets node <KIT>/tools/kit.mjs update run during /pro
   const env = cleanEnv({ CLAUDE_PROJECT_DIR: repo.dir, KIT_UNLOCK_DIR: tempDir('kit-unlock-') });
   const hook = (f, input) => run(process.execPath, [repo.path(`.claude/hooks/${f}`)], { cwd: repo.dir, env, input: JSON.stringify({ session_id: 's1', cwd: repo.dir, ...input }) });
   assert.equal(hook('prompt.js', { hook_event_name: 'UserPromptSubmit', prompt: '/project-setup update' }).rc, 0);
-  for (const cmd of [`node ${join(KIT_REPO, 'tools/kit.mjs')} update .`, `node ${join(KIT_REPO, 'tools/kit.mjs')} update . --dry-run`]) {
+  const k = join(KIT_REPO, 'tools/kit.mjs');
+  for (const cmd of [`node ${k} update .`, `node ${k} update . --dry-run`, `node ${k} move --signed`, `node ${k} move --tag v1.2 --commit ${'0'.repeat(40)}`, `node ${k} sandbox`]) {
     const r = hook('guard.js', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: cmd } });
     assert.equal(r.rc, 0, `${cmd}: ${r.out}`);
   }

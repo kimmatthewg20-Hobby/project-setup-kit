@@ -26,12 +26,17 @@ Any agent (Claude Code, Codex) installs and updates the kit by itself, and only 
    On GitHub: Settings > SSH and GPG keys > New SSH key, key type **Signing key**, the same `.pub` file. In this repo's settings, turn on immutable releases.
 2. In a clone of this repo: `node tools/kit.mjs signer ~/.ssh/id_ed25519.pub`. It prints your block; check its fingerprint against `ssh-keygen -lf ~/.ssh/id_ed25519.pub`.
 3. Paste the block into `~/.claude/CLAUDE.md` (Claude Code) and `~/.codex/AGENTS.md` (Codex). It holds only your public key.
-4. A KIT from before hands-free (no `verify --signers`) moves once by the new release's install line (below).
+4. On a Mac with the kit's Claude Code sandbox, once per computer, type this at the Claude Code prompt (the `!` runs it as your own command):
+   ```text
+   ! node ~/.claude/skills/project-setup/tools/kit.mjs sandbox --write
+   ```
+   It lets only that kit folder's own commands (`node <KIT>/tools/kit.mjs ...`) run outside the sandbox, which locks `~/.claude`.
+5. A KIT from before `tools/move.mjs` moves once by the new release's install line (below); the agent gives you that one `!` line to type.
 
 Then in an app folder with no kit, the agent offers it once. On your yes:
 
 ```text
-newest v* tag on GitHub -> signed with your key? no -> stop and tell you
+kit.mjs move --signed: newest v* tag on GitHub -> signed with the key in your block? no -> stop, KIT stays
   yes -> KIT at that tag's commit -> verify -> dry run -> Setup (asks you) -> commit as you -> doctor
 ```
 
@@ -54,11 +59,11 @@ Only Claude Code runs the kit's guard during a session. Other agents get the git
 ## Update
 
 ```text
-/project-setup -> kit.mjs latest: newer release? -> hands-free block: signed with your key? -> KIT moves -> this repo updates -> doctor
-                                                 -> no block: paste that release's install line
+/project-setup -> kit.mjs latest: newer release? -> hands-free block: kit.mjs move --signed -> KIT moves -> this repo updates -> doctor
+                                                 -> no block: paste that release's install line (kit.mjs move --tag --commit)
 ```
 
-Nothing else moves KIT. A repo changes only when you run `/project-setup` there; a session start says when its kit is behind. Updates run as one process
+Every step is one `node <KIT>/tools/kit.mjs` command, so the sandbox entry from step 4 covers it. Nothing else moves KIT. A repo changes only when you run `/project-setup` there; a session start says when its kit is behind. Updates run as one process
 (`node tools/kit.mjs update`), move removed kit files to `.trash/kit-update/`, migrate old settings (`tools/migrate.mjs`, from v6.0 on) and refuse a downgrade.
 
 ## Layout
@@ -70,7 +75,7 @@ Nothing else moves KIT. A repo changes only when you run `/project-setup` there;
 | `merge/` | Merged with the repo's own files: settings, CI, Playwright config |
 | `templates/` | `CLAUDE.md`, `REVIEW.md`, `health.md` |
 | `INSTALL.md` | The steps an AI agent follows to install a pinned release |
-| `tools/` | `kit.mjs` (install, update, doctor; verify, prompt, latest in `release.mjs`), `migrate.mjs`, `gen-manifest.mjs`, `gen-guide.mjs`, `lint-kit.mjs` |
+| `tools/` | `kit.mjs` (install, update, doctor; verify, prompt, latest, signer in `release.mjs`; move, sandbox in `move.mjs`), `migrate.mjs`, `gen-manifest.mjs`, `gen-guide.mjs`, `lint-kit.mjs` |
 | `test/` | Unit tests and the guard suite |
 | `bench/` | The benchmark app, tickets and scorer |
 

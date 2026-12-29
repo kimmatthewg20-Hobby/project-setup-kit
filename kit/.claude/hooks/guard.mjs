@@ -401,14 +401,16 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
     // 4) Protected files: block shell commands that WRITE them (reading is always fine). Globs and braces are expanded, a target
     //    directory (-t, cp/mv into a folder, tar -C, unzip -d) counts by what lands in it, and a patch by the files it changes.
     //    A skill's SKILL.md is written with the Write tool only (its frontmatter can carry hooks).
+    // Kim's own settings: Kim types it.
+    if (/tools\/kit\.mjs\s+sandbox\b[^;&|\n]*\s--write\b/.test(noHeredoc)) no('protected-file', 'kit.mjs sandbox --write is yours: type it after !');
     if (!canEdit) {
       const fail = f => no('protected-file', `changing a protected toolkit file from the shell (${f}). ${LOCKED}`);
       const IGN = '.gitignore (append with >> without ! lines, or use the Edit tool)';
       const P = a => expand(a).some(x => isProtected(x) || /(^|\/)\.claude\/skills\/[^/]+\/SKILL\.md$/i.test(x));
       const C = a => expand(a).some(covers);
-      // Each command in a chain or a $(...) on its own: a read-only run (--dry-run, --check, doctor, verify, prompt, latest, signer) frees only itself.
+      // Each command in a chain or a $(...) on its own: a read-only run (the list below) frees only itself.
       if (noHeredoc.split(/&&|\|\||[;&|\n`()]/).some(seg => /(^|[\s'"/])tools\/(install|kit)\.mjs\b/.test(seg)
-        && !/\s--(dry-run|check)\b|tools\/kit\.mjs\s+(doctor|verify|prompt|latest|signer)\b/.test(seg))) no('protected-file', `running the kit installer outside /project-setup. ${LOCKED}`);
+        && !/\s--(dry-run|check)\b|tools\/kit\.mjs\s+(doctor|verify|prompt|latest|signer|sandbox)\b/.test(seg))) no('protected-file', `running the kit installer outside /project-setup. ${LOCKED}`);
       for (const m of noHeredoc.matchAll(/(?:^|[^<>\d&])(?:&|\d)?(>{1,2})\|?\s*(?!&)(['"]?)([^\s;&|'"<>]+)\2/g)) {
         if (P(m[3])) fail(m[3]);
         if (isGitignore(m[3]) && (m[1] === '>' || /!/.test(cmd))) fail(IGN);

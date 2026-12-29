@@ -3,7 +3,7 @@
 // The installer and the updater use it to see what changed and which old kit files to delete; lint-kit checks it is fresh.
 //   node tools/gen-manifest.mjs           write it
 //   node tools/gen-manifest.mjs --check   exit 1 if it is out of date (writes nothing)
-import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, dirname, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -37,7 +37,7 @@ function kitHooks() {
 }
 export const manifestText = () => `${JSON.stringify(buildManifest(), null, 2)}\n`;
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) { // real path: a Mac's /var
   const file = join(KIT, 'kit', MANIFEST);
   let now = '';
   try { now = readFileSync(file, 'utf8'); } catch {}
