@@ -10,6 +10,35 @@ App repos should be **private**: specs, tickets, notes and the codemap are commi
 
 ## Install
 
+Two ways; both put the kit in `~/.claude/skills/project-setup` (KIT, once per computer), check it before any of its code runs, set the repo up and end with `doctor`.
+Nothing is pushed. Cloud sessions (claude.ai/code) need nothing: they clone the app repo, which carries the kit.
+
+### Hands-free (set up once)
+
+Any agent (Claude Code, Codex) installs and updates the kit by itself, and only from a release tag you signed with your SSH key.
+
+1. On your Mac, sign tags with your SSH key:
+   ```sh
+   git config --global gpg.format ssh
+   git config --global user.signingkey ~/.ssh/id_ed25519.pub
+   git config --global tag.gpgSign true
+   ```
+   On GitHub: Settings > SSH and GPG keys > New SSH key, key type **Signing key**, the same `.pub` file. In this repo's settings, turn on immutable releases.
+2. In a clone of this repo: `node tools/kit.mjs signer ~/.ssh/id_ed25519.pub`. It prints your block; check its fingerprint against `ssh-keygen -lf ~/.ssh/id_ed25519.pub`.
+3. Paste the block into `~/.claude/CLAUDE.md` (Claude Code) and `~/.codex/AGENTS.md` (Codex). It holds only your public key.
+4. A KIT from before hands-free (no `verify --signers`) moves once by the new release's install line (below).
+
+Then in an app folder with no kit, the agent offers it once. On your yes:
+
+```text
+newest v* tag on GitHub -> signed with your key? no -> stop and tell you
+  yes -> KIT at that tag's commit -> verify -> dry run -> Setup (asks you) -> commit as you -> doctor
+```
+
+A tag with no signature or another key's signature, a tag name that is not only `v`, digits and dots, or `main`: never installed.
+
+### Install line (one release, any agent)
+
 Paste a release's install line to any AI agent in the app's folder (Claude Code, Codex, Cursor...). It names a tag and a full commit:
 
 ```text
@@ -17,21 +46,20 @@ Install my project-setup kit in this repo. Follow INSTALL.md from github.com/kim
 at tag <TAG>, commit <COMMIT>. Stop if anything does not match.
 ```
 
-The agent follows [INSTALL.md](INSTALL.md): it clones exactly that commit to `~/.claude/skills/project-setup` (once per computer), checks it, shows a dry run,
-sets the repo up and ends with `doctor`. The commit in your message is the trust anchor, so a changed repo or page cannot swap the code. Each release's notes carry its line
-(`node <KIT>/tools/kit.mjs prompt`). Cloud sessions (claude.ai/code) need nothing: they clone the app repo, which carries the kit.
-
-**Hands-free:** paste the block that `node <KIT>/tools/kit.mjs signer ~/.ssh/id_ed25519.pub` prints into `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`, once.
-Then an agent offers the kit in a repo without it, and takes only your newest release tag signed with that key (steps: INSTALL.md, "For Kim: hands-free").
+The agent follows [INSTALL.md](INSTALL.md) for exactly that commit, the trust anchor, so a changed repo or page cannot swap the code.
+Each release's notes carry its line (`node <KIT>/tools/kit.mjs prompt`).
 
 Only Claude Code runs the kit's guard during a session. Other agents get the git hooks, and the pre-push hook refuses their pushes: you push that work yourself.
 
 ## Update
 
-`/project-setup` says when a newer release tag is out (`kit.mjs latest`). With your hands-free block it moves the kit to that release once the signature checks out;
-without it, you paste that release's install line. Nothing else moves the kit.
-A repo changes only when you run `/project-setup` there; a session start says when its kit is behind. Updates run as one process (`node tools/kit.mjs update`),
-move removed kit files to `.trash/kit-update/`, migrate old settings (`tools/migrate.mjs`, from v6.0 on) and refuse a downgrade.
+```text
+/project-setup -> kit.mjs latest: newer release? -> hands-free block: signed with your key? -> KIT moves -> this repo updates -> doctor
+                                                 -> no block: paste that release's install line
+```
+
+Nothing else moves KIT. A repo changes only when you run `/project-setup` there; a session start says when its kit is behind. Updates run as one process
+(`node tools/kit.mjs update`), move removed kit files to `.trash/kit-update/`, migrate old settings (`tools/migrate.mjs`, from v6.0 on) and refuse a downgrade.
 
 ## Layout
 
@@ -52,5 +80,6 @@ move removed kit files to `.trash/kit-update/`, migrate old settings (`tools/mig
 2. `node --test "test/*.test.mjs"` and `node test/guard-suite.mjs`: all pass.
 3. Set `VERSION`, add the entry to `CHANGELOG.md`, then `node tools/gen-manifest.mjs` (it also rewrites the guide's settings table).
 4. `node tools/lint-kit.mjs`: clean (manifest, sizes, line lengths, no AI lines).
-5. Commit as Kim. Pushing and tagging `vX.Y` are Kim's: a signed tag (`git tag -s`), immutable releases on in the repo settings.
-6. In a clean checkout of the tag, `node tools/kit.mjs prompt` prints the install line: put it in the release notes.
+5. Commit as Kim. Pushing is Kim's ("I authorize").
+6. Kim signs the tag on his Mac and pushes it from his own terminal: `git tag -s vX.Y -m vX.Y`, `git push origin vX.Y`; then the GitHub release.
+7. In a clean checkout of the tag, `node tools/kit.mjs prompt` prints the install line: put it in the release notes. Hands-free agents need nothing more.

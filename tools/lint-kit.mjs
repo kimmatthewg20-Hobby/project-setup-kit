@@ -57,7 +57,7 @@ const CAPS = [
   [/^tools\/.*\.mjs$/, 9800],
   [/^kit\//, 35000],
   [/^SKILL\.md$/, K(12)],
-  [/^README\.md$/, K(4)],
+  [/^README\.md$/, K(6)], // both install ways, Kim's one-time hands-free setup and the install and update flows (Kim, Dec 29)
   [/^INSTALL\.md$/, K(5)], // what an agent reads to install the kit
   [/^CHANGELOG\.md$/, K(5)], // the v7.0 entry is about 3 KB; older versions get one line each
   [/^test\//, 80000],
