@@ -5,6 +5,7 @@
 //   node <KIT>/tools/kit.mjs update  [repo] [--dry-run]             the same, plus: delete kit files that left the kit (to
 //                                                                    .trash/) and run the migrations in tools/migrate.mjs
 //   node <KIT>/tools/kit.mjs doctor  [repo]                         PASS / FIX lines (the repo's doctor plus the kit version)
+//   node <KIT>/tools/kit.mjs verify <commit> [--tag vX.Y] | prompt | latest   pinned releases of KIT (tools/release.mjs)
 // --sandbox / --no-sandbox: merge merge/settings.local.json (the Mac sandbox) or not; default: on a Mac outside cloud sessions.
 // Refuses (exit 2, nothing written) when the repo's kit is newer than this one (a downgrade), or when .claude/kit.json or a
 // settings file cannot be read as one JSON object (they hold Kim's settings). --check exits 1 when a kit file differs.
@@ -28,7 +29,7 @@ const SEED = { '.claude/learned-checks.json': 'scripts/learned-checks.json' }; /
 const REMOVED = {
   'permissions.allow': ['Bash(node *)', 'Bash(node scripts/*)', 'Bash(node .claude/tools/*)', 'Bash(node -e *)', 'Bash(supabase *)', 'Bash(rustup *)', 'Bash(rustup component *)'],
   'permissions.deny': ['Read(./.env)', 'Read(./.env.*)', 'mcp__*__delete_*'], // replaced by Read(**/.env), Read(**/.env.*), mcp__*__*delete*
-  'sandbox.excludedCommands': ['node scripts/install-tool.mjs *', 'git fetch *', 'git pull *', 'supabase *', 'docker *',
+  'sandbox.excludedCommands': [`git -C ${KIT.split(sep).join('/')} pull --ff-only`, 'node scripts/install-tool.mjs *', 'git fetch *', 'git pull *', 'supabase *', 'docker *',
     'npm install -g *', 'npm i -g *', 'npm install --global *', 'pnpm add -g *', 'cargo install *', 'pipx install *',
     'uv tool install *', 'go install *', 'rustup *'],
 };
@@ -138,7 +139,7 @@ export function run(cmd, argv) {
   const cfg = readObj('.claude/kit.json', "this repo's kit settings");
   const cfgBefore = json(cfg);
   if (cfg.version && cmpVersion(cfg.version, version) > 0)
-    bail(`this repo has kit v${cfg.version}, newer than this kit (v${version}). Update the kit first (git -C ${KIT} pull --ff-only); installing would downgrade the repo.`);
+    bail(`this repo has kit v${cfg.version}, newer than this kit (v${version}). Move the kit to that release first (INSTALL.md); installing would downgrade the repo.`);
   const settings = readObj('.claude/settings.json', "Kim's Claude Code settings");
   const local = sandbox ? readObj('.claude/settings.local.json', "this machine's sandbox settings") : null;
   const manifest = JSON.parse(readFileSync(join(SRC, '.claude/kit/manifest.json'), 'utf8'));
@@ -267,7 +268,8 @@ export async function main([cmd, ...argv]) {
   try {
     if (cmd === 'doctor') return await doctor(argv);
     if (cmd === 'install' || cmd === 'update') return run(cmd, argv);
-    const usage = 'usage: node <KIT>/tools/kit.mjs <install|update|doctor> [repo] [--dry-run] [--check] [--sandbox|--no-sandbox]';
+    if (['verify', 'prompt', 'latest'].includes(cmd)) return (await import('./release.mjs')).main(cmd, argv);
+    const usage = 'usage: node <KIT>/tools/kit.mjs <install|update|doctor> [repo] [--dry-run] [--check] [--sandbox|--no-sandbox] | verify <commit> [--tag vX.Y] | prompt | latest';
     if (['--help', '-h', 'help'].includes(cmd)) { console.log(usage); return 0; }
     console.error(usage);
     return 2;

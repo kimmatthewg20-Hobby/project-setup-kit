@@ -4,7 +4,8 @@
     "failIfUnavailable": true,
     "allowUnsandboxedCommands": false,
     "excludedCommands": ["git push *", "git fetch", "git fetch origin *", "git pull --ff-only", "git pull --ff-only origin *",
-      "supabase start", "supabase stop", "supabase status", "git -C <KIT> pull --ff-only", "node <KIT>/tools/kit.mjs *",
+      "supabase start", "supabase stop", "supabase status", "git -C <KIT> fetch --tags origin", "git -C <KIT> checkout --detach *",
+      "node <KIT>/tools/kit.mjs *",
       "brew install *", "brew tap *", "brew update", "node .claude/kit/kit.mjs install-tool *",
       "rustup component add *", "rustup target add *", "rustup toolchain install *", "rustup update"],
     "filesystem": {

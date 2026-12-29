@@ -118,14 +118,16 @@ test('install: Husky repo keeps Kim\'s hook lines, the push gate runs first, pre
 });
 
 test('install --sandbox merges settings.local.json with the KIT path and keeps Kim\'s own entries', () => {
-  const repo = makeRepo({ install: false, files: { '.claude/settings.local.json': JSON.stringify({ permissions: { allow: ['Bash(make *)'] }, sandbox: { excludedCommands: ['node scripts/install-tool.mjs *', 'make deploy-local'] } }) } });
+  const k = KIT_REPO.replace(/\\/g, '/'), oldPull = `git -C ${k} pull --ff-only`; // v7.0 wrote it; pinned releases drop it
+  const repo = makeRepo({ install: false, files: { '.claude/settings.local.json': JSON.stringify({ permissions: { allow: ['Bash(make *)'] }, sandbox: { excludedCommands: ['node scripts/install-tool.mjs *', 'make deploy-local', oldPull] } }) } });
   assert.equal(repo.install(['--sandbox']).rc, 0);
   const l = json(repo, '.claude/settings.local.json');
   assert.deepEqual(l.permissions.allow, ['Bash(make *)']);
   assert.equal(l.sandbox.failIfUnavailable, true);
   assert.ok(l.sandbox.excludedCommands.includes('make deploy-local'));
   assert.ok(!l.sandbox.excludedCommands.includes('node scripts/install-tool.mjs *'));
-  assert.ok(l.sandbox.excludedCommands.includes(`git -C ${KIT_REPO.replace(/\\/g, '/')} pull --ff-only`));
+  assert.ok(!l.sandbox.excludedCommands.includes(oldPull));
+  for (const c of [`git -C ${k} fetch --tags origin`, `git -C ${k} checkout --detach *`, `node ${k}/tools/kit.mjs *`]) assert.ok(l.sandbox.excludedCommands.includes(c), c);
   assert.ok(l.sandbox.filesystem.denyRead.includes('~/.config/project-setup-kit'));
   repo.cleanup();
 });

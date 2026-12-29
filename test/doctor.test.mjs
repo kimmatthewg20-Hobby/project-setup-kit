@@ -54,7 +54,7 @@ test('doctor via tools/kit.mjs compares with the KIT version and says how to fix
   repo.write('.claude/kit.json', '{"version": "99.0"}\n');
   r = repo.tool('doctor', ['--platform', 'linux'], { env: fc.env });
   assert.equal(r.rc, 1);
-  assert.ok(r.stdout.includes(`-> git -C ${KIT_REPO} pull --ff-only`), r.stdout);
+  assert.ok(r.stdout.includes("-> paste v99.0's install line (INSTALL.md)"), r.stdout);
   fc.done();
   repo.cleanup();
 });

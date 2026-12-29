@@ -2351,6 +2351,39 @@
     "deno run src/main.ts",
     "curl -o out.json https://example.com && cat out.json"
    ]
+  },
+  {
+   "name": "v7.1 pinned kit releases: the kit folder is fetched, checked out at Kim's commit and verified; app files stay guarded",
+   "session": "s71",
+   "prompt": "Install my project-setup kit in this repo. Follow INSTALL.md at tag v7.1, commit 0123456789abcdef0123456789abcdef01234567. Stop if anything does not match.",
+   "allow": [
+    "git -C /Users/kim/.claude/skills/project-setup status --porcelain",
+    "git -C /Users/kim/.claude/skills/project-setup fetch --tags origin",
+    "git -C /Users/kim/.claude/skills/project-setup checkout --detach 0123456789abcdef0123456789abcdef01234567",
+    "git -C /Users/kim/.claude/skills/project-setup rev-parse HEAD",
+    "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs verify 0123456789abcdef0123456789abcdef01234567 --tag v7.1",
+    "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs latest",
+    "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs prompt",
+    "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs install . --dry-run"
+   ],
+   "block": [
+    [
+     "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs verify 0123456789abcdef0123456789abcdef01234567 && node /Users/kim/.claude/skills/project-setup/tools/kit.mjs install .",
+     "protected-file"
+    ],
+    [
+     "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs latest; node /Users/kim/.claude/skills/project-setup/tools/kit.mjs update .",
+     "protected-file"
+    ],
+    [
+     "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs doctor . && node /Users/kim/.claude/skills/project-setup/tools/kit.mjs install .",
+     "protected-file"
+    ],
+    [
+     "node /Users/kim/.claude/skills/project-setup/tools/kit.mjs install . --dry-run; node /Users/kim/.claude/skills/project-setup/tools/kit.mjs install .",
+     "protected-file"
+    ]
+   ]
   }
  ]
 }

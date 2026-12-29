@@ -73,7 +73,7 @@ export async function main(argv) {
     const kitVersion = readText(join(KIT, 'VERSION')).trim();
     const cmp = cmpVersion(repoVersion || '0', kitVersion);
     if (cmp < 0) fix(`kit v${repoVersion || '?'} here, v${kitVersion} in ${KIT}`, UPDATE);
-    else if (cmp > 0) fix(`this repo has kit v${repoVersion}, newer than ${KIT} (v${kitVersion})`, `git -C ${KIT} pull --ff-only`);
+    else if (cmp > 0) fix(`this repo has kit v${repoVersion}, newer than ${KIT} (v${kitVersion})`, `paste v${repoVersion}'s install line (INSTALL.md)`);
     else pass(`kit v${kitVersion}, same as ${KIT}`);
   }
 
