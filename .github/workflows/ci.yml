@@ -29,13 +29,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ matrix.node }}
-      - name: Lint the kit (manifest, line length, byte caps, no AI lines)
-        run: node tools/lint-kit.mjs
-      - name: Unit tests (every command, config, installer)
-        run: node --test test/*.test.mjs # the shell expands it: Node 20's --test takes no glob
-      - name: Guard cases (hooks and push gate)
-        run: node test/guard-suite.mjs
-      - name: Agent install from this commit (INSTALL.md steps 4 to 8, in a throwaway repo)
+      - name: Agent install from this commit (INSTALL.md steps 4 to 8, in a throwaway repo; first, while the checkout is clean)
         shell: bash
         run: |
           set -euo pipefail
@@ -48,9 +42,15 @@ jobs:
           node "$kit" install . --dry-run --no-sandbox
           test "$(git status --porcelain --untracked-files=all)" = "?? package.json" # the dry run wrote nothing
           node "$kit" install . --no-sandbox
-          node "$kit" install . --no-sandbox | grep -q 'nothing to change' # a second run changes nothing
+          node "$kit" install . --no-sandbox > "$RUNNER_TEMP/again.txt" && grep -q 'nothing to change' "$RUNNER_TEMP/again.txt" # a second run changes nothing
           echo '{"name":"Kim Test","email":"1+kim@users.noreply.github.com"}' > .claude/identity.json
           node .claude/kit/kit.mjs doctor --platform linux
+      - name: Lint the kit (manifest, line length, byte caps, no AI lines)
+        run: node tools/lint-kit.mjs
+      - name: Unit tests (every command, config, installer)
+        run: node --test test/*.test.mjs # the shell expands it: Node 20's --test takes no glob
+      - name: Guard cases (hooks and push gate)
+        run: node test/guard-suite.mjs
       - name: Benchmark self-test (offline; no model calls)
         if: matrix.node == 22 # the seed app needs Node 22 (its engines field)
         run: npm ci --prefix bench/seed --no-audit --no-fund && node bench/selftest.mjs

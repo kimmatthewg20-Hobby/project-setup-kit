@@ -8,23 +8,24 @@ What it does day to day: `kit/.claude/kit/GUIDE.md` (in every set-up repo: `.cla
 
 App repos should be **private**: specs, tickets, notes and the codemap are committed.
 
-## Install (once per computer)
+## Install
 
-Mac:
-```bash
-git clone https://github.com/kimmatthewg20-Hobby/project-setup-kit ~/.claude/skills/project-setup
-```
-Windows (PowerShell; needs Node and Git for Windows; untested):
-```powershell
-git clone https://github.com/kimmatthewg20-Hobby/project-setup-kit "$env:USERPROFILE\.claude\skills\project-setup"
-```
-Cloud sessions (claude.ai/code) need nothing: they clone the app repo, which carries the kit.
+Paste a release's install line to any AI agent in the app's folder (Claude Code, Codex, Cursor...). It names a tag and a full commit:
 
-Then type `/project-setup` in a repo. It sets the repo up, or updates or checks it, whichever it needs (`/project-setup help` explains the kit).
+```text
+Install my project-setup kit in this repo. Follow INSTALL.md from github.com/kimmatthewg20-Hobby/project-setup-kit
+at tag <TAG>, commit <COMMIT>. Stop if anything does not match.
+```
+
+The agent follows [INSTALL.md](INSTALL.md): it clones exactly that commit to `~/.claude/skills/project-setup` (once per computer), checks it, shows a dry run,
+sets the repo up and ends with `doctor`. The commit in your message is the trust anchor, so a changed repo or page cannot swap the code. Each release's notes carry its line
+(`node <KIT>/tools/kit.mjs prompt`). Cloud sessions (claude.ai/code) need nothing: they clone the app repo, which carries the kit.
+
+Only Claude Code runs the kit's guard during a session. Other agents get the git hooks, and the pre-push hook refuses their pushes: you push that work yourself.
 
 ## Update
 
-The kit updates itself: every `/project-setup` starts with `git pull --ff-only` in the kit folder and never merges over local changes.
+The kit never moves by itself: `/project-setup` says when a newer release tag is out (`kit.mjs latest`), and you paste that release's install line.
 A repo changes only when you run `/project-setup` there; a session start says when its kit is behind. Updates run as one process (`node tools/kit.mjs update`),
 move removed kit files to `.trash/kit-update/`, migrate old settings (`tools/migrate.mjs`, from v6.0 on) and refuse a downgrade.
 
@@ -36,7 +37,8 @@ move removed kit files to `.trash/kit-update/`, migrate old settings (`tools/mig
 | `kit/` | Copied byte for byte into each repo: `.claude/kit/` (CLI, defaults, schema, manifest, guide), hooks, skills, agents, rules |
 | `merge/` | Merged with the repo's own files: settings, CI, Playwright config |
 | `templates/` | `CLAUDE.md`, `REVIEW.md`, `health.md` |
-| `tools/` | `kit.mjs` (install, update, doctor), `migrate.mjs`, `gen-manifest.mjs`, `gen-guide.mjs`, `lint-kit.mjs` |
+| `INSTALL.md` | The steps an AI agent follows to install a pinned release |
+| `tools/` | `kit.mjs` (install, update, doctor; verify, prompt, latest in `release.mjs`), `migrate.mjs`, `gen-manifest.mjs`, `gen-guide.mjs`, `lint-kit.mjs` |
 | `test/` | Unit tests and the guard suite |
 | `bench/` | The benchmark app, tickets and scorer |
 
@@ -46,4 +48,5 @@ move removed kit files to `.trash/kit-update/`, migrate old settings (`tools/mig
 2. `node --test "test/*.test.mjs"` and `node test/guard-suite.mjs`: all pass.
 3. Set `VERSION`, add the entry to `CHANGELOG.md`, then `node tools/gen-manifest.mjs` (it also rewrites the guide's settings table).
 4. `node tools/lint-kit.mjs`: clean (manifest, sizes, line lengths, no AI lines).
-5. Commit as Kim. Pushing and tagging `vX.Y` are Kim's. Each repo picks the new version up at its next `/project-setup`.
+5. Commit as Kim. Pushing and tagging `vX.Y` are Kim's: a signed tag (`git tag -s`), immutable releases on in the repo settings.
+6. In a clean checkout of the tag, `node tools/kit.mjs prompt` prints the install line: put it in the release notes.

@@ -1,36 +1,26 @@
 # Changelog
 
-## v7.0
+## v7.1
 
-A lean rebuild, judged against six standards. Repos on v6.0 or later move over with one `/project-setup`.
+Any AI agent can install the kit from one line, and only the release Kim names.
 
 **Usability**
-- `/project-setup` works out by itself whether a repo needs setup, an update or a check. Setup asks three questions at most; an update runs once, not twice.
-- `doctor` prints PASS or FIX lines, each FIX with the command that fixes it. One 14 KB guide replaces four overlapping documents (135 KB).
-- Every guard block names a rule id and is logged in `.claude/state/guard.log`. The status line shows when an unlock is live.
+- `INSTALL.md`: the steps any agent (Claude Code, Codex, Cursor, Gemini CLI) follows in an app folder, ending with `doctor`. Kim pastes one install line per release.
+- `kit.mjs prompt` prints that line; `kit.mjs latest` says when a newer release is out.
 
 **Security**
-- A push needs your own typed "I authorize" and your click on Claude Code's prompt, as a plain `git push`. Pasted, scheduled or relayed text never unlocks.
-- The guard reads through quoting tricks and npm scripts, keeps `gh` read-only, and refuses global installs, docker and every live database or deploy command it knows.
-- Database connectors lose their write tools; `.env` files are unreadable everywhere. A new data check runs on each commit: row level security, no server secrets in browser code, read-only connectors.
-- The installer refuses a downgrade and settings it cannot read. App CI actions are pinned and gain a secret scan.
+- Pinned releases: the kit folder no longer pulls `main`. It moves only to the tag and full commit in Kim's own message, checked by `git rev-parse HEAD` and `kit.mjs verify` (clean folder, Kim's repo, tag, every file against the manifest, GitHub's release record when `gh` is there).
+- The pre-push hook refuses a push from another coding agent (Codex, Cursor, Gemini CLI...): no "I authorize" exists there, so Kim pushes that work himself.
+- The guard checks each command in a chain that runs the kit installer: a read-only run no longer frees the rest.
+- Matt Pocock's skills and the skills CLI are pinned to a commit and a version.
+- From v7.0.1: "I authorize" counts only in Kim's own unquoted words; the guard suite's push-gate helper keeps the variables a case sets.
 
-**Maintainability**
-- One CLI in each repo (`node .claude/kit/kit.mjs`); stack facts in one table, every number in `defaults.json`, `kit.json` checked against a schema.
-- A manifest of file hashes lets update and doctor see drift. Unit tests, a data-driven guard suite and kit CI cover every command. The quality ratchet and model tiers are gone.
-
-**Expandability**
-- A new stack is a table entry plus the files the stacks.mjs header lists, a new command one module, a new setting one schema entry (the guide's table regenerates). Migrations are tested code keyed on what a repo has.
-
-**Automation**
-- /deliver's ticket state lives in code (`run`). A Stop hook keeps a run going while a ticket is next; crashes and limit stops are logged.
-- Claude Code's own auto-continue handles the 5-hour limit; an until-done run waits for the weekly reset by itself. Swarm workers see unpushed commits.
-
-**Effectivity**
-- Less text loaded per session and per run. Mutation testing, doubt review and code review are switchable per stage (`stages`), with caps on fix loops (`loops`).
-- A benchmark (`bench/`: a seed app, 10 tickets, a scorer) measures the kit on a real Mac run.
+**Maintainability and automation**
+- `setup-pre-commit` left Matt Pocock's skills (Dec 14): Setup sets up Husky, lint-staged and Prettier itself; update removes the old skill.
+- Kit CI installs the kit from the pushed commit the way an agent does: verify, a dry run that writes nothing, install, a second install that changes nothing, doctor.
 
 ## Earlier versions
+- v7.0: lean rebuild against the six standards: one CLI, doctor, signed unlocks for pushes, manifest, schema, run state in code, benchmark.
 - v6.9: signed unlocks kept outside the repo; the guard reads the code a command runs; CLAUDE.md, skills and CI protected.
 - v6.8: `kit-review` bug-hunt review per feature; Claude Code's built-in `/code-review` freed.
 - v6.7: until done stops before the 5-hour limit and resumes once after the reset; checkpoints per ticket step.
