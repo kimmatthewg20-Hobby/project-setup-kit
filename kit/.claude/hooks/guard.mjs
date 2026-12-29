@@ -406,9 +406,9 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
       const IGN = '.gitignore (append with >> without ! lines, or use the Edit tool)';
       const P = a => expand(a).some(x => isProtected(x) || /(^|\/)\.claude\/skills\/[^/]+\/SKILL\.md$/i.test(x));
       const C = a => expand(a).some(covers);
-      // Each command in a chain or a $(...) on its own: a read-only run (--dry-run, --check, doctor, verify, prompt, latest) frees only itself.
+      // Each command in a chain or a $(...) on its own: a read-only run (--dry-run, --check, doctor, verify, prompt, latest, signer) frees only itself.
       if (noHeredoc.split(/&&|\|\||[;&|\n`()]/).some(seg => /(^|[\s'"/])tools\/(install|kit)\.mjs\b/.test(seg)
-        && !/\s--(dry-run|check)\b|tools\/kit\.mjs\s+(doctor|verify|prompt|latest)\b/.test(seg))) no('protected-file', `running the kit installer outside /project-setup. ${LOCKED}`);
+        && !/\s--(dry-run|check)\b|tools\/kit\.mjs\s+(doctor|verify|prompt|latest|signer)\b/.test(seg))) no('protected-file', `running the kit installer outside /project-setup. ${LOCKED}`);
       for (const m of noHeredoc.matchAll(/(?:^|[^<>\d&])(?:&|\d)?(>{1,2})\|?\s*(?!&)(['"]?)([^\s;&|'"<>]+)\2/g)) {
         if (P(m[3])) fail(m[3]);
         if (isGitignore(m[3]) && (m[1] === '>' || /!/.test(cmd))) fail(IGN);

@@ -2,29 +2,14 @@
 // Each test copies the kit into a throwaway git repo that plays the kit folder, so nothing here touches the real one.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { KIT_REPO, tempDir, run, cleanEnv } from './helpers.mjs';
+import { KIT_REPO, tempDir, cleanEnv, fakeKit, KIT_ORIGIN as ORIGIN } from './helpers.mjs';
 import { isKimsRepo } from '../tools/release.mjs';
 
 const VERSION = readFileSync(join(KIT_REPO, 'VERSION'), 'utf8').trim();
 const TAG = `v${VERSION}`;
-const ORIGIN = 'https://github.com/kimmatthewg20-Hobby/project-setup-kit.git';
-
-function fakeKit({ origin = ORIGIN, tag = TAG } = {}) {
-  const dir = tempDir('kit-clone-');
-  for (const d of ['tools', 'kit', 'merge', 'templates', 'VERSION']) cpSync(join(KIT_REPO, d), join(dir, d), { recursive: true });
-  const git = (...a) => spawnSync('git', a, { cwd: dir, encoding: 'utf8', env: cleanEnv() });
-  git('init', '-q', '-b', 'main');
-  git('-c', 'user.name=Kim', '-c', 'user.email=k@example.com', '-c', 'core.hooksPath=/dev/null', 'add', '-A');
-  git('-c', 'user.name=Kim', '-c', 'user.email=k@example.com', '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'kit');
-  if (origin) git('remote', 'add', 'origin', origin);
-  if (tag) git('tag', tag);
-  const kit = (...args) => run(process.execPath, [join(dir, 'tools/kit.mjs'), ...args], { cwd: dir });
-  return { dir, git, kit, head: () => git('rev-parse', 'HEAD').stdout.trim(),
-    commit: msg => git('-c', 'user.name=Kim', '-c', 'user.email=k@example.com', '-c', 'commit.gpgsign=false', 'commit', '-qam', msg) };
-}
 
 test('verify: the exact commit, clean, from Kim\'s repo, on its tag, every file as the manifest says = VERIFIED', () => {
   const k = fakeKit();

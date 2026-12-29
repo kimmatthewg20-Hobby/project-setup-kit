@@ -21,11 +21,15 @@ The agent follows [INSTALL.md](INSTALL.md): it clones exactly that commit to `~/
 sets the repo up and ends with `doctor`. The commit in your message is the trust anchor, so a changed repo or page cannot swap the code. Each release's notes carry its line
 (`node <KIT>/tools/kit.mjs prompt`). Cloud sessions (claude.ai/code) need nothing: they clone the app repo, which carries the kit.
 
+**Hands-free:** paste the block that `node <KIT>/tools/kit.mjs signer ~/.ssh/id_ed25519.pub` prints into `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`, once.
+Then an agent offers the kit in a repo without it, and takes only your newest release tag signed with that key (steps: INSTALL.md, "For Kim: hands-free").
+
 Only Claude Code runs the kit's guard during a session. Other agents get the git hooks, and the pre-push hook refuses their pushes: you push that work yourself.
 
 ## Update
 
-The kit never moves by itself: `/project-setup` says when a newer release tag is out (`kit.mjs latest`), and you paste that release's install line.
+`/project-setup` says when a newer release tag is out (`kit.mjs latest`). With your hands-free block it moves the kit to that release once the signature checks out;
+without it, you paste that release's install line. Nothing else moves the kit.
 A repo changes only when you run `/project-setup` there; a session start says when its kit is behind. Updates run as one process (`node tools/kit.mjs update`),
 move removed kit files to `.trash/kit-update/`, migrate old settings (`tools/migrate.mjs`, from v6.0 on) and refuse a downgrade.
 

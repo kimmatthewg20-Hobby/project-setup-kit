@@ -2,6 +2,8 @@
 // Run from KIT, through tools/kit.mjs:
 //   node <KIT>/tools/kit.mjs verify <commit> [--tag vX.Y] [--no-gh]   is KIT exactly that commit of Kim's kit repo, untouched?
 //       PASS / WARN / STOP lines; exit 0 = VERIFIED, 1 = STOP (install nothing), 2 = usage. --no-gh skips GitHub's release record.
+//       --signers FILE: the tag must also carry Kim's SSH signature (tools/signed.mjs). With no commit, only that is checked,
+//       so the kit already installed can check a new release before it is checked out: exit 0 = SIGNED.
 //   node <KIT>/tools/kit.mjs prompt    the line Kim pastes to any agent to install this release (KIT on its tag, clean)
 //   node <KIT>/tools/kit.mjs latest    is a newer release tag on GitHub? Changes nothing (Step 0 of /project-setup).
 // INSTALL.md says how an agent uses them. verify runs code from the folder it checks, so INSTALL.md first compares
@@ -15,6 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const REPO = 'kimmatthewg20-Hobby/project-setup-kit';
 const KIT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { cmpVersion } = await import(pathToFileURL(join(KIT, 'kit/.claude/kit/lib.mjs')).href);
+const { signedBy, signer } = await import(pathToFileURL(join(KIT, 'tools/signed.mjs')).href);
 const MANIFEST = '.claude/kit/manifest.json';
 
 const sh = (cmd, args, timeout = 30000) => {
@@ -39,14 +42,27 @@ function remoteTag(tag) {
 const walk = dir => readdirSync(dir).flatMap(n => { const p = join(dir, n); return statSync(p).isDirectory() ? walk(p) : [p]; });
 
 export function verify(argv) {
-  const sha = argv.find(a => !a.startsWith('--') && argv[argv.indexOf(a) - 1] !== '--tag') || '';
-  const tagAt = argv.indexOf('--tag'), tag = tagAt >= 0 ? argv[tagAt + 1] || '' : '';
-  if (!/^[0-9a-f]{40}$/.test(sha) || (tagAt >= 0 && !/^v\d+(\.\d+)*$/.test(tag))) {
-    console.error('usage: node <KIT>/tools/kit.mjs verify <the full 40-character commit> [--tag vX.Y] [--no-gh]');
+  const opt = name => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] || '' : null; };
+  const tag = opt('--tag'), signers = opt('--signers');
+  const sha = argv.find((a, i) => !a.startsWith('--') && !['--tag', '--signers'].includes(argv[i - 1])) || '';
+  if ((sha ? !/^[0-9a-f]{40}$/.test(sha) : !(tag && signers)) || (tag !== null && !/^v\d+(\.\d+)*$/.test(tag)) || signers === '' || (signers && !tag)) {
+    console.error('usage: node <KIT>/tools/kit.mjs verify <the full 40-character commit> [--tag vX.Y [--signers FILE]] [--no-gh]\n'
+      + '       node <KIT>/tools/kit.mjs verify --tag vX.Y --signers FILE   (only the signature, before checking the release out)');
     return 2;
   }
   const lines = [];
   const pass = m => lines.push(`PASS ${m}`), warn = m => lines.push(`WARN ${m}`), stop = m => lines.push(`STOP ${m}`);
+  const sig = () => {
+    const s = signedBy(KIT, tag, signers);
+    s.ok ? pass(`tag ${tag} is signed by Kim's key (${s.key})`) : stop(`tag ${tag} is not signed by the key in Kim's instructions: ${s.why}`);
+  };
+  if (!sha) { // signature only: the kit already installed checks a new release before anyone checks it out
+    sig();
+    const c = tagCommit(tag), ok = !lines.some(l => l.startsWith('STOP'));
+    console.log(lines.join('\n'));
+    console.log(ok ? `verify: SIGNED ${tag} at ${c}` : 'verify: STOP. Install nothing; tell Kim what did not match.');
+    return ok ? 0 : 1;
+  }
 
   const head = git('rev-parse', 'HEAD');
   if (!head.ok) stop(`${KIT} is not a git checkout of the kit (${head.err.split('\n')[0]})`);
@@ -69,6 +85,7 @@ export function verify(argv) {
     else if (!there.sha) stop(`GitHub has no tag ${tag}`);
     else there.sha === sha ? pass(`tag ${tag} on GitHub names this commit`) : stop(`tag ${tag} on GitHub names ${there.sha}, not ${sha}`);
   }
+  if (signers) sig();
 
   let manifest = null;
   try { manifest = JSON.parse(readFileSync(join(KIT, 'kit', MANIFEST), 'utf8')); } catch {}
@@ -115,13 +132,14 @@ export function latest() {
   const tags = r.out.split('\n').map(l => (l.match(/\trefs\/tags\/v(\d+(?:\.\d+)*)$/) || [])[1]).filter(Boolean);
   const newest = tags.sort((a, b) => cmpVersion(b, a))[0];
   if (newest && cmpVersion(newest, v) > 0)
-    console.log(`NEWER kit v${v} here; v${newest} is released. Nothing moved: to update, Kim pastes the install line from v${newest}'s release notes.`);
+    console.log(`NEWER kit v${v} here; v${newest} is released. Nothing moved: Kim's install line, or his hands-free kit block (INSTALL.md), moves it.`);
   else console.log(`kit v${v} is the newest release${newest ? '' : ' (no release tags found)'}`);
   return 0;
 }
 
 export function main(cmd, argv) {
   if (cmd === 'verify') return verify(argv);
+  if (cmd === 'signer') return signer(argv);
   if (cmd === 'prompt') return prompt();
   return latest();
 }

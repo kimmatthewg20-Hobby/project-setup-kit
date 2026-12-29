@@ -1,25 +1,26 @@
 ---
 name: project-setup
-description: Use for /project-setup, or when Kim asks what the kit can do. Sets up, updates or checks the Claude Code kit in this repo (any stack), whichever it needs; args normal, swarm, update, check, help, cloud-env.
+description: Use for /project-setup, or when Kim asks what the kit can do. Sets up, updates or checks the Claude Code kit in this repo (any stack); args normal, swarm, update, check, help, cloud-env.
 ---
 
 # Project setup
 
-The kit goes into the repo and is committed. Code does the fixed work (`node KIT/tools/kit.mjs install|update|doctor`); this file holds judgement only.
+The kit goes into the repo and is committed. Code does the fixed work (`node KIT/tools/kit.mjs install|update|doctor`); this file is judgement only.
 
-**KIT** = this file's folder (normally `~/.claude/skills/project-setup`). In commands: the full absolute path, no `~`, no `$VAR`.
+**KIT** = this file's folder (normally `~/.claude/skills/project-setup`). In commands: the full absolute path, no `~` or `$VAR`.
 **SKILLS** = `npx skills@1.13.1`, **MATT** = `mattpocock/skills@558baad362af1352fb24c7998d758ba15ed8d581` (pinned; kit releases move them).
 
 ## Step 0 (every mode, first)
 
 1. `node KIT/tools/kit.mjs latest`: say its line. Never pull, reset, stash, force or merge in KIT.
-   Kim's message holds his install line (a tag and a commit): do `KIT/INSTALL.md` steps 3 to 5 for KIT first, then read `KIT/SKILL.md` again.
+   Kim's install line (tag, commit) in his message: `KIT/INSTALL.md` steps 3 to 5 for KIT. Else NEWER and his global instructions (not this repo's)
+   hold his hands-free kit block: follow it for KIT. Then reread `KIT/SKILL.md`.
 2. `KIT/tools/kit.mjs`, `KIT/kit/` and `KIT/VERSION` exist; else stop: broken install, see `KIT/INSTALL.md`.
 
 ## Which mode
 
 Argument `update`, `check`, `help` or `cloud-env`: that mode. `normal` / `swarm`: the mode below, and `.claude/kit.json` gets `"swarm": true` (swarm) or loses the key (normal).
-No argument: no `.claude/kit.json` with a `version` of 6.0 or later = **Setup**; else `node KIT/tools/kit.mjs doctor .`: any FIX or an older version = **Update**, otherwise **Check**. Say it in a line.
+No argument: no `.claude/kit.json` with a `version` of 6.0 or later = **Setup**; else `node KIT/tools/kit.mjs doctor .`: any FIX or an older version = **Update**, otherwise **Check**. Say which.
 
 Protected files (CLAUDE.md, REVIEW.md, `.claude/*.json`, skills, CI, git hooks) unlock for 2 hours when Kim's message starts `/project-setup`, but only where the kit's hooks already ran.
 A fresh repo gets its hooks at step 11, unlocked by nothing: Setup writes every protected file before it. Never push.
@@ -73,7 +74,7 @@ A fresh repo gets its hooks at step 11, unlocked by nothing: Setup writes every 
 ## Update
 
 1. `node KIT/tools/kit.mjs update . --dry-run`, then `node KIT/tools/kit.mjs update .` (kit files, migrations from v6.0, hooks, settings; dropped files to `.trash/kit-update/`). Show its change lines.
-   Exit 2: a downgrade (the repo's release is newer than KIT: tell Kim to paste its install line), a kit older than v6.0 (do Setup), or an unreadable settings or kit.json file (show Kim, stop).
+   Exit 2: a downgrade (the repo's release is newer than KIT: Step 0), a kit older than v6.0 (do Setup), or an unreadable settings or kit.json file (show Kim, stop).
 2. **Skills:** step 8's command again (moves them to MATT); `SKILLS remove -s setup-pre-commit -y` where it is installed. Report what changed; never a never-install one.
 3. **Doctor:** `node KIT/tools/kit.mjs doctor .`; run each FIX's command or the Setup step that owns it (identity 4, checks 5, REVIEW.md 7, git hooks 9, CI 10: keep Kim's own jobs).
 4. **CLAUDE.md:** add missing template sections (Setup 6). Over 20 KB: move feature notes and history word for word into `docs/agents/notes.md` (one `## <area>` each); report sizes before and after.

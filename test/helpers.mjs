@@ -1,7 +1,7 @@
 // Test helpers: throwaway git repos with the kit installed, and a way to run kit commands in them.
 // Every command runs with Claude's (and other agents') variables removed, so a test sees what Kim's own terminal would see. When the test
 // itself runs under Claude Code (a claude parent process), asKim() starts the command detached from it (Linux setsid).
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, symlinkSync, chmodSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, symlinkSync, chmodSync, cpSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -94,3 +94,20 @@ export function offlinePath() {
   chmodSync(join(bin, 'curl'), 0o755);
   return { PATH: `${bin}:${process.env.PATH}`, bin };
 }
+
+// A throwaway copy of the kit as a git repo that plays the kit folder (KIT): one commit, an origin, a plain tag.
+export const KIT_ORIGIN = 'https://github.com/kimmatthewg20-Hobby/project-setup-kit.git';
+export function fakeKit({ origin = KIT_ORIGIN, tag = `v${readFileSync(join(KIT_REPO, 'VERSION'), 'utf8').trim()}` } = {}) {
+  const dir = tempDir('kit-clone-');
+  for (const d of ['tools', 'kit', 'merge', 'templates', 'VERSION', 'INSTALL.md']) cpSync(join(KIT_REPO, d), join(dir, d), { recursive: true });
+  const git = (...a) => spawnSync('git', a, { cwd: dir, encoding: 'utf8', env: cleanEnv() });
+  git('init', '-q', '-b', 'main');
+  git('-c', 'user.name=Kim', '-c', 'user.email=k@example.com', '-c', 'core.hooksPath=/dev/null', 'add', '-A');
+  git('-c', 'user.name=Kim', '-c', 'user.email=k@example.com', '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'kit');
+  if (origin) git('remote', 'add', 'origin', origin);
+  if (tag) git('-c', 'tag.gpgSign=false', 'tag', tag);
+  const kit = (...args) => run(process.execPath, [join(dir, 'tools/kit.mjs'), ...args], { cwd: dir });
+  return { dir, git, kit, head: () => git('rev-parse', 'HEAD').stdout.trim(),
+    commit: msg => git('-c', 'user.name=Kim', '-c', 'user.email=k@example.com', '-c', 'commit.gpgsign=false', 'commit', '-qam', msg) };
+}
+
