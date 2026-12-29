@@ -54,3 +54,29 @@ test('isClaude: the process walk (the same on Windows, from PowerShell\'s table)
   assert.equal(claudeInChain(new Map([[7, { ppid: 6, name: 'sh', args: '/usr/local/bin/node /opt/homebrew/bin/claude --resume' }]]), 7), true);
   assert.equal(claudeInChain(new Map([[3, { ppid: 4, name: 'a', args: 'a' }], [4, { ppid: 3, name: 'b', args: 'b' }]]), 3), false, 'a loop ends');
 });
+
+test('otherAgent: Codex, Cursor and Gemini CLI by their variables or a parent process; Kim\'s own Cursor terminal is not one', async () => {
+  const { otherAgent, agentInChain } = await import('../kit/.claude/kit/lib.mjs');
+  assert.equal(otherAgent({ CODEX_THREAD_ID: 't1' }, null), 'CODEX_THREAD_ID');
+  assert.equal(otherAgent({ CODEX_SANDBOX: 'seatbelt' }, null), 'CODEX_SANDBOX');
+  assert.equal(otherAgent({ GEMINI_CLI: '1' }, null), 'GEMINI_CLI');
+  assert.equal(otherAgent({ CURSOR_AGENT: '1' }, null), 'CURSOR_AGENT');
+  assert.equal(otherAgent({ AGENT: ' cursor ' }, null), 'AGENT=cursor');
+  assert.equal(otherAgent({ CURSOR_EXTENSION_HOST_ROLE: 'agent-exec' }, null), 'CURSOR_EXTENSION_HOST_ROLE=agent-exec');
+  assert.equal(otherAgent({ CURSOR_EXTENSION_HOST_ROLE: 'ui', CURSOR_TRACE_ID: 'x', AGENT: '  ' }, null), '');
+  const chain = (...rows) => new Map(rows.map(([pid, ppid, name, args]) => [pid, { ppid, name, args }]));
+  assert.equal(agentInChain(chain([9, 8, 'sh', 'sh'], [8, 1, 'codex', 'codex exec']), 9), 'codex');
+  assert.equal(agentInChain(chain([9, 8, 'git', 'git'], [8, 1, 'node', 'node /usr/lib/node_modules/@openai/codex/bin/codex.js']), 9), 'codex');
+  assert.equal(agentInChain(chain([9, 8, 'sh', 'sh'], [8, 1, 'node', '/opt/homebrew/bin/node /opt/homebrew/bin/gemini']), 9), 'gemini');
+  assert.equal(agentInChain(chain([9, 8, 'sh', 'sh'], [8, 1, 'cursor-agent', 'cursor-agent -p fix']), 9), 'cursor-agent');
+  assert.equal(agentInChain(chain([9, 8, 'sh', 'sh'], [8, 1, 'zsh', '-zsh']), 9), '');
+});
+
+test('push-gate: a push from another agent (Codex) is refused, even with Kim as the author', t => {
+  const repo = makeRepo({ commit: true });
+  const r = asKim(repo.dir, ['push-gate'], { input: refsOf(repo), env: { CODEX_THREAD_ID: 'thread-1' } });
+  if (!r) { t.skip('cannot leave the Claude parent process here'); repo.cleanup(); return; }
+  assert.equal(r.rc, 1, r.out);
+  assert.match(r.stderr, /another AI agent \(CODEX_THREAD_ID\)\. Only Kim pushes/);
+  repo.cleanup();
+});

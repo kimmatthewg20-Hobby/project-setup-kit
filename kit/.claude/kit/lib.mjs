@@ -113,6 +113,25 @@ const claudeParent = () => { const t = processTable(); return !!t && claudeInCha
 export const isClaude = (env = process.env) =>
   env.CLAUDECODE === '1' || !!env.CLAUDE_CODE_ENTRYPOINT || !!env.CLAUDE_CODE_SESSION_ID || claudeParent();
 
+// Another coding agent (Codex, Cursor, Gemini CLI...): a variable it sets (is-ai-agent's list, Gemini CLI docs) or its process
+// among the parents; what gave it away, or ''. Not CURSOR_TRACE_ID: Cursor's own terminal sets it for Kim too.
+const AGENT_VARS = ['CURSOR_AGENT', 'GEMINI_CLI', 'CODEX_SANDBOX', 'CODEX_THREAD_ID', 'CODEX_CI', 'AUGMENT_AGENT', 'CLINE_ACTIVE', 'OPENCODE_CLIENT', 'ANTIGRAVITY_AGENT'];
+const agentName = a => (String(a).split(/[\\/]/).pop().match(/^(codex|cursor-agent|gemini|opencode)(\.exe)?$/i) || [])[1];
+export function agentInChain(procs, pid) {
+  for (let i = 0; i < 40 && procs.has(pid); i++) {
+    const { ppid, name, args = '' } = procs.get(pid);
+    const hit = agentName(name || '') || String(args).split(/\s+/).slice(0, 2).map(agentName).find(Boolean) || (/@openai[\\/]codex\b|@google[\\/]gemini-cli\b/.exec(args) || [])[0];
+    if (hit) return hit.toLowerCase().replace(/^@openai.*/, 'codex').replace(/^@google.*/, 'gemini');
+    pid = ppid;
+  }
+  return '';
+}
+export function otherAgent(env = process.env, procs = processTable()) {
+  const a = String(env.AGENT || '').trim(), p = procs ? agentInChain(procs, process.ppid) : '';
+  return (a && `AGENT=${a}`) || (env.CURSOR_EXTENSION_HOST_ROLE === 'agent-exec' && 'CURSOR_EXTENSION_HOST_ROLE=agent-exec')
+    || AGENT_VARS.find(k => env[k]) || (p && `a ${p} process`);
+}
+
 // The JSON Schema subset kit.schema.json uses (type, enum, minimum, maximum, pattern, items, properties, required,
 // patternProperties, additionalProperties). Returns ["path: what is wrong", ...].
 const typeOf = v => (v === null ? 'null' : Array.isArray(v) ? 'array' : Number.isInteger(v) ? 'integer' : typeof v);

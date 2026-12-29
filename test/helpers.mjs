@@ -1,5 +1,5 @@
 // Test helpers: throwaway git repos with the kit installed, and a way to run kit commands in them.
-// Every command runs with Claude's variables removed, so a test sees what Kim's own terminal would see. When the test
+// Every command runs with Claude's (and other agents') variables removed, so a test sees what Kim's own terminal would see. When the test
 // itself runs under Claude Code (a claude parent process), asKim() starts the command detached from it (Linux setsid).
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, symlinkSync, chmodSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -14,7 +14,8 @@ export const underClaude = lib.isClaude({});
 
 export function cleanEnv(extra = {}) {
   const env = { ...process.env };
-  for (const k of Object.keys(env)) if (k === 'CLAUDECODE' || k.startsWith('CLAUDE_CODE_') || k === 'KIT_UNLOCK_DIR' || k.startsWith('GIT_')) delete env[k];
+  const agent = /^(AGENT|CURSOR_AGENT|CURSOR_EXTENSION_HOST_ROLE|GEMINI_CLI|CODEX_\w+|AUGMENT_AGENT|CLINE_ACTIVE|OPENCODE_CLIENT|ANTIGRAVITY_AGENT)$/;
+  for (const k of Object.keys(env)) if (k === 'CLAUDECODE' || k.startsWith('CLAUDE_CODE_') || k === 'KIT_UNLOCK_DIR' || k.startsWith('GIT_') || agent.test(k)) delete env[k];
   return { ...env, ...extra };
 }
 

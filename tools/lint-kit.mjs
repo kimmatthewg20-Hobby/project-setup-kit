@@ -62,7 +62,7 @@ const CAPS = [
   [/^test\//, 80000],
   [/./, 30000],
 ];
-const TOTAL_KIT_MAX = 340000; // everything copied into an app repo: its measured size (Dec 22: 323.7 KB) + 5%. Spec aim 250 KB: not met
+const TOTAL_KIT_MAX = 342000; // everything copied into an app repo: measured size (Dec 22: 323.7 KB) + 5%, + 2 KB for v7.1's other-agent push block. Spec aim 250 KB: not met
 const AI_TRAILER = [/^\s*co-authored-by:.*(anthropic\.com|\bclaude\b)/i, /^\s*claude-session:/i, /^\s*(\S+\s+)?generated with \[?claude code/i, /^\s*https:\/\/claude\.ai\/code\/session_/i];
 
 // v6.9's guard (codeRisk) on a script it is asked to run: the reasons it would block it, [] when it would not.

@@ -3,11 +3,13 @@
 //    only the prompt hook writes, outside the repo (hooks/unlock.mjs). On the Mac sandbox this is a lock; elsewhere GitHub
 //    rulesets are the lock and this catches mistakes. Opt-in exception: a cloud session backing up its own claude/... branch
 //    (.claude/git.json {"cloudBackupPush": true}).
+//    A push started by another coding agent (Codex, Cursor, Gemini CLI...: lib.otherAgent) is refused: no "I authorize" exists
+//    there, so Kim pushes that work himself.
 // 2) Every pushed commit is authored and committed by Kim (.claude/identity.json) with no AI attribution line, Kim's too.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { exit, readJson, git, isClaude, hasAiLine } from '../lib.mjs';
+import { exit, readJson, git, isClaude, otherAgent, hasAiLine } from '../lib.mjs';
 
 export async function main(argv) {
   const fail = msg => { console.error(`Push gate: ${msg}`); exit(1); };
@@ -26,6 +28,10 @@ export async function main(argv) {
     const backup = process.env.CLAUDE_CODE_REMOTE === 'true' && readJson('.claude/git.json').cloudBackupPush === true
       && refs.length > 0 && refs.every(([, , remoteRef]) => /^refs\/heads\/claude\/[\w.\/-]+$/.test(remoteRef || ''));
     if (!authorized && !backup) fail(`Claude may push only after Kim says "I authorize" (in the last ${unlock.LIFE.authorizeMin} minutes). Kim can always push himself, from his own terminal.`);
+  } else {
+    // Another agent has no "I authorize": only Claude Code's prompt hook writes one. Kim pushes himself.
+    const agent = otherAgent();
+    if (agent) fail(`this push comes from another AI agent (${agent}). Only Kim pushes work done there, from his own terminal.`);
   }
 
   const id = readJson('.claude/identity.json');
