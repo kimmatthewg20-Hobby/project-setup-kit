@@ -10,7 +10,7 @@
 // Refuses (exit 2, nothing written) when the repo's kit is newer than this one (a downgrade), or when .claude/kit.json or a
 // settings file cannot be read as one JSON object (they hold Kim's settings). --check exits 1 when a kit file differs.
 // Prints NEW / UPDATED / KEPT / REMOVED / MIGRATED / WROTE lines, then a summary. Exit 2 = could not run.
-import { readFileSync, writeFileSync, readdirSync, statSync, existsSync, mkdirSync, chmodSync, renameSync, rmdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, statSync, existsSync, mkdirSync, chmodSync, renameSync, rmdirSync, realpathSync } from 'node:fs';
 import { join, dirname, resolve, relative, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -281,4 +281,5 @@ export async function main([cmd, ...argv]) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = await main(process.argv.slice(2));
+// Real path: Node names this module by it, so a KIT under a symlink (a Mac's /var) still runs.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) process.exitCode = await main(process.argv.slice(2));

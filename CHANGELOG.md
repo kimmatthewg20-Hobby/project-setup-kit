@@ -18,6 +18,7 @@ Any AI agent can install the kit from one line, and only the release Kim names.
 **Maintainability and automation**
 - `setup-pre-commit` left Matt Pocock's skills (Dec 14): Setup sets up Husky, lint-staged and Prettier itself; update removes the old skill.
 - Kit CI installs the kit from the pushed commit the way an agent does: verify, a dry run that writes nothing, install, a second install that changes nothing, doctor.
+- On a Mac, `kit.mjs` and swarm compare real paths (`/var` is `/private/var`), so a kit folder or worktree under a symlink works; kit CI's macOS job passes.
 
 ## Earlier versions
 - v7.0: lean rebuild against the six standards: one CLI, doctor, signed unlocks for pushes, manifest, schema, run state in code, benchmark.

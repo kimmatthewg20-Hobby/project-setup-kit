@@ -5,11 +5,14 @@
 //                               kept as /deliver wrote it), then remove the worktree; a patch that does not apply changes nothing
 //   checkpoint <label> [--dir <wt>]   save every change as refs/kit/wip/<label> (files, index and HEAD untouched)
 //   checkpoints | checkpoint-drop <label> | list | drop <wt>
-import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, symlinkSync, copyFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, symlinkSync, copyFileSync, rmSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { join, resolve, basename } from 'node:path';
 import { exit, git as runGit, parseArgs } from '../lib.mjs';
+
+// Same folder? git lists worktrees by their real path (on a Mac /private/var for /var), so compare real paths.
+const real = p => { try { return realpathSync(resolve(p)); } catch { return resolve(p); } };
 
 const NO_NODE_MODULES = [':(exclude,glob)**/node_modules', ':(exclude)node_modules'];
 const git = (args, cwd = '.') => runGit(args, { cwd, throws: true });
@@ -46,7 +49,7 @@ const worktrees = () => git(['worktree', 'list', '--porcelain']).split('\n\n').f
 function remove(w) {
   spawnSync('git', ['worktree', 'unlock', w.path], { stdio: 'ignore' });
   const r = spawnSync('git', ['worktree', 'remove', '--force', w.path], { encoding: 'utf8' });
-  const still = worktrees().some(x => resolve(x.path) === resolve(w.path));
+  const still = worktrees().some(x => real(x.path) === real(w.path));
   if (r.status !== 0 || still) return `FAILED to remove ${w.path}: ${String(r.stderr || '').trim().split('\n')[0] || 'still listed by git worktree list'}`;
   if (w.branch && !/^(main|master)$/.test(w.branch)) spawnSync('git', ['branch', '-D', w.branch], { stdio: 'ignore' });
   return '';
@@ -101,7 +104,7 @@ export async function main(argv) {
   }
 
   const find = p => {
-    const w = worktrees().slice(1).find(x => resolve(x.path) === resolve(p || ''));
+    const w = worktrees().slice(1).find(x => real(x.path) === real(p || ''));
     if (!w) stop(`${p || '(none)'} is not a worker worktree of this repo. See: node .claude/kit/kit.mjs swarm list`);
     return w;
   };
