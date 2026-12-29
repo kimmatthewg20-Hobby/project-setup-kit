@@ -1,24 +1,25 @@
 # Changelog
 
-## v7.2
+## v7.3
 
-Hands-free: an agent installs or updates the kit by itself, and only a release Kim signed with his SSH key.
+Build marks: each repo says who owns the app, and each web build carries marks that show where a copy came from.
 
-**Automation and usability**
-- Kim's hands-free kit block, pasted once into `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`, has an agent find the newest release tag, check its signature, and then follow `INSTALL.md`. `/project-setup` Step 0 follows the block when a newer release is out. No install line per release.
-- `kit.mjs signer <key.pub>` prints that block with Kim's public key and its fingerprint; it refuses a private key.
+**Usability**
+- `/project-setup` asks one more question: Kim's own app, or work for an employer. The answer goes into `.claude/kit.json` `marks` and sets the LICENSE (a reading, not legal advice).
+- `kit.mjs marks init` writes the LICENSE for that owner; a web app also gets TERMS.md and robots.txt AI rules. It never overwrites, and prints the footer line, headers and the Vercel AI bot firewall command.
 
 **Security**
-- The trust anchor is Kim's public key in his own global instructions. `kit.mjs verify --tag vX.Y --signers FILE` checks the tag is annotated and signed by that key under the `kit-release` name.
-  A plain tag, another key or another name is a STOP. With a commit, the whole check also needs the signature.
-- The check runs `ssh-keygen` itself, whatever signing program Kim's git config names.
-- The block takes only tag names made of `v`, digits and dots, so a crafted tag name never reaches a shell; `verify` refuses any other name too.
+- `marks stamp` (the web build's `postbuild`) puts a build ID, and with Kim's marks key a made-up canary word, in each HTML, JS and CSS file. `--for <office>` marks one office's copy. It never fails a build.
+- `marks verify` tells whether a found copy is one of these builds; `marks find` searches public GitHub code for recent builds' words (report only).
+- `marks sign` writes a proof of HEAD's source, signed with Kim's SSH key and dated with OpenTimestamps when its client is installed.
+- Setup's public-repo warning adds that GitHub's terms let it train AI on public repos.
 
 **Maintainability**
-- On a Mac, `kit.mjs` and swarm compare real paths (`/var` is `/private/var`), so a kit folder or worktree under a symlink works (the cause of kit CI's macOS failures).
-- Kit and test commits made in tests never sign, whatever the machine's git config says.
+- IDs and words come from the commit and the key, so they can be checked later with no list. `doctor` shows whether marks are on and the LICENSE is there.
+- Size caps raised for the new command, its schema keys and guide section (lint-kit comments say why).
 
 ## Earlier versions
+- v7.2: hands-free install and update of releases Kim signed with his SSH key.
 - v7.1: any agent installs the kit from one pinned line (tag and commit) via INSTALL.md; other agents' pushes refused; skills pinned.
 - v7.0: lean rebuild against the six standards: one CLI, doctor, signed unlocks for pushes, manifest, schema, run state in code, benchmark.
 - v6.9: signed unlocks kept outside the repo; the guard reads the code a command runs; CLAUDE.md, skills and CI protected.
