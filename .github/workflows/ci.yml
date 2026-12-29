@@ -35,6 +35,22 @@ jobs:
         run: node --test test/*.test.mjs # the shell expands it: Node 20's --test takes no glob
       - name: Guard cases (hooks and push gate)
         run: node test/guard-suite.mjs
+      - name: Agent install from this commit (INSTALL.md steps 4 to 8, in a throwaway repo)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node tools/kit.mjs verify "$GITHUB_SHA" --no-gh
+          kit="$GITHUB_WORKSPACE/tools/kit.mjs" app="$RUNNER_TEMP/app"
+          mkdir -p "$app" && cd "$app" && git init -q -b main
+          git config user.name "Kim Test" && git config user.email "1+kim@users.noreply.github.com"
+          echo '{"name":"app","scripts":{"test":"node -e 0"}}' > package.json
+          node "$kit" install . --dry-run --no-sandbox
+          test "$(git status --porcelain --untracked-files=all)" = "?? package.json" # the dry run wrote nothing
+          node "$kit" install . --no-sandbox
+          node "$kit" install . --no-sandbox | grep -q 'nothing to change' # a second run changes nothing
+          echo '{"name":"Kim Test","email":"1+kim@users.noreply.github.com"}' > .claude/identity.json
+          node .claude/kit/kit.mjs doctor --platform linux
       - name: Benchmark self-test (offline; no model calls)
         if: matrix.node == 22 # the seed app needs Node 22 (its engines field)
         run: npm ci --prefix bench/seed --no-audit --no-fund && node bench/selftest.mjs
