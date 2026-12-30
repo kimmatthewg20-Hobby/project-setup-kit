@@ -27,6 +27,12 @@ function setup() {
   }));
   const inside = (...cmd) => run(SRT, ['--settings', settings, '--', ...cmd], { cwd: app, env: w.env });
   const outside = (...cmd) => run(cmd[0], cmd.slice(1), { cwd: app, env: w.env });
+  // The sandbox must really run: a write it allows works, and one outside the app repo fails with the sandbox's own error.
+  // Without this, a sandbox that cannot start (a missing dependency) would make every 'must fail' check pass.
+  const ok = inside('touch', join(app, 'sandbox-ran'));
+  assert.equal(ok.rc, 0, `the sandbox did not start: ${ok.out}`);
+  const no = inside('touch', join(w.home, 'outside'));
+  assert.match(no.stderr, /Read-only file system|Operation not permitted/, `the sandbox did not block a write: ${no.out}`);
   return { ...w, app, inside, outside };
 }
 

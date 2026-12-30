@@ -54,7 +54,7 @@ jobs:
       - name: The kit under Anthropic's sandbox runtime, which Claude Code's sandbox is built on (Linux)
         if: runner.os == 'Linux' && matrix.node == 22 # srt needs Node 22.12+
         run: |
-          sudo apt-get install -y -q bubblewrap socat
+          sudo apt-get install -y -q bubblewrap socat ripgrep # srt needs all three
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true # Ubuntu 24.04 stops bubblewrap otherwise
           npm install --prefix "$RUNNER_TEMP/srt" --no-audit --no-fund @anthropic-ai/sandbox-runtime@0.0.84
           KIT_SRT="$RUNNER_TEMP/srt/node_modules/.bin/srt" node --test test/sandbox-live.test.mjs
