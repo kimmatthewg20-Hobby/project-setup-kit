@@ -55,7 +55,10 @@ jobs:
         if: runner.os == 'Linux' && matrix.node == 22 # srt needs Node 22.12+
         run: |
           sudo apt-get install -y -q bubblewrap socat ripgrep # srt needs all three
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true # Ubuntu 24.04 stops bubblewrap otherwise
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 # Ubuntu 24.04+ strips capabilities from user namespaces otherwise
+          # Ubuntu 25.04+ also confines what bubblewrap starts, so srt's seccomp helper cannot make its own
+          # namespace ("nested userns is capability-restricted"). The CI runner is throwaway; unload that profile.
+          if [ -f /etc/apparmor.d/bwrap-userns-restrict ]; then sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict; fi
           npm install --prefix "$RUNNER_TEMP/srt" --no-audit --no-fund @anthropic-ai/sandbox-runtime@0.0.84
           KIT_SRT="$RUNNER_TEMP/srt/node_modules/.bin/srt" node --test test/sandbox-live.test.mjs
       - name: Benchmark self-test (offline; no model calls)
