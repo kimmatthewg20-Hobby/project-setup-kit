@@ -5,7 +5,7 @@
 //   node <KIT>/tools/kit.mjs update  [repo] [--dry-run]             the same, plus: delete kit files that left the kit (to
 //                                                                    .trash/) and run the migrations in tools/migrate.mjs
 //   node <KIT>/tools/kit.mjs doctor  [repo]                         PASS / FIX lines (the repo's doctor plus the kit version)
-//   node <KIT>/tools/kit.mjs verify|prompt|latest|signer (release.mjs), move|sandbox (move.mjs)
+//   node <KIT>/tools/kit.mjs verify|prompt|latest|signer (release.mjs), move|sandbox (move.mjs), reports (reports.mjs)
 // --sandbox / --no-sandbox: merge merge/settings.local.json (the Mac sandbox) or not; default: on a Mac outside cloud sessions.
 // Refuses (exit 2, nothing written) when the repo's kit is newer than this one (a downgrade), or when .claude/kit.json or a
 // settings file cannot be read as one JSON object (they hold Kim's settings). --check exits 1 when a kit file differs.
@@ -273,7 +273,8 @@ export async function main([cmd, ...argv]) {
     if (cmd === 'install' || cmd === 'update') return run(cmd, argv);
     if (['verify', 'prompt', 'latest', 'signer'].includes(cmd)) return (await import('./release.mjs')).main(cmd, argv);
     if (cmd === 'move' || cmd === 'sandbox') return (await import('./move.mjs'))[cmd](argv);
-    const usage = 'usage: node <KIT>/tools/kit.mjs <install|update|doctor> [repo] [--dry-run] [--check] [--sandbox|--no-sandbox] | move | sandbox | verify | prompt | latest | signer (see tools/)';
+    if (cmd === 'reports') return (await import('./reports.mjs')).main(argv);
+    const usage = 'usage: node <KIT>/tools/kit.mjs <install|update|doctor> [repo] [--dry-run] [--check] [--sandbox|--no-sandbox] | move | sandbox | reports | verify | prompt | latest | signer (see tools/)';
     if (['--help', '-h', 'help'].includes(cmd)) { console.log(usage); return 0; }
     console.error(usage);
     return 2;
@@ -281,6 +282,12 @@ export async function main([cmd, ...argv]) {
     if (e instanceof Bail) { console.error(`${cmd}: ${e.message}`); return 2; }
     if (e instanceof lib.Exit) return e.code;
     console.error(`${cmd}: ${e && e.stack ? e.stack : e}`);
+    if (cmd === 'install' || cmd === 'update') { // a crash, not a refusal: a kit failure report in the repo (bug.mjs)
+      const target = resolve(argv.find(a => !a.startsWith('--')) || '.');
+      try { (await import(pathToFileURL(join(SRC, '.claude/kit/cmd/bug.mjs')).href)).autoReport(target, { area: cmd, title: `kit ${cmd} crashed`,
+        command: `node <KIT>/tools/kit.mjs ${cmd} ${argv.join(' ')}`, expected: `${cmd} finishes or refuses with a reason before writing (tools/kit.mjs)`,
+        actual: 'it threw an error it does not handle; some files may be written', error: String(e && e.stack ? e.stack : e) }); } catch {}
+    }
     return 2;
   }
 }

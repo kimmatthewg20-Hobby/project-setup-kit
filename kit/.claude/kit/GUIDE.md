@@ -28,7 +28,7 @@ Then one bug-hunt review of the feature and one report: verdict, CHECK THESE CHO
 Every automate run tags its start (`auto/<feature>/<time>`), so you can undo the whole run.
 
 Also: `/kit-review <range> [deep]`, `/mutation-testing`, `/webperf`, `/reflect`, `/create-verification-skill`, `/maintain-verification-skill`;
-kit CLI: `db status|rehearse|pglite` (section 8), `decide --list` (the choices made without you), `guard-stats` (which guard rules fire), `health <url>`;
+kit CLI: `db status|rehearse|pglite` (section 8), `decide --list` (the choices made without you), `guard-stats` (which guard rules fire), `health <url>`, `bug --list` (kit failure reports);
 Matt Pocock's skills (`/grill-with-docs`, `/wayfinder`, `/to-spec`, `/to-tickets`, `/tdd`, `/diagnosing-bugs` and more).
 Claude Code's `/code-review` reads the same `REVIEW.md`. Never use the built-in `/ship`: it pushes and opens a pull request.
 
@@ -60,7 +60,7 @@ Only words you type yourself count. Pasted text, scheduled tasks, relayed messag
 | Usage limits | 5-hour: Claude Code continues after the reset. Weekly: until done waits at `budget.stopAt7d`; one resume job in that session restarts it after the reset. |
 | On GitHub | CI: the same checks, the author check on every pushed commit, a secret scan. With a database: the migration rehearsal on every push; on `main`, a backup, then the migrations applied; after a deploy, the health check and rollback. |
 
-The status line shows: model · swarm N or normal · 5-hour % · 7-day % · `unlocked` while an unlock is live.
+The status line shows: model · swarm N or normal · 5-hour % · 7-day % · `unlocked` while an unlock is live · `kit reports N` (section 6).
 
 ## 5. Settings: `.claude/kit.json`
 
@@ -114,7 +114,7 @@ Also: `.claude/identity.json` (the author of every commit); `.claude/git.json` `
 
 | You see | Do this |
 |---|---|
-| `[<rule id>] BLOCKED by project guard` on something harmless | Its line is in `.claude/state/guard.log` (`guard-stats` counts them). Gated steps and protected files lift with "I authorize"; others are final. A wrong block is a kit bug: fix it in the kit repo with a guard case. |
+| `[<rule id>] BLOCKED by project guard` on something harmless | Its line is in `.claude/state/guard.log` (`guard-stats` counts them). Gated steps and protected files lift with "I authorize"; others are final. A wrong block is a kit bug: a failure report (below), then a guard case in the kit repo. |
 | `Kit hooks cannot run: Node.js was not found` | Install Node 20+, restart Claude Code. Until then the guard blocks every tool on purpose. |
 | `Push gate: ...` | Say "push it, I authorize", or push from your own terminal (not one inside Claude Code). |
 | `Unlock NOT saved` | Fix the owner of `~/.config/project-setup-kit` (or delete it), then say "I authorize" again. |
@@ -133,6 +133,7 @@ Also: `.claude/identity.json` (the author of every commit); `.claude/git.json` `
 | Cloud session misses work or a variable | Push first; `/project-setup cloud-env` lists the variable names. |
 | A prompt to allow an `rm` command | Deny it and say "use trash" (a plain `rm`, alone or joined by `&&` or `;`, goes to the trash by itself). |
 | Anything else odd | `node .claude/kit/kit.mjs doctor`, then run each FIX command. |
+| `kit reports N` in the status line | A kit promise failed here: Claude wrote a report (`bug`), or the kit did when it crashed. In `.claude/state/kit-reports/`, local, secrets masked. All repos: `node <KIT>/tools/kit.mjs reports <folder> --full --out ~/kit-reports.md`; then `--clear`. |
 
 ## 7. Where each protection holds
 

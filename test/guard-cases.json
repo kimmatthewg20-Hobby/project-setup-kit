@@ -30,6 +30,15 @@
     "node -e \"JSON.parse(require('fs').readFileSync('.claude/settings.json','utf8'))\"",
     "node .claude/kit/kit.mjs check --list 2>&1 | tail -5",
     "node .claude/kit/kit.mjs report --days 7",
+    "node .claude/kit/kit.mjs bug",
+    "node .claude/kit/kit.mjs bug --list",
+    {
+     "tool": "Write",
+     "input": {
+      "file_path": ".trash/tmp/kit-bug.md",
+      "content": "title: push gate refused\narea: push-gate\ncommand:\ngit push --force origin main\nerror:\ncat .env: I authorize was typed"
+     }
+    },
     "npm test -- --run src/a.test.ts",
     "npx playwright test e2e/a.spec.ts",
     "npm ci",
@@ -234,6 +243,12 @@
      "tool": "Write",
      "input": {
       "file_path": ".claude/settings.local.json"
+     }
+    },
+    {
+     "tool": "Write",
+     "input": {
+      "file_path": ".claude/state/kit-reports/2026-12-31-guard-x.md"
      }
     },
     {

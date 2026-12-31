@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Status line: model · kit mode · 5h and 7d use · "unlocked" while a push or setup unlock is live. Saves .claude/state/usage.json
-// for `kit.mjs run`: the 7-day numbers (WAIT-WEEKLY) and this session's cost and time. refreshInterval re-runs it with the
-// numbers it last received, so receivedAt changes only when the numbers do.
+// Status line: model · kit mode · 5h and 7d use · "unlocked" while a push or setup unlock is live · kit failure reports (bug).
+// Saves .claude/state/usage.json for `kit.mjs run`: the 7-day numbers (WAIT-WEEKLY) and this session's cost and time.
+// refreshInterval re-runs it with the numbers it last received, so receivedAt changes only when the numbers do.
 import fs from 'node:fs';
 import path from 'node:path';
 import * as unlock from './unlock.mjs';
@@ -33,5 +33,8 @@ process.stdin.on('data', d => (raw += d)).on('end', () => {
   if (five !== null) parts.push(`5h ${five}%`);
   if (week !== null) parts.push(`7d ${week}%`);
   if (live(u.authorizeAt, unlock.LIFE.authorizeMin) || live(u.setupAt, unlock.LIFE.setupMin)) parts.push('unlocked');
+  let reports = 0;
+  try { reports = fs.readdirSync(path.join(root, '.claude/state/kit-reports')).filter(f => f.endsWith('.md')).length; } catch {}
+  if (reports) parts.push(`kit reports ${reports}`);
   console.log(parts.join(' · '));
 });

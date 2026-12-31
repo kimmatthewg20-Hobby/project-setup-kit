@@ -71,7 +71,7 @@ A fresh repo gets its hooks at step 11, unlocked by nothing: Setup writes every 
     `cargo install cargo-mutants --locked`. Others: the built-in engine. Prove it: `node .claude/kit/kit.mjs mutate <a tested file> --max 5` exits 0 with a score.
 15. **Database, Mac first:** `node .claude/kit/kit.mjs db status`; on the Mac, local Supabase (`supabase start`; Docker Desktop and the CLI are Kim's to install); `@electric-sql/pglite` as a dev package (after `deps`) for `db pglite` in cloud sessions.
     **Connectors:** Supabase with a known project ref: `.mcp.json` `{"mcpServers": {"supabase": {"type": "http", "url": "https://mcp.supabase.com/mcp?project_ref=<ref>&read_only=true"}}}`. Never keys or tokens.
-16. **Doctor:** `node KIT/tools/kit.mjs doctor .`. A FIX a step owns: redo it if no protected write is needed, else list it for Kim. INFO lines go in the end message.
+16. **Doctor:** `node KIT/tools/kit.mjs doctor .`. A FIX a step owns: redo it if no protected write is needed, else list it for Kim. INFO lines go in the end message. A FIX the kit should have handled: a kit failure report too (`bug`).
 17. **Commit** `chore: dev tooling and Claude Code kit`, by explicit path: every file this run wrote or changed (`git status`), never Kim's earlier changes. A secret-scan hit: stop, show Kim, never print the value.
 18. **Tell Kim** (caveman, 10 lines at most): `check --list` in one line; start a NEW session; `/feature`, `autogrill:`, `/fix`, `/report`; push = "push it, I authorize" (no click); his one-time GitHub
     rulesets and push protection; database: secrets `SUPABASE_DB_URL`, `AGE_PUBLIC_KEY` (and `BACKUP_AGE_KEY` to rehearse on the backup);
@@ -82,7 +82,7 @@ A fresh repo gets its hooks at step 11, unlocked by nothing: Setup writes every 
 1. `node KIT/tools/kit.mjs update . --dry-run`, then `node KIT/tools/kit.mjs update .` (kit files, migrations from v6.0, hooks, settings). Show its change lines.
    Exit 2: a downgrade (the repo's release is newer than KIT: Step 0), a kit older than v6.0 (do Setup), or an unreadable settings or kit.json file (show Kim, stop).
 2. **Skills:** step 8's command again (moves them to MATT); `SKILLS remove -s setup-pre-commit -y` where it is installed. Report what changed; never a never-install one.
-3. **Doctor:** `node KIT/tools/kit.mjs doctor .`; run each FIX's command or the Setup step that owns it (identity 4, checks 5, REVIEW.md 7, git hooks 9, CI 10: keep Kim's own jobs). Build marks off: ask Setup 3d, then 5's and 11's marks lines.
+3. **Doctor:** `node KIT/tools/kit.mjs doctor .`; run each FIX's command or the Setup step that owns it (identity 4, checks 5, REVIEW.md 7, git hooks 9, CI 10: keep Kim's own jobs). Build marks off: ask Setup 3d, then 5's and 11's marks lines. A FIX the update left: a kit failure report (`bug`).
 4. **CLAUDE.md:** add missing template sections (Setup 6). Over 20 KB: move feature notes and history word for word into `docs/agents/notes.md` (one `## <area>` each); report sizes before and after.
    A `## Learned rules` line a pattern can catch becomes a learned check (`node .claude/kit/kit.mjs learned --add`).
    `## Kept from the old kit sections` (Kim's own lines update kept): show it; Kim moves or deletes each.

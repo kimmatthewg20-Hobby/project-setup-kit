@@ -2,7 +2,7 @@
 // The kit's one CLI in an app repo, run from the repo root:  node .claude/kit/kit.mjs <command> [args]   (<command> --help: usage)
 // Each command is a module in cmd/ that exports `main(argv)` and returns its exit code. Exit 2 = could not run.
 import { readFileSync } from 'node:fs';
-import { Exit } from './lib.mjs';
+import { Exit, repoRoot } from './lib.mjs';
 
 export const COMMANDS = {
   check: 'format, lint, typecheck, tests, build, learned checks, floor (report only)',
@@ -26,6 +26,7 @@ export const COMMANDS = {
   health: 'after a deploy: is the live app up and the new build? (CI rolls back on exit 1)',
   db: 'database work stays local: status, rehearse (local Supabase), pglite (no Docker)',
   'guard-stats': 'which guard rules fire: blocks, repeats, one-gate allows, rules never fired',
+  bug: 'kit failure report: something the kit promises did not work (draft in .trash/tmp/kit-bug.md; --list)',
 };
 
 // A command's usage is the comment block at the top of its module.
@@ -44,6 +45,10 @@ export async function dispatch([name, ...args]) {
   } catch (e) {
     if (e instanceof Exit) return e.code;
     console.error(`kit ${name}: ${e && e.stack ? e.stack : e}`);
+    try { // a crash is the kit failing, not the app: report it (never on top of the crash)
+      (await import('./cmd/bug.mjs')).autoReport(repoRoot(), { area: 'kit-cli', title: `kit ${name} crashed`, command: `node .claude/kit/kit.mjs ${[name, ...args].join(' ')}`,
+        expected: `node .claude/kit/kit.mjs ${name} runs to its end (exit 0, 1 or a clear exit 2 message)`, actual: 'it threw an error the command does not handle', error: String(e && e.stack ? e.stack : e) });
+    } catch {}
     return 2;
   }
 }

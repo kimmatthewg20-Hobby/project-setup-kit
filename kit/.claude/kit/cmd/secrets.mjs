@@ -49,7 +49,8 @@ export async function main() {
   }
   if (problems.length) {
     console.error(['Secret scan blocked this commit (never print the value; move it to .env.local or the environment):',
-      ...problems.map(p => `  - ${p}`)].join('\n'));
+      ...problems.map(p => `  - ${p}`),
+      'A false alarm (no real secret there) is a kit bug: write a kit failure report (node .claude/kit/kit.mjs bug --help); the commit stays Kim\'s.'].join('\n'));
     exit(1);
   }
   return 0;

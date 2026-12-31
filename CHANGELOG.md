@@ -1,30 +1,29 @@
 # Changelog
 
-## v7.5
+## v7.6
 
-One gate instead of a wall and a click, migrations through CI, a lighter guard. Judged against the six standards.
+Kit failure reports: when something the kit promises does not work, the evidence is written down where it happened, so testing collects the data by itself. Judged against the six standards.
 
-**The one gate (usability, automation)**
-- Kim's own typed "I authorize" lets a plain `git push`, a live command (deploys, live databases, publish, docker) or a live connector tool (SQL, migrations, deploys, branches, deletes) run with no extra click, until his next message.
-- Without it they are blocked. Every pass is logged as `allow:<id>`.
-- They left the native ask and deny lists (a hook's allow never lifts those); the guard's matcher routes them. `update` drops the old push ask rule and the moved denies.
-- Still denied after "I authorize": money, credentials, secrets, DNS, protection bypass, project deletes, GitHub repo writes (connector, `gh`, the API by curl), `rustup run`.
+**Reports (effectivity, usability)**
+- `kit.mjs bug` writes `.claude/state/kit-reports/<date>-<area>-<what>.md` from a draft in `.trash/tmp/kit-bug.md`: what failed, what the kit says should happen and where, what happened, the exact command and error, the fix tried.
+- It adds the kit version (and any kit file that differs from the manifest), OS, Node, git and the repo's commit.
+- The same failure again (area, title, first error line) adds a "Seen again" line instead of a new file. `bug --list` lists them; the status line shows `kit reports N`; the daily report lists the new ones.
+- A draft file, not quoted arguments: a command or error quoted on the command line can trip the guard (a push, `.env`).
 
-**Database path (security, effectivity)**
-- Mac first: local Supabase in Docker; `kit.mjs db rehearse` resets it (with a backup: up to the backup's newest migration, then the backup, then the pending migrations; foreign keys to `auth` go in NOT VALID), runs `supabase test db`. Local URLs only.
-- Cloud: `db pglite` runs every migration on PGlite with Supabase's roles, auth and storage stubbed; cloud sessions in a repo with a database push a work branch only.
-- App CI: `db-rehearsal` on every push (fresh Supabase, newest nightly backup when its key is a secret), `db-apply` on main (backup artifact, then `supabase db push`), `deploy-health` (`kit.mjs health`, rollback on failure).
-- Supabase CLI pinned to 3.8.0 in CI (v4 drops `--db-url`); `supabase ... --remote` counts as live.
+**Written by the kit itself (automation)**
+- When the kit CLI crashes, the guard crashes (the call is blocked), `smoke` finds a hook that does not run, or `tools/kit.mjs install` or `update` crashes.
+- `rules/kit.md` tells Claude when to write one: an install, hook, guard block on harmless work, sandbox, push gate, kit check or false alarm, CI job, rehearsal, backup, doctor or smoke that fails. The secret scan's block says so too.
 
-**Clearer rules (maintainability)**
-- `.claude/rules/kit.md` carries an Always / Ask first / Never policy generated from settings.json and danger.mjs; lint fails when it drifts.
-- `kit.mjs decide` logs each choice made without Kim; the report and the final report show them. `kit.mjs guard-stats` counts what the guard blocks and lets through.
+**Local and safe (security)**
+- `.claude/state/` is already ignored by git and protected from edits: reports never reach GitHub or the secret scans, and only the kit writes them.
+- Masked: keys and tokens, JWTs, private keys, passwords in URLs, secret-named settings, flags and environment values; the home folder becomes `~`. Commit hashes and checksums stay.
+- Clearing is yours: `bug --clear` and `reports --clear` refuse inside Claude Code.
 
-**Lighter guard**
-- Removed what Claude Code enforces itself: the guard on Read, Grep and Glob, recursive grep, `rm` of / or ~, the PowerShell check, sudo, brew upgrade and uninstall; `.env` reads are denied by name, so `.env.example` stays readable.
-- The guard blocks when it fails or times out (`onFailure: block`). Plain `rm` commands joined by `&&` or `;` go to the trash as one call.
+**Collect (maintainability)**
+- `node <KIT>/tools/kit.mjs reports <folder>` finds every repo with reports (4 levels down), one line each; `--full --out <file>` puts every text in one file to bring to the kit repo.
 
 ## Earlier versions
+- v7.5: one gate (Kim's "I authorize" runs pushes, live commands and live connector tools with no extra click), migrations through CI (rehearsal, backup, apply), a generated policy, `decide`, `guard-stats`, `health`, a lighter guard.
 - v7.4: the kit installs and updates inside Claude Code's sandbox (`kit.mjs move`, `sandbox --write`).
 - v7.3: build marks: owner per repo and its LICENSE, build IDs and canary words in web builds, signed source proofs, copy search.
 - v7.2: hands-free install and update of releases Kim signed with his SSH key; macOS paths fixed.

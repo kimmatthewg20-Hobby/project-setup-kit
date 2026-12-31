@@ -37,12 +37,12 @@ const CAPS = [
   [/^kit\/\.claude\/agents\/doubter\.md$/, K(2)],
   [/^kit\/\.claude\/agents\//, K(1)],
   [/^kit\/\.claude\/rules\/kit-supabase\.md$/, K(3)], // + the migration path through CI (v7.5)
-  [/^kit\/\.claude\/rules\/kit\.md$/, K(4.75)], // + the generated Always / Ask first / Never policy (v7.5, Kim's pick)
+  [/^kit\/\.claude\/rules\/kit\.md$/, K(5.25)], // + the generated Always / Ask first / Never policy (v7.5, Kim's pick); when the kit fails (failure reports, Kim, Dec 31)
   [/^kit\/\.claude\/rules\//, K(2.5)],
   [/^templates\/CLAUDE\.md$/, K(3)],
   [/^templates\/REVIEW\.md$/, K(2)],
   [/^templates\/health\.md$/, K(1.5)],
-  [/^kit\/\.claude\/kit\/GUIDE\.md$/, K(17.75)], // + section 11, build marks (Kim, Dec 29); the one gate and the migration path (v7.5)
+  [/^kit\/\.claude\/kit\/GUIDE\.md$/, K(18.25)], // + section 11, build marks (Kim, Dec 29); the one gate and the migration path (v7.5); failure reports (Kim, Dec 31)
   // Code: the sizes after the v7 trim plus about 5% (raise a cap only with a reason in the commit message).
   [/^kit\/\.claude\/hooks\/guard\.mjs$/, 46400], // v7.5: the one gate, cloud work branch, rm chains (4 checks removed)
   [/^kit\/\.claude\/hooks\//, 10200],
@@ -56,7 +56,7 @@ const CAPS = [
   [/^kit\/\.claude\/kit\/kit\.schema\.json$/, 7000], // every key's description (the guide's table text) lives here; + marks (Dec 29), deploy (v7.5)
   [/^kit\/\.claude\/kit\/danger\.mjs$/, 7600], // v7.5: gate flags, labels, GATED_GROUPS and the GitHub API entry
   [/^kit\/\.claude\/kit\//, 5200], // kit.mjs, defaults.json
-  [/^tools\/kit\.mjs$/, 19600], // v7.5: the settings entries the one gate dropped (REMOVED)
+  [/^tools\/kit\.mjs$/, 20200], // v7.5: the settings entries the one gate dropped (REMOVED); a failure report when install or update crashes
   [/^tools\/migrate\.mjs$/, 13400], // V6_LINES (the v6 template's line hashes) and the CLAUDE.md migrations (+ v7.5's production line)
   [/^tools\/lint-kit\.mjs$/, 12300], // rules 7 and 8 (v6.9's guard heuristic, one source for numbers); rule 9 (the policy block, v7.5)
   [/^tools\/.*\.mjs$/, 9800],
@@ -68,7 +68,7 @@ const CAPS = [
   [/^test\//, 80000],
   [/./, 30000],
 ];
-const TOTAL_KIT_MAX = 397000; // everything copied into an app repo: measured size (Dec 22: 323.7 KB) + 5%, + 2 KB for v7.1's other-agent push block, + 18 KB for build marks (Kim, Dec 29), + 0.5 KB for the guard's sandbox --write rule, + 36.5 KB for v7.5 (the one gate, the generated policy, db, health, decide, guard-stats, docs). Spec aim 250 KB: not met
+const TOTAL_KIT_MAX = 412000; // everything copied into an app repo: measured size (Dec 22: 323.7 KB) + 5%, + 2 KB for v7.1's other-agent push block, + 18 KB for build marks (Kim, Dec 29), + 0.5 KB for the guard's sandbox --write rule, + 36.5 KB for v7.5 (the one gate, the generated policy, db, health, decide, guard-stats, docs), + 15 KB for failure reports (bug, Kim, Dec 31). Spec aim 250 KB: not met
 const AI_TRAILER = [/^\s*co-authored-by:.*(anthropic\.com|\bclaude\b)/i, /^\s*claude-session:/i, /^\s*(\S+\s+)?generated with \[?claude code/i, /^\s*https:\/\/claude\.ai\/code\/session_/i];
 
 // v6.9's guard (codeRisk) on a script it is asked to run: the reasons it would block it, [] when it would not.

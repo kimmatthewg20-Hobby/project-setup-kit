@@ -1,10 +1,11 @@
-// Daily report: what shipped, what is blocked, the decisions made without Kim and how the debt moved. Reads git history,
-// runs.log, ticket files, decisions.md files (decide) and the Debt list in .claude/memory/health.md; changes nothing.
+// Daily report: what shipped, what is blocked, the decisions made without Kim, kit failures and how the debt moved. Reads git
+// history, runs.log, ticket files, decisions.md files (decide), kit failure reports (bug), health.md's Debt list; changes nothing.
 //   node .claude/kit/kit.mjs report [--days N] [--save]   the last 24 hours (or N days); --save also writes .claude/state/reports/<date>.md
 import { existsSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { git as runGit, parseArgs, readText as read } from '../lib.mjs';
 import { readDecisions } from './decide.mjs';
+import { readReports } from './bug.mjs';
 
 export async function main(argv) {
   const args = parseArgs(argv, { values: ['--days'] });
@@ -73,6 +74,7 @@ export async function main(argv) {
   const health = read('.claude/memory/health.md').split('\n').filter(l => /^\s*-?\s*\d{4}-\d{2}-\d{2}\s*·/.test(l) && l.replace(/^\s*-?\s*/, '').slice(0, 10) >= sinceDay).pop();
 
   const decisions = readDecisions(process.cwd(), since).map(d => `- ${new Date(d.at).toISOString().slice(5, 16).replace('T', ' ')} ${d.text}`);
+  const failures = readReports(process.cwd()).filter(r => r.at >= since).map(r => `- ${r.area}: ${r.title} (x${r.times}, ${r.file})`);
 
   // Waiting on Kim.
   const upstream = git(['rev-parse', '--abbrev-ref', '@{u}']);
@@ -92,6 +94,7 @@ export async function main(argv) {
     `## Decisions made without Kim: ${decisions.length}`,
     ...(decisions.length ? cap(decisions) : ['- none logged']),
     '',
+    ...(failures.length ? [`## Kit failures: ${failures.length} (for the kit repo: node <KIT>/tools/kit.mjs reports)`, ...cap(failures), ''] : []),
     `## Debt: ${openOf(nowRows).length} open (${byImpact(openOf(nowRows))})${startRev ? `, was ${openOf(thenRows).length}` : ''}`,
     ...cap(grew.map(r => `- new: ${r.what} (${r.where}, ${r.impact || '?'})`)),
     ...cap(paid.map(r => `- paid off: ${r.what}`)),

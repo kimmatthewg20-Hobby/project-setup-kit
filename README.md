@@ -66,6 +66,10 @@ Only Claude Code runs the kit's guard during a session. Other agents get the git
 Every step is one `node <KIT>/tools/kit.mjs` command, so the sandbox entry from step 4 covers it. Nothing else moves KIT. A repo changes only when you run `/project-setup` there; a session start says when its kit is behind. Updates run as one process
 (`node tools/kit.mjs update`), move removed kit files to `.trash/kit-update/`, migrate old settings (`tools/migrate.mjs`, from v6.0 on) and refuse a downgrade.
 
+## Failure reports
+When something the kit promises fails in an app repo, Claude (or the kit, on a crash) writes a report to `.claude/state/kit-reports/` (local only, secrets masked).
+Collect them all: `node <KIT>/tools/kit.mjs reports "<folder with your repos>" --full --out ~/kit-reports.md`, bring that file here; then `--clear`.
+
 ## Layout
 
 | Path | What |
@@ -75,7 +79,7 @@ Every step is one `node <KIT>/tools/kit.mjs` command, so the sandbox entry from 
 | `merge/` | Merged with the repo's own files: settings, CI, Playwright config |
 | `templates/` | `CLAUDE.md`, `REVIEW.md`, `health.md` |
 | `INSTALL.md` | The steps an AI agent follows to install a pinned release |
-| `tools/` | `kit.mjs` (install, update, doctor; verify, prompt, latest, signer in `release.mjs`; move, sandbox in `move.mjs`), `migrate.mjs`, `gen-manifest.mjs`, `gen-guide.mjs`, `lint-kit.mjs` |
+| `tools/` | `kit.mjs` (install, update, doctor; verify, prompt, latest, signer in `release.mjs`; move, sandbox in `move.mjs`; reports in `reports.mjs`), `migrate.mjs`, `gen-manifest.mjs`, `gen-guide.mjs`, `lint-kit.mjs` |
 | `test/` | Unit tests and the guard suite |
 | `bench/` | The benchmark app, tickets and scorer |
 

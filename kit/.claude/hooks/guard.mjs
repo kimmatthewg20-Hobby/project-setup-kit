@@ -13,6 +13,7 @@ import * as unlock from './unlock.mjs';
 import { KIT_PREFIXES, readJson as readJsonAt, words, unq, holdsKit } from '../kit/lib.mjs';
 import { DANGER, gatedTool } from '../kit/danger.mjs';
 import { installRisk } from '../kit/cmd/deps.mjs';
+import { autoReport } from '../kit/cmd/bug.mjs';
 
 class Block extends Error { constructor(id, msg) { super(msg); this.id = id; } }
 const no = (id, msg) => { throw new Block(id, msg); };
@@ -529,7 +530,11 @@ export function run(raw) {
     if (r.gate) log(root, `allow:${r.gate}`, input);
     return { code: 0, out: r.out ? JSON.stringify(r.out) : '' };
   } catch (e) {
-    if (!(e instanceof Block)) throw e;
+    if (!(e instanceof Block)) { // the guard itself broke (Claude Code then blocks the call): a kit failure report first
+      autoReport(root, { area: 'guard', title: 'the guard crashed', expected: 'the guard allows or blocks every tool call (GUIDE section 4)',
+        actual: `it threw on a ${input.tool_name || '?'} call, so the call was blocked`, command: `${input.tool_name || '?'}: ${words(String((input.tool_input || {}).command || (input.tool_input || {}).file_path || '')).slice(0, 3).join(' ')}`, error: String(e && e.stack || e) });
+      throw e;
+    }
     log(root, e.id, input);
     return { code: 2, err: `[${e.id}] BLOCKED by project guard: ${e.message}` };
   }
