@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { makeRepo, cleanEnv, tempDir, KIT_REPO } from './helpers.mjs';
 
-const { isLocalUrl, STUBS } = await import(join(KIT_REPO, 'kit/.claude/kit/cmd/db.mjs'));
+const { isLocalUrl, STUBS, prepareRestore } = await import(join(KIT_REPO, 'kit/.claude/kit/cmd/db.mjs'));
 
 // A fake supabase CLI on PATH: logs its arguments, answers `status -o env` with DB_URL when asked to, fails when told to.
 function fakeSupabase({ dbUrl = '', failOn = '' } = {}) {
@@ -56,7 +56,7 @@ test('db rehearse: reset, then restore, pending migrations and database tests, a
   let fake = fakeSupabase({ dbUrl: url });
   let r = repo.kit(['db', 'rehearse'], { env: fake.env });
   assert.equal(r.rc, 0, r.out);
-  assert.deepEqual(fake.calls(), ['status -o env', 'db reset --local', 'test db']);
+  assert.deepEqual(fake.calls(), ['status -o env', 'db reset', 'test db']);
   assert.match(r.stdout, /rehearsal passed: 1 migration\(s\), database tests green/);
   fake = fakeSupabase({ dbUrl: url, failOn: 'test db' });
   r = repo.kit(['db', 'rehearse'], { env: fake.env });
@@ -71,6 +71,30 @@ test('db rehearse: reset, then restore, pending migrations and database tests, a
   repo.cleanup();
 });
 
+const HIST = 'COPY supabase_migrations.schema_migrations (version, statements, name) FROM stdin;\n20260101000000\t{}\tnotes\n20260102000000\t{}\ttag\n\\.\n';
+test('db restore: the newest migration in the backup\'s history; Supabase\'s own schemas refused; public kept; foreign keys to auth NOT VALID', () => {
+  assert.throws(() => prepareRestore('DROP TABLE IF EXISTS auth.users;\nCREATE TABLE auth.users (id uuid);\n'), /pg_dump --clean --if-exists .* -n public -n supabase_migrations/);
+  assert.throws(() => prepareRestore('CREATE SCHEMA storage;\n'), /auth or storage schema/);
+  const sql = `CREATE TABLE public.notes (id int, owner uuid);
+ALTER TABLE ONLY public.notes
+    ADD CONSTRAINT notes_owner_fkey FOREIGN KEY (owner) REFERENCES auth.users(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.files
+    ADD CONSTRAINT files_bucket_fkey FOREIGN KEY (bucket) REFERENCES storage.buckets(id) NOT VALID;
+ALTER TABLE ONLY public.tags
+    ADD CONSTRAINT tags_note_fkey FOREIGN KEY (note) REFERENCES public.notes(id);
+`;
+  const r = prepareRestore(sql + HIST);
+  assert.equal(r.notValid, 1);
+  assert.match(r.sql, /REFERENCES auth\.users\(id\) ON DELETE CASCADE NOT VALID;/);
+  assert.match(r.sql, /REFERENCES storage\.buckets\(id\) NOT VALID;/);
+  assert.doesNotMatch(r.sql, /\(note\) REFERENCES public\.notes\(id\) NOT VALID/);
+  assert.throws(() => prepareRestore('create table public.x (id int);\n'), /no migration history/);
+  const kept = prepareRestore(`DROP SCHEMA IF EXISTS public;\nCREATE SCHEMA public;\nCOMMENT ON SCHEMA public IS 'standard public schema';\n${HIST}`);
+  assert.doesNotMatch(kept.sql, /DROP SCHEMA|COMMENT ON SCHEMA/);
+  assert.match(kept.sql, /^CREATE SCHEMA IF NOT EXISTS public;$/m);
+  assert.equal(kept.version, '20260102000000');
+});
+
 // A real Postgres (not root: initdb refuses it) for the restore step: plain SQL, gzip and pg_dump's custom format.
 const pgBin = (spawnSync('pg_config', ['--bindir'], { encoding: 'utf8' }).stdout || '').trim();
 const noPg = !pgBin || !existsSync(join(pgBin, 'initdb')) || process.getuid?.() === 0;
@@ -82,15 +106,24 @@ test('db rehearse --restore: a backup lands in the local database before the pen
     const url = `postgresql://postgres@127.0.0.1:${port}/postgres`;
     const psql = sql => spawnSync('psql', ['-X', '-At', '-d', url, '-c', sql], { encoding: 'utf8' }).stdout.trim();
     const repo = makeRepo({ files: MIG });
-    repo.write('backup.sql', 'create table public.kept (id int);\ninsert into public.kept values (1), (2);\n');
+    psql('create schema auth; create table auth.users (id uuid primary key)');
+    const HISTORY = 'create schema if not exists supabase_migrations;\ncreate table if not exists supabase_migrations.schema_migrations (version text, name text);\n'
+      + "INSERT INTO supabase_migrations.schema_migrations (version, name) VALUES ('20261201000000', 'notes');\n";
+    repo.write('backup.sql', `${HISTORY}create table public.kept (id int, owner uuid);\ninsert into public.kept values (1, gen_random_uuid()), (2, null);\n`
+      + 'alter table only public.kept\n    add constraint kept_owner_fkey foreign key (owner) references auth.users(id);\n');
     const fake = fakeSupabase();
     const r = repo.kit(['db', 'rehearse', '--db-url', url, '--restore', 'backup.sql'], { env: fake.env });
     assert.equal(r.rc, 0, r.out);
-    assert.deepEqual(fake.calls(), [`db reset --db-url ${url}`, `migration up --db-url ${url}`]);
+    assert.deepEqual(fake.calls(), [`db reset --version 20261201000000 --db-url ${url}`, `migration up --db-url ${url}`]);
     assert.equal(psql('select count(*) from public.kept'), '2');
+    assert.match(r.stdout, /1 foreign key\(s\) to auth or storage added NOT VALID/);
     psql('drop table public.kept');
-    spawnSync('pg_dump', ['-Fc', '-d', url, '-f', repo.path('custom.dump')]);
-    repo.write('broken.sql', 'create table public.half (id int);\nthis is not sql;\n');
+    spawnSync('pg_dump', ['-Fc', '-n', 'public', '-n', 'supabase_migrations', '-d', url, '-f', repo.path('custom.dump')]);
+    repo.write('broken.sql', `${HISTORY}create table public.half (id int);\nthis is not sql;\n`);
+    repo.write('nohistory.sql', 'create table public.other (id int);\n');
+    const none = repo.kit(['db', 'rehearse', '--db-url', url, '--restore', 'nohistory.sql'], { env: fakeSupabase().env });
+    assert.equal(none.rc, 1, none.out);
+    assert.match(none.stderr, /FAILED at: reading the backup: it has no migration history/);
     const bad = repo.kit(['db', 'rehearse', '--db-url', url, '--restore', 'broken.sql'], { env: fakeSupabase().env });
     assert.equal(bad.rc, 1, bad.out);
     assert.match(bad.stderr, /FAILED at: restoring the backup/);

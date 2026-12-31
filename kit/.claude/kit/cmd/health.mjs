@@ -23,7 +23,8 @@ export async function main(argv) {
   const url = args._[0] || settings('health').value.deploy.healthUrl;
   if (!url || !/^https?:\/\//.test(url)) { console.error('health: no URL (pass one, or set "deploy": {"healthUrl": "https://..."} in .claude/kit.json)'); exit(2); }
   const sha = args.values['--sha'] || '';
-  const until = Date.now() + Number(args.values['--timeout'] || 300) * 1000, every = Number(args.values['--every'] || 10) * 1000;
+  const secs = (flag, def) => { const n = Number(args.values[flag] ?? def); if (!(n > 0)) { console.error(`health: ${flag} takes a number of seconds above 0`); exit(2); } return n * 1000; };
+  const until = Date.now() + secs('--timeout', 300), every = secs('--every', 10);
   for (let n = 1; ; n++) {
     const r = await probe(url, sha);
     if (r.ok) { console.log(`health: ${url} healthy (${r.why}) after ${n} tr${n === 1 ? 'y' : 'ies'}`); return 0; }

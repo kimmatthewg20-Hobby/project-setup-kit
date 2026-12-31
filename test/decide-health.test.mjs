@@ -53,5 +53,10 @@ test('health: waits for 2xx and the new build, exits 1 when it never comes, 2 wi
     assert.equal(r.rc, 2, r.out);
     r = await kitAsync(repo, ['health', 'http://127.0.0.1:1/health', '--every', '0.05', '--timeout', '0.2']);
     assert.equal(r.rc, 1, r.out);
+    for (const bad of [['--timeout', 'soon'], ['--every', '0']]) {
+      r = await kitAsync(repo, ['health', url, ...bad]);
+      assert.equal(r.rc, 2, r.out);
+      assert.match(r.out, /takes a number of seconds above 0/);
+    }
   } finally { server.close(); repo.cleanup(); }
 });

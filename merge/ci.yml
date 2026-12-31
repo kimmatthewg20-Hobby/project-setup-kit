@@ -131,14 +131,14 @@ jobs:
           node-version: 22
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
-          version: latest
+          version: 3.8.0 # pinned: CLI v4 drops --db-url and --local; bump with the kit
       - name: Fresh local Supabase (Docker on the runner)
         run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector
       - name: Newest nightly backup, decrypted (skipped without the BACKUP_AGE_KEY secret)
         env:
           GH_TOKEN: ${{ github.token }}
           BACKUP_AGE_KEY: ${{ secrets.BACKUP_AGE_KEY }}
-          BACKUP_TAG: db-backups # the release your backup job uploads to; its asset must be one database dump (.sql, .sql.gz or pg_dump -Fc), age-encrypted
+          BACKUP_TAG: db-backups # the release your backup job uploads to; its newest .age asset: pg_dump --clean --if-exists --no-owner --no-privileges -n public -n supabase_migrations (plain, .sql.gz or -Fc), age-encrypted
         run: |
           set -euo pipefail
           if [ -z "$BACKUP_AGE_KEY" ]; then echo "No BACKUP_AGE_KEY secret: rehearsing the migrations on a fresh database."; exit 0; fi
@@ -165,7 +165,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
-          version: latest
+          version: 3.8.0 # pinned: CLI v4 drops --db-url and --local; bump with the kit
       - name: Backup first (schema and data of the live database; encrypted when AGE_PUBLIC_KEY is set; kept 7 days)
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
@@ -174,8 +174,8 @@ jobs:
           set -euo pipefail
           test -n "$SUPABASE_DB_URL" || { echo "::error::No SUPABASE_DB_URL secret: nothing applied"; exit 1; }
           mkdir -p "$RUNNER_TEMP/backup"
-          supabase db dump --db-url "$SUPABASE_DB_URL" -f "$RUNNER_TEMP/backup/schema.sql"
-          supabase db dump --db-url "$SUPABASE_DB_URL" --data-only -f "$RUNNER_TEMP/backup/data.sql"
+          supabase db dump --remote="$SUPABASE_DB_URL" -f "$RUNNER_TEMP/backup/schema.sql"
+          supabase db dump --remote="$SUPABASE_DB_URL" --data-only -f "$RUNNER_TEMP/backup/data.sql"
           tar czf "$RUNNER_TEMP/pre-migration.tgz" -C "$RUNNER_TEMP/backup" .
           rm -rf "$RUNNER_TEMP/backup"
           if [ -n "$AGE_PUBLIC_KEY" ]; then
@@ -193,7 +193,7 @@ jobs:
       - name: Apply the pending migrations to the live database
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-        run: supabase db push --db-url "$SUPABASE_DB_URL" --yes
+        run: supabase db push --remote="$SUPABASE_DB_URL" --yes
   # After a deploy: the live app answers with the new build, or the rollback runs. Set deploy.healthUrl in .claude/kit.json
   # (or pass the URL). --sha needs the health page to show the commit; drop it if yours does not. Delete the job without a deploy.
   deploy-health:

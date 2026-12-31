@@ -400,8 +400,9 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
       if (env.CLAUDE_CODE_REMOTE === 'true' && hasDatabase(root) && readJson('.claude/git.json').cloudMainPush !== true) {
         const sh = a => String(spawnSync('git', a, { cwd: root, encoding: 'utf8' }).stdout || '').trim();
         const main = new Set(['main', 'master', sh(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).replace(/^origin\//, '')].filter(Boolean));
-        for (const { g } of pushes) {
-          const pos = g.args.filter(a => !a.startsWith('-')), all = g.args.some(a => /^--(all|branches)$/.test(a));
+        for (const g of full.map(parseGit).filter(x => x && x.sub === 'push')) { // quoted text kept: git push origin "main"
+          const pos = g.args.filter(a => !a.startsWith('-')).map(unq);
+          const all = g.args.some(a => /^--(all|branches|mirror)$/.test(a)) || pos.slice(1).some(r => /[*$`]/.test(r)); // globs, variables
           const dest = (pos.length > 1 ? pos.slice(1) : ['HEAD']).map(r => r.split(':').pop().replace(/^\+/, '').replace(/^refs\/heads\//, ''))
             .map(r => (r === 'HEAD' || !r ? sh(['symbolic-ref', '--short', 'HEAD']) : r)).filter(r => !sh(['rev-parse', '--verify', '--quiet', `refs/tags/${r}`]));
           if (all || dest.some(r => main.has(r)))

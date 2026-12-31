@@ -11,9 +11,10 @@ One gate instead of a wall and a click, migrations through CI, a lighter guard. 
 - Still denied after "I authorize": money, credentials, secrets, DNS, protection bypass, project deletes, GitHub repo writes (connector, `gh`, the API by curl), `rustup run`.
 
 **Database path (security, effectivity)**
-- Mac first: local Supabase in Docker; `kit.mjs db rehearse` resets it, restores a backup, applies the pending migrations, runs `supabase test db`. Local URLs only.
+- Mac first: local Supabase in Docker; `kit.mjs db rehearse` resets it (with a backup: up to the backup's newest migration, then the backup, then the pending migrations; foreign keys to `auth` go in NOT VALID), runs `supabase test db`. Local URLs only.
 - Cloud: `db pglite` runs every migration on PGlite with Supabase's roles, auth and storage stubbed; cloud sessions in a repo with a database push a work branch only.
 - App CI: `db-rehearsal` on every push (fresh Supabase, newest nightly backup when its key is a secret), `db-apply` on main (backup artifact, then `supabase db push`), `deploy-health` (`kit.mjs health`, rollback on failure).
+- Supabase CLI pinned to 3.8.0 in CI (v4 drops `--db-url`); `supabase ... --remote` counts as live.
 
 **Clearer rules (maintainability)**
 - `.claude/rules/kit.md` carries an Always / Ask first / Never policy generated from settings.json and danger.mjs; lint fails when it drifts.

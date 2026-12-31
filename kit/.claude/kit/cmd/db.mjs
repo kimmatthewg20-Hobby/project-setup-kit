@@ -3,8 +3,9 @@
 //   node .claude/kit/kit.mjs db status     where database work runs here (Mac: local Supabase in Docker; cloud: PGlite, then a
 //                                          work-branch push so CI rehearses) and the next step
 //   node .claude/kit/kit.mjs db rehearse [--restore <dump>] [--db-url <local url>]
-//                                          on the running local Supabase stack: supabase db reset, then the backup restored (plain
-//                                          SQL, .sql.gz or pg_dump custom format), the pending migrations applied, supabase test db
+//                                          on the running local Supabase stack: supabase db reset (with a backup: up to its newest
+//                                          migration, then the backup restored, then the pending migrations), then supabase test db.
+//                                          The backup: pg_dump of public and supabase_migrations (DUMP_HOW), plain, .sql.gz or -Fc
 //   node .claude/kit/kit.mjs db pglite     every migration in supabase/migrations on an in-memory PGlite with Supabase's roles, auth
 //                                          and storage stubbed: no Docker, seconds (needs @electric-sql/pglite as a dev dependency)
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -19,6 +20,7 @@ import { LOCAL_HOST } from '../danger.mjs';
 const MIGRATIONS = 'supabase/migrations';
 const sh = (cmd, args, opts = {}) => spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, ...opts });
 const say = msg => console.log(`db: ${msg}`);
+const hostOf = url => { try { return new URL(url).host || url; } catch { return 'that URL'; } };
 export const isLocalUrl = url => { try { return LOCAL_HOST.test(new URL(url).hostname); } catch { return false; } };
 export const migrationFiles = root => (existsSync(join(root, MIGRATIONS)) ? readdirSync(join(root, MIGRATIONS)).filter(f => f.endsWith('.sql')).sort() : []);
 
@@ -59,21 +61,53 @@ function status(root) {
     return 0;
   }
   const url = localUrl(root);
-  if (url) say(`local Supabase is running (${new URL(url).host}): \`db rehearse\` (add --restore <dump> to start from a backup)`);
+  if (url) say(`local Supabase is running (${hostOf(url)}): \`db rehearse\` (add --restore <dump> to start from a backup)`);
   else if (!has('supabase')) say('no supabase CLI: Kim installs it once (`brew install supabase/tap/supabase`); Docker Desktop too.');
   else say('local Supabase is not running: `supabase start` (Docker Desktop must be open), then `db rehearse`.');
   return 0;
 }
 
-function restore(url, file) {
+// The backup as SQL text (a pg_dump custom-format file is turned into SQL by pg_restore), or throws with the reason.
+export function backupSql(file) {
   const buf = readFileSync(file);
-  if (buf.subarray(0, 5).toString() === 'PGDMP') {
-    const r = sh('pg_restore', ['--clean', '--if-exists', '--no-owner', '--no-privileges', '--exit-on-error', '-d', url, file], { stdio: 'inherit' });
-    return r.status === 0;
+  if (buf.subarray(0, 5).toString() !== 'PGDMP') return /\.gz$/.test(file) ? gunzipSync(buf).toString('utf8') : buf.toString('utf8');
+  const r = sh('pg_restore', ['--clean', '--if-exists', '--no-owner', '--no-privileges', '-f', '-', file]);
+  if (r.status !== 0) throw new Error(`pg_restore could not read it: ${(r.stderr || r.error?.message || '').trim()}`);
+  return r.stdout;
+}
+export const DUMP_HOW = 'pg_dump --clean --if-exists --no-owner --no-privileges -n public -n supabase_migrations "$DB_URL" (plain, gzip or -Fc)';
+// The newest migration the backup's history (supabase_migrations.schema_migrations, COPY or INSERT rows) holds, or ''.
+export function backupVersion(sql) {
+  const versions = [];
+  const copy = /^COPY supabase_migrations\.schema_migrations\s*\(([^)]*)\)\s+FROM stdin;\n([\s\S]*?)^\\\.$/m.exec(sql);
+  if (copy) {
+    const col = copy[1].split(',').map(c => c.trim().replace(/"/g, '')).indexOf('version');
+    for (const line of copy[2].split('\n')) if (line) versions.push(line.split('\t')[col]);
   }
-  const sql = /\.gz$/.test(file) ? gunzipSync(buf).toString('utf8') : buf.toString('utf8');
+  for (const m of sql.matchAll(/^INSERT INTO supabase_migrations\.schema_migrations\s*(?:\(([^)]*)\))?\s*VALUES\s*\('(\d+)'/gim))
+    if (!m[1] || /^\s*"?version"?\s*,/.test(m[1])) versions.push(m[2]);
+  return versions.filter(v => /^\d+$/.test(v || '')).sort().pop() || '';
+}
+// The SQL ready to load on the local stack reset up to the backup's newest migration. Supabase's own auth and storage schemas
+// are not in it (the reset made them); the public and supabase_migrations schemas stay (with Supabase's default grants), only
+// their objects are replaced; a foreign key to auth or storage goes in NOT VALID, since the backup holds no auth users.
+export function prepareRestore(sql) {
+  if (/^\s*(CREATE|DROP)\s+(TABLE|SCHEMA)\s+(IF\s+EXISTS\s+)?(auth|storage)\b/mi.test(sql))
+    throw new Error(`it holds Supabase's own auth or storage schema, which the local stack already has. Make the backup with: ${DUMP_HOW}`);
+  const version = backupVersion(sql);
+  if (!version) throw new Error(`it has no migration history (supabase_migrations.schema_migrations), so the pending migrations are unknown. Make the backup with: ${DUMP_HOW}`);
+  let notValid = 0;
+  const out = sql.replace(/^DROP SCHEMA IF EXISTS "?(public|supabase_migrations)"?;\n/gm, '')
+    .replace(/^CREATE SCHEMA "?(public|supabase_migrations)"?;$/gm, 'CREATE SCHEMA IF NOT EXISTS $1;')
+    .replace(/^COMMENT ON SCHEMA "?public"? IS .*;\n/gm, '')
+    .replace(/(ADD\s+CONSTRAINT\s+\S+\s+FOREIGN\s+KEY\s*\([^)]*\)\s+REFERENCES\s+"?(?:auth|storage)"?\.[^;]*?)(\s+NOT\s+VALID)?;/gi,
+      (m, head, nv) => { if (nv) return m; notValid++; return `${head} NOT VALID;`; });
+  return { sql: out, notValid, version };
+}
+function restore(url, sql, notValid) {
   const r = sh('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-d', url, '-f', '-'], { input: sql, stdio: ['pipe', 'inherit', 'inherit'] });
-  return r.status === 0;
+  if (r.status !== 0) throw new Error(`psql stopped at the error above. A backup must be made with: ${DUMP_HOW}`);
+  if (notValid) say(`${notValid} foreign key(s) to auth or storage added NOT VALID (the backup has no auth users)`);
 }
 // A dump made with --no-privileges drops the grants Supabase gives its API roles: put them back (RLS still decides the rows).
 const REGRANT = `do $$ begin if exists (select 1 from pg_roles where rolname = 'authenticated') then
@@ -84,17 +118,22 @@ const REGRANT = `do $$ begin if exists (select 1 from pg_roles where rolname = '
 end if; end $$;`;
 
 function rehearse(root, args) {
-  const given = args.values['--db-url'], url = given || localUrl(root), at = given ? ['--db-url', given] : ['--local'];
+  const given = args.values['--db-url'], url = given || localUrl(root), at = given ? ['--db-url', given] : []; // local is the CLI's default target
   if (!url) { console.error('db: local Supabase is not running: `supabase start` first (on the Mac: Docker Desktop open)'); exit(2); }
-  if (!isLocalUrl(url)) { console.error(`db: ${new URL(url).host} is not a local database. db rehearse never touches a live one: CI applies migrations.`); exit(2); }
+  if (!isLocalUrl(url)) { console.error(`db: ${hostOf(url)} is not a local database. db rehearse never touches a live one: CI applies migrations.`); exit(2); }
   const step = (what, cmd, a) => { say(what); const r = sh(cmd, a, { cwd: root, stdio: 'inherit' }); if (r.status !== 0) { console.error(`db: FAILED at: ${what}`); exit(1); } };
-  step('reset the local database (every migration and seed.sql)', 'supabase', ['db', 'reset', ...at]);
   const dump = args.values['--restore'];
-  if (dump) {
+  if (!dump) step('reset the local database (every migration and seed.sql)', 'supabase', ['db', 'reset', ...at]);
+  else {
     if (!existsSync(dump)) { console.error(`db: no backup at ${dump}`); exit(2); }
+    let ready;
+    try { ready = prepareRestore(backupSql(dump)); } catch (e) { console.error(`db: FAILED at: reading the backup: ${e.message}`); exit(1); }
+    step(`reset the local database up to the backup's newest migration (${ready.version})`, 'supabase', ['db', 'reset', '--version', ready.version, ...at]);
     say(`restore ${dump}`);
-    if (!restore(url, dump)) { console.error('db: FAILED at: restoring the backup (see the error above)'); exit(1); }
-    sh('psql', ['-X', '-q', '-d', url, '-c', REGRANT], { stdio: 'inherit' });
+    try { restore(url, ready.sql, ready.notValid); } catch (e) { console.error(`db: FAILED at: restoring the backup: ${e.message}`); exit(1); }
+    if (sh('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-d', url, '-c', REGRANT], { stdio: 'inherit' }).status !== 0) {
+      console.error('db: FAILED at: giving the API roles back their grants (see the error above)'); exit(1);
+    }
     step('apply the migrations the backup does not have yet', 'supabase', ['migration', 'up', ...at]);
   }
   if (existsSync(join(root, 'supabase/tests'))) step('database tests (supabase test db)', 'supabase', ['test', 'db', ...(given ? at : [])]);

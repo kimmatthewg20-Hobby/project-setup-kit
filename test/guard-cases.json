@@ -1146,6 +1146,10 @@
     "supabase db reset --db-url postgresql://postgres:x@db.abc.supabase.co:5432/postgres",
     "supabase db dump --db-url postgresql://u:p@h/db -f dump.sql",
     "supabase migration up --db-url postgresql://u:p@prod/db",
+    "supabase db reset --remote",
+    "supabase db reset --remote=postgresql://postgres:x@db.abc.supabase.co:5432/postgres",
+    "supabase migration up --remote abcdefghij",
+    "supabase test db --remote",
     "supabase link --project-ref abc",
     "supabase db push",
     "supabase projects delete abc",
@@ -2650,6 +2654,22 @@
     ],
     [
      "git push --all origin",
+     "cloud-main-push"
+    ],
+    [
+     "git push origin \"main\"",
+     "cloud-main-push"
+    ],
+    [
+     "git push origin 'HEAD:refs/heads/main'",
+     "cloud-main-push"
+    ],
+    [
+     "git push origin HEAD:$TARGET",
+     "cloud-main-push"
+    ],
+    [
+     "git push origin 'refs/heads/*:refs/heads/*'",
      "cloud-main-push"
     ]
    ]

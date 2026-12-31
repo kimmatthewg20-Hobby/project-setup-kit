@@ -70,7 +70,7 @@ jobs:
         if: matrix.node == 22 # the seed app needs Node 22 (its engines field)
         run: npm ci --prefix bench/seed --no-audit --no-fund && node bench/selftest.mjs
   supabase:
-    # kit db rehearse on a real local Supabase, as the app CI's db-rehearsal job runs it: reset, restore a dump, a pending migration, pgTAP.
+    # kit db rehearse on a real local Supabase, as the app CI's db-rehearsal job runs it: reset, restore a dump (FK to auth.users), a pending migration with a new table, pgTAP.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -82,7 +82,7 @@ jobs:
           node-version: 22
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
-          version: latest
+          version: 3.8.0 # pinned: CLI v4 drops --db-url and --local; bump with the kit
       - name: Rehearse on a fresh stack, then on a backup with a migration it lacks
         shell: bash
         run: |
@@ -93,7 +93,7 @@ jobs:
           node "$GITHUB_WORKSPACE/tools/kit.mjs" install . --no-sandbox
           supabase init --force
           mkdir -p supabase/migrations supabase/tests
-          printf '%s\n' "create table public.notes (id bigint generated always as identity primary key, owner uuid default auth.uid(), body text);" \
+          printf '%s\n' "create table public.notes (id bigint generated always as identity primary key, owner uuid default auth.uid() references auth.users (id), body text);" \
             "alter table public.notes enable row level security;" \
             "create policy \"own notes\" on public.notes for select to authenticated using ((select auth.uid()) = owner);" > supabase/migrations/20260101000000_notes.sql
           printf '%s\n' "begin; select plan(1); select has_table('public', 'notes', 'notes exists'); select * from finish(); rollback;" > supabase/tests/notes.test.sql
@@ -101,11 +101,15 @@ jobs:
           node .claude/kit/kit.mjs db status
           node .claude/kit/kit.mjs db rehearse
           db=$(supabase status -o env | sed -n 's/^DB_URL="\(.*\)"$/\1/p')
-          psql "$db" -c "insert into public.notes (body) values ('kept')"
+          psql "$db" -c "insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000000001', 'kim@example.test')"
+          psql "$db" -c "insert into public.notes (owner, body) values ('00000000-0000-0000-0000-000000000001', 'kept')"
           container=$(docker ps --format '{{.Names}}' | grep '^supabase_db_')
           docker exec "$container" pg_dump -U postgres --clean --if-exists --no-owner --no-privileges --schema=public --schema=supabase_migrations postgres > "$RUNNER_TEMP/backup.sql"
-          echo "alter table public.notes add column tag text;" > supabase/migrations/20260102000000_tag.sql
-          node .claude/kit/kit.mjs db rehearse --restore "$RUNNER_TEMP/backup.sql"
+          printf '%s\n' "alter table public.notes add column tag text;" "create table public.tags (id bigint primary key, note bigint references public.notes (id));" > supabase/migrations/20260102000000_tag.sql
+          node .claude/kit/kit.mjs db rehearse --restore "$RUNNER_TEMP/backup.sql" | tee "$RUNNER_TEMP/rehearse.log"
+          grep -q "up to the backup's newest migration (20260101000000)" "$RUNNER_TEMP/rehearse.log"
+          grep -q "1 foreign key(s) to auth or storage added NOT VALID" "$RUNNER_TEMP/rehearse.log"
+          test "$(psql "$db" -Atc "select count(*) from information_schema.tables where table_schema = 'public' and table_name = 'tags'")" = 1
           test "$(psql "$db" -Atc "select body from public.notes")" = kept
           test "$(psql "$db" -Atc "select count(*) from information_schema.columns where table_name = 'notes' and column_name = 'tag'")" = 1
           test "$(psql "$db" -Atc "select has_schema_privilege('authenticated', 'public', 'USAGE') and has_table_privilege('authenticated', 'public.notes', 'SELECT')")" = t

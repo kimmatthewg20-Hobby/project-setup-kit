@@ -16,7 +16,7 @@ const remoteDb = (args, full) => [...full.matchAll(DB_ARGS)].some(m => !m[2] && 
 export const DANGER = [
   { id: 'live-supabase', label: 'supabase db push', gate: true, cli: /^supabase$/, what: 'changing the live Supabase project (only local supabase commands run here)',
     allow: /^(start|stop|status|init|gen\s+types|migration\s+(new|list|up)|db\s+(diff|reset|lint)|test\s+db|functions\s+(new|serve))(\s|$)/,
-    block: /--(linked|db-url|project-ref)\b/ },
+    block: /--(linked|db-url|project-ref|remote)\b/ },
   { id: 'live-database', label: 'remote psql or pg_dump', gate: true, cli: /^(psql|pg_dump|pg_dumpall|pg_restore|pgcli|mysql|mysqldump)$/, what: 'a database client pointed at a non-local database', test: remoteDb },
   { id: 'live-prisma', label: 'prisma migrate deploy', gate: true, cli: /^prisma$/, what: 'prisma resetting, deploying to or writing the database in .env',
     block: /^(migrate\s+(reset|deploy|resolve)|db\s+execute)\b|^db\s+push\b.*--(accept-data-loss|force-reset)\b/ },
