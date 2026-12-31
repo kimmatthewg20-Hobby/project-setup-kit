@@ -19,6 +19,9 @@ Kit failure reports: when something the kit promises does not work, the evidence
 - Masked: keys and tokens, JWTs, private keys, passwords in URLs, secret-named settings, flags and environment values; the home folder becomes `~`. Commit hashes and checksums stay.
 - Clearing is yours: `bug --clear` and `reports --clear` refuse inside Claude Code.
 
+**Secret scan false alarm fixed (usability)**
+- A test database URL in a CI workflow (`.github/workflows/`) whose host is localhost, a loopback IP or a service container no longer blocks the commit. Remote hosts, and the same URL anywhere else, are still blocked.
+
 **Collect (maintainability)**
 - `node <KIT>/tools/kit.mjs reports <folder>` finds every repo with reports (4 levels down), one line each; `--full --out <file>` puts every text in one file to bring to the kit repo.
 

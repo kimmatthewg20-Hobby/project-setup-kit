@@ -57,7 +57,7 @@
     ".claude/kit/cmd/push-gate.mjs": "738dc500408d66e8945134f5926ff14e419d1215e178d899872cee5484e8839c",
     ".claude/kit/cmd/report.mjs": "65ecb7caedbbbb2614d7ce31966825c414c75dcb56819ce93a5184ff7d069ec1",
     ".claude/kit/cmd/run.mjs": "f383c0180c566bfff7110ab63ae3f15a725631e72150c14559298570808b6b6f",
-    ".claude/kit/cmd/secrets.mjs": "31d8ecc04d9fdb936f43569c32b0d1adc1493bbdf00ea17930c9d5a6a2ea35d0",
+    ".claude/kit/cmd/secrets.mjs": "304d622db2c6c1f43d2aa279672f17a8cd0e709ee7152a43e847431fe4b9277d",
     ".claude/kit/cmd/smoke.mjs": "60ba88541e04f207f9134f898bdb695a55a04dba9cf1dd5c33ad57ee447fc4e7",
     ".claude/kit/cmd/swarm.mjs": "2f8dcf20b43e8fb5ce3d698540ae2dc5ffb13d8c4085257f3ce802789c3fea48",
     ".claude/kit/cmd/trash.mjs": "9a8316374678269429b30b107f468a88609776c55cb8aa1302de913caf43ae14",

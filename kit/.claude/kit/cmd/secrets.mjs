@@ -1,6 +1,8 @@
 // Secret scan of the staged files (pre-commit):   node .claude/kit/kit.mjs secrets
 // Blocks keys, tokens and .env files; decodes JWTs, so a Supabase service-role key is caught however it is written.
 // .claude/ and .scratch/ are scanned too. No in-line waiver: a false alarm is Kim's to commit (CI also runs gitleaks).
+// One known false alarm is left out: a test database URL in a CI workflow (.github/workflows/) whose host is this machine (localhost,
+// a loopback IP) or a service container (a name with no dot). Such a database lives only inside the CI job.
 import { exit, git } from '../lib.mjs';
 
 // A JWT whose payload says it is a Supabase admin key (role service_role or supabase_admin), or null.
@@ -22,6 +24,12 @@ const namedKey = line => {
   return null;
 };
 
+// Every database URL on the line points at a database inside the CI job (see the top); only in a workflow file.
+const DB_URL = /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?):\/\/[^\s:@/]+:[^\s@/]{6,}@(\[[^\]]*\]|[^\s:/?#'"]*)/g;
+const CI_HOST = /^(localhost|127(\.\d{1,3}){3}|\[::1\]|0\.0\.0\.0|[a-z][a-z0-9_-]*)$/i;
+export const ciTestDb = (file, line) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(file)
+  && [...line.matchAll(DB_URL)].every(m => CI_HOST.test(m[1]));
+
 const RULES = [
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'private key'],
   [/\bsk-(ant-|proj-|live-)?[A-Za-z0-9_-]{20,}/, 'API secret key (sk-...)'],
@@ -30,7 +38,7 @@ const RULES = [
   [/\bAKIA[0-9A-Z]{16}\b/, 'AWS access key'],
   [/\bsbp_[a-f0-9]{30,}|\bsb_secret_[A-Za-z0-9_-]{20,}/, 'Supabase secret or access token'],
   [/\bxox[abpr]-[A-Za-z0-9-]{10,}/, 'Slack token'],
-  [/\b(postgres(ql)?|mysql|mongodb(\+srv)?):\/\/[^\s:@/]+:[^\s@/]{6,}@/, 'database URL with a password'],
+  [/\b(postgres(ql)?|mysql|mongodb(\+srv)?):\/\/[^\s:@/]+:[^\s@/]{6,}@/, 'database URL with a password', (file, line) => ciTestDb(file, line)],
   [/\b(password|passwd|secret|api[_-]?key|access[_-]?token)\b\s*[:=]\s*['"][^'"\s]{12,}['"]/i, 'hard-coded secret value'],
 ];
 const BLOCKED_FILE = /(^|\/)\.env(\.(?!example$)[\w.-]+)?$|\.(pem|key|p12|pfx)$|(^|\/)id_(rsa|ed25519)$/;
@@ -43,7 +51,7 @@ export async function main() {
     const text = git(['show', `:${file}`]);
     if (text === null || text.includes('\u0000')) continue; // binary
     text.split('\n').forEach((line, i) => {
-      const what = RULES.find(([re]) => re.test(line))?.[1] || jwtRole(line) || namedKey(line);
+      const what = RULES.find(([re, , skip]) => re.test(line) && !(skip && skip(file, line)))?.[1] || jwtRole(line) || namedKey(line);
       if (what) problems.push(`${file}:${i + 1}: ${what}`);
     });
   }

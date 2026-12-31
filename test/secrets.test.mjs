@@ -74,3 +74,30 @@ test('secrets: a <name>_live_ / _secret_ / _prod_ key is caught; snake_case name
   assert.doesNotMatch(r.out, /7f3a9c2e5d1b4a8f/);
   repo.cleanup();
 });
+
+test('secrets: a test database URL in a CI workflow on localhost or a service container passes; elsewhere or remote it is refused', () => {
+  const repo = makeRepo({ commit: true });
+  const url = (host, pw = 'postgres') => ['postgres', '://postgres:', pw, '@', host].join(''); // built here: no URL with a password in the kit's files
+  repo.write('.github/workflows/ci.yml', [
+    `          DATABASE_URL: ${url('localhost:5432/app_test')}`,
+    `          TEST_DB: ${url('127.0.0.1:54322/postgres', 'test-password')}`,
+    `          SVC_DB: ${url('postgres:5432/app')}`,
+    `          V6_DB: ${url('[::1]:5432/app')}`,
+  ].join('\n') + '\n');
+  repo.write('.github/workflows/deploy.yml', `          LIVE: ${url('db.abcdefghij.supabase.co:5432/postgres', 'realLookingPw42')}\n          BOTH: ${url('localhost/x')} ${url('aws-0.pooler.supabase.com/y')}\n`);
+  repo.write('src/db.ts', `export const u = "${url('localhost:5432/app')}";\n`);
+  repo.write('ci/workflows/ci.yml', `x: ${url('localhost/app')}\n`);
+  repo.git('add', '-A');
+  const r = repo.kit(['secrets']);
+  assert.equal(r.rc, 1, r.out);
+  assert.doesNotMatch(r.stderr, /\.github\/workflows\/ci\.yml/, 'CI test databases are no secret');
+  assert.match(r.stderr, /\.github\/workflows\/deploy\.yml:1: database URL with a password/);
+  assert.match(r.stderr, /\.github\/workflows\/deploy\.yml:2: database URL with a password/, 'one remote URL on the line is enough');
+  assert.match(r.stderr, /src\/db\.ts:1: database URL with a password/, 'only workflow files');
+  assert.match(r.stderr, /ci\/workflows\/ci\.yml:1:/, 'only .github/workflows/');
+  assert.doesNotMatch(r.out, /realLookingPw42/);
+  repo.write('.github/workflows/deploy.yml', 'x: 1\n').write('src/db.ts', 'x\n').write('ci/workflows/ci.yml', 'x\n');
+  repo.git('add', '-A');
+  assert.equal(repo.kit(['secrets']).rc, 0, 'the CI workflow alone passes');
+  repo.cleanup();
+});
