@@ -39,13 +39,16 @@ test('db: local URLs only; a live host is refused before anything runs', () => {
 
 test('db status: says where database work runs (cloud: PGlite and a work branch; Mac: start local Supabase)', () => {
   const repo = makeRepo({ files: MIG });
-  const cloud = repo.kit(['db', 'status'], { env: { ...fakeSupabase().env, CLAUDE_CODE_REMOTE: 'true' } });
+  const local = env => ({ ...env, CI: '' }); // GitHub Actions sets CI=true: these cases are the cloud session and the Mac
+  const cloud = repo.kit(['db', 'status'], { env: local({ ...fakeSupabase().env, CLAUDE_CODE_REMOTE: 'true' }) });
   assert.equal(cloud.rc, 0, cloud.out);
   assert.match(cloud.stdout, /1 migration file/);
   assert.match(cloud.stdout, /db pglite.*work branch \(never main\)/s);
-  const mac = repo.kit(['db', 'status'], { env: fakeSupabase().env });
+  const mac = repo.kit(['db', 'status'], { env: local(fakeSupabase().env) });
   assert.match(mac.stdout, /not running: `supabase start`/);
-  const up = repo.kit(['db', 'status'], { env: fakeSupabase({ dbUrl: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' }).env });
+  const up = repo.kit(['db', 'status'], { env: local(fakeSupabase({ dbUrl: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' }).env) });
+  const ci = repo.kit(['db', 'status'], { env: { ...fakeSupabase().env, CI: 'true' } });
+  assert.match(ci.stdout, /CI: supabase start, then `db rehearse`/);
   assert.match(up.stdout, /local Supabase is running \(127\.0\.0\.1:54322\)/);
   repo.cleanup();
 });
