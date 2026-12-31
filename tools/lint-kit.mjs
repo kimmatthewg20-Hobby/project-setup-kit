@@ -8,6 +8,7 @@
 //   6. GUIDE.md's kit.json table matches kit.schema.json and defaults.json (tools/gen-guide.mjs)
 //   8. one source for numbers: the version (VERSION), a default (defaults.json) and an unlock or session-lock lifetime
 //      (hooks/unlock.mjs LIFE) are never retold elsewhere; a lifetime written in prose must equal LIFE; no test counts in docs
+//   9. rules/kit.md's Always / Ask first / Never block matches merge/settings.json and danger.mjs (tools/gen-policy.mjs)
 //   7. tools/kit.mjs and tools/migrate.mjs never read as a push or an unlock to v6.9's guard, which reads those scripts on the first update
 // Exit 0 = clean, 1 = findings, 2 = could not run.
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
@@ -15,6 +16,7 @@ import { join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { KIT, MANIFEST, manifestText } from './gen-manifest.mjs';
 import { GUIDE, guideText } from './gen-guide.mjs';
+import { RULES, rulesText } from './gen-policy.mjs';
 import { LIFE } from '../kit/.claude/hooks/unlock.mjs';
 
 const LINE_MAX = 300;
@@ -34,12 +36,13 @@ const CAPS = [
   [/^kit\/\.claude\/agents\/worker-deep\.md$/, K(0.6)],
   [/^kit\/\.claude\/agents\/doubter\.md$/, K(2)],
   [/^kit\/\.claude\/agents\//, K(1)],
-  [/^kit\/\.claude\/rules\/kit\.md$/, K(3)],
+  [/^kit\/\.claude\/rules\/kit-supabase\.md$/, K(3)], // + the migration path through CI (v7.5)
+  [/^kit\/\.claude\/rules\/kit\.md$/, K(4.75)], // + the generated Always / Ask first / Never policy (v7.5, Kim's pick)
   [/^kit\/\.claude\/rules\//, K(2.5)],
   [/^templates\/CLAUDE\.md$/, K(3)],
   [/^templates\/REVIEW\.md$/, K(2)],
   [/^templates\/health\.md$/, K(1.5)],
-  [/^kit\/\.claude\/kit\/GUIDE\.md$/, K(16)], // + section 11, build marks (Kim, Dec 29)
+  [/^kit\/\.claude\/kit\/GUIDE\.md$/, K(17.75)], // + section 11, build marks (Kim, Dec 29); the one gate and the migration path (v7.5)
   // Code: the sizes after the v7 trim plus about 5% (raise a cap only with a reason in the commit message).
   [/^kit\/\.claude\/hooks\/guard\.mjs$/, 46400], // v7.5: the one gate, cloud work branch, rm chains (4 checks removed)
   [/^kit\/\.claude\/hooks\//, 10200],
@@ -50,22 +53,22 @@ const CAPS = [
   [/^kit\/\.claude\/kit\/cmd\//, 13500],
   [/^kit\/\.claude\/kit\/(lib|stacks)\.mjs$/, 14000],
   [/^kit\/\.claude\/kit\/manifest\.json$/, 8000], // generated: grows by a line per kit file
-  [/^kit\/\.claude\/kit\/kit\.schema\.json$/, 6800],
-  [/^kit\/\.claude\/kit\/danger\.mjs$/, 7600], // v7.5: gate flags, GATED_TOOLS and the GitHub API entry // every key's description (the guide's table text) lives here; + marks (Dec 29)
-  [/^kit\/\.claude\/kit\//, 5200], // kit.mjs, danger.mjs, kit.schema.json, defaults.json
+  [/^kit\/\.claude\/kit\/kit\.schema\.json$/, 7000], // every key's description (the guide's table text) lives here; + marks (Dec 29), deploy (v7.5)
+  [/^kit\/\.claude\/kit\/danger\.mjs$/, 7600], // v7.5: gate flags, labels, GATED_GROUPS and the GitHub API entry
+  [/^kit\/\.claude\/kit\//, 5200], // kit.mjs, defaults.json
   [/^tools\/kit\.mjs$/, 19600], // v7.5: the settings entries the one gate dropped (REMOVED)
-  [/^tools\/migrate\.mjs$/, 12800], // V6_LINES (the v6 template's line hashes) and the CLAUDE.md migrations
-  [/^tools\/lint-kit\.mjs$/, 11800], // + rule 9 (the generated policy block) in v7.5 // rules 7 and 8 (v6.9's guard heuristic, one source for numbers)
+  [/^tools\/migrate\.mjs$/, 13400], // V6_LINES (the v6 template's line hashes) and the CLAUDE.md migrations (+ v7.5's production line)
+  [/^tools\/lint-kit\.mjs$/, 12300], // rules 7 and 8 (v6.9's guard heuristic, one source for numbers); rule 9 (the policy block, v7.5)
   [/^tools\/.*\.mjs$/, 9800],
   [/^kit\//, 35000],
-  [/^SKILL\.md$/, K(12.75)], // + the ownership question and the marks lines (Kim, Dec 29)
+  [/^SKILL\.md$/, K(13.5)], // + the ownership question and the marks lines (Kim, Dec 29); the database steps (v7.5)
   [/^README\.md$/, K(6)], // both install ways, Kim's one-time hands-free setup and the install and update flows (Kim, Dec 29)
   [/^INSTALL\.md$/, K(7)], // what an agent reads to install the kit, with the steps for Claude Code's sandbox
   [/^CHANGELOG\.md$/, K(5)], // the v7.0 entry is about 3 KB; older versions get one line each
   [/^test\//, 80000],
   [/./, 30000],
 ];
-const TOTAL_KIT_MAX = 366000; // everything copied into an app repo: measured size (Dec 22: 323.7 KB) + 5%, + 2 KB for v7.1's other-agent push block, + 18 KB for build marks (Kim, Dec 29), + 0.5 KB for the guard's sandbox --write rule. Spec aim 250 KB: not met, + 5.5 KB for v7.5's one gate (danger.mjs gate list, doctor check, guard)
+const TOTAL_KIT_MAX = 397000; // everything copied into an app repo: measured size (Dec 22: 323.7 KB) + 5%, + 2 KB for v7.1's other-agent push block, + 18 KB for build marks (Kim, Dec 29), + 0.5 KB for the guard's sandbox --write rule, + 36.5 KB for v7.5 (the one gate, the generated policy, db, health, decide, guard-stats, docs). Spec aim 250 KB: not met
 const AI_TRAILER = [/^\s*co-authored-by:.*(anthropic\.com|\bclaude\b)/i, /^\s*claude-session:/i, /^\s*(\S+\s+)?generated with \[?claude code/i, /^\s*https:\/\/claude\.ai\/code\/session_/i];
 
 // v6.9's guard (codeRisk) on a script it is asked to run: the reasons it would block it, [] when it would not.
@@ -155,6 +158,9 @@ function main() {
   }
   // 6. The guide's generated table.
   try { if (readFileSync(GUIDE, 'utf8') !== guideText()) findings.push('kit/.claude/kit/GUIDE.md: kit.json table out of date (run node tools/gen-manifest.mjs)'); }
+  catch (e) { findings.push(String(e.message || e)); }
+  // 9. The policy block in rules/kit.md says what settings.json and danger.mjs enforce.
+  try { if (readFileSync(RULES, 'utf8') !== rulesText()) findings.push('kit/.claude/rules/kit.md: policy block out of date (run node tools/gen-manifest.mjs)'); }
   catch (e) { findings.push(String(e.message || e)); }
   if (kitBytes > TOTAL_KIT_MAX) findings.push(`kit/: ${kitBytes} bytes in all, over ${TOTAL_KIT_MAX}`);
 

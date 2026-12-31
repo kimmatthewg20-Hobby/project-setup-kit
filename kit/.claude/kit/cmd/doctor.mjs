@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { GATED_TOOLS, GATED_MATCHER } from '../danger.mjs';
 import { parseArgs, readJson, readText, git, config, cmpVersion, GIT_HOOKS, GITIGNORE_BLOCK } from '../lib.mjs';
 
-const CLAUDE_MIN = '2.1.300'; // first Claude Code with worktree.baseRef and the ask rules the kit relies on
+const CLAUDE_MIN = '2.1.300'; // first Claude Code with worktree.baseRef and the rules the kit relies on (onFailure: 2.1.295)
 const NODE_MIN = 20; // the oldest Node the kit CI tests (Node 18 is past its end of life)
 const LEGACY_KEYS = /^\.claude\/kit\.json (usageGuard|untilDone|review|mutation\.off|budget\.(normalAt|smallAt|smallBatch|stopAt5h|weeklyNetAt|freshMinutes)\w*)\b/; // update migrates
 const OLD_KIT = ['.claude/hooks/guard.js', 'scripts/push-gate.mjs', 'scripts/quality-ratchet.mjs', '.claude/tools/test-hooks.mjs', '.claude/tools/apply-models.mjs'];
@@ -158,6 +158,7 @@ export async function main(argv) {
     if (loose.length) gaps.push(`actions not pinned by commit (${loose.slice(0, 3).join(', ')}${loose.length > 3 ? ', ...' : ''})`);
     if (!/gitleaks/.test(all)) gaps.push('no history secret scan');
     if (dataStack && !/kit\.mjs data\b/.test(all)) gaps.push('no data check');
+    if (existsSync('supabase/migrations') && !/kit\.mjs db rehearse\b/.test(all)) gaps.push('no migration rehearsal and apply jobs (db-rehearsal, db-apply)');
     gaps.length ? fix(`CI: ${gaps.join('; ')}`, `/project-setup update (refreshes CI from ${KIT || 'the kit'}/merge/ci.yml, keeps your own jobs)`)
       : pass(`CI: actions pinned by commit, history secret scan${dataStack ? ', data check' : ''}`);
   }

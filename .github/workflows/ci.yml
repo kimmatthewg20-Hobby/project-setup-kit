@@ -51,6 +51,11 @@ jobs:
         run: node --test test/*.test.mjs # the shell expands it: Node 20's --test takes no glob
       - name: Guard cases (hooks and push gate)
         run: node test/guard-suite.mjs
+      - name: db pglite on the real PGlite (Supabase stubs and a typical migration; no Docker)
+        if: matrix.node == 22
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pglite" --no-audit --no-fund @electric-sql/pglite@0.6.4
+          KIT_PGLITE="$RUNNER_TEMP/pglite" node --test test/db.test.mjs
       - name: The kit under Anthropic's sandbox runtime, which Claude Code's sandbox is built on (Linux)
         if: runner.os == 'Linux' && matrix.node == 22 # srt needs Node 22.12+
         run: |
@@ -64,3 +69,43 @@ jobs:
       - name: Benchmark self-test (offline; no model calls)
         if: matrix.node == 22 # the seed app needs Node 22 (its engines field)
         run: npm ci --prefix bench/seed --no-audit --no-fund && node bench/selftest.mjs
+  supabase:
+    # kit db rehearse on a real local Supabase, as the app CI's db-rehearsal job runs it: reset, restore a dump, a pending migration, pgTAP.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: latest
+      - name: Rehearse on a fresh stack, then on a backup with a migration it lacks
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/app" && mkdir -p "$app" && cd "$app" && git init -q -b main
+          git config user.name "Kim Test" && git config user.email "1+kim@users.noreply.github.com"
+          echo '{"name":"app"}' > package.json
+          node "$GITHUB_WORKSPACE/tools/kit.mjs" install . --no-sandbox
+          supabase init --force
+          mkdir -p supabase/migrations supabase/tests
+          printf '%s\n' "create table public.notes (id bigint generated always as identity primary key, owner uuid default auth.uid(), body text);" \
+            "alter table public.notes enable row level security;" \
+            "create policy \"own notes\" on public.notes for select to authenticated using ((select auth.uid()) = owner);" > supabase/migrations/20260101000000_notes.sql
+          printf '%s\n' "begin; select plan(1); select has_table('public', 'notes', 'notes exists'); select * from finish(); rollback;" > supabase/tests/notes.test.sql
+          supabase start -x studio,imgproxy,edge-runtime,logflare,vector
+          node .claude/kit/kit.mjs db status
+          node .claude/kit/kit.mjs db rehearse
+          db=$(supabase status -o env | sed -n 's/^DB_URL="\(.*\)"$/\1/p')
+          psql "$db" -c "insert into public.notes (body) values ('kept')"
+          container=$(docker ps --format '{{.Names}}' | grep '^supabase_db_')
+          docker exec "$container" pg_dump -U postgres --clean --if-exists --no-owner --no-privileges --schema=public --schema=supabase_migrations postgres > "$RUNNER_TEMP/backup.sql"
+          echo "alter table public.notes add column tag text;" > supabase/migrations/20260102000000_tag.sql
+          node .claude/kit/kit.mjs db rehearse --restore "$RUNNER_TEMP/backup.sql"
+          test "$(psql "$db" -Atc "select body from public.notes")" = kept
+          test "$(psql "$db" -Atc "select count(*) from information_schema.columns where table_name = 'notes' and column_name = 'tag'")" = 1
+          test "$(psql "$db" -Atc "select has_schema_privilege('authenticated', 'public', 'USAGE') and has_table_privilege('authenticated', 'public.notes', 'SELECT')")" = t

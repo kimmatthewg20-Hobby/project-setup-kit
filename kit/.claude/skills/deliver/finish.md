@@ -13,7 +13,7 @@
    Each 🔴 Important (or group in one area): a fix round on its worker, `JOB: review fixes for <feature>`, findings verbatim, red test as `Verify file`. Rerun it, touched checks, `check --fast`; commit `review: <tags> (<feature>)`.
    At most `loops.reviewRounds`; still open: High Debt + Needs Kim.
 3. **Debt list** (`.claude/memory/health.md`): worker `Shortcuts:`, unfixed MINORs, Nits, Pre-existing (what, where, High/Med/Low). Mark paid-off items done.
-4. **Codemap** (3+ tickets): `Explore` reads `git diff --stat <start>..HEAD` and the changed files: a line per new or changed module (what, where, entry). Merge into `.claude/memory/codemap.md` (<150 lines).
+4. **Codemap** (3+ tickets): `Explore` reads `git diff --stat <start>..HEAD` and the changed files: a line per new or changed module. Merge into `.claude/memory/codemap.md` (<150 lines).
 5. **Learned checks.** A repeat (same tag twice in `.claude/memory/runs.log`, one `Cause tag` on 2+ tickets, a check failing the same way twice, Kim correcting it twice): fix it highest first: types, lint rule, test, last a learned check:
    `node .claude/kit/kit.mjs learned --add '{"id":"<tag>","why":"<what went wrong twice>","files":["<glob>"],"pattern":"<regex>","message":"<the fix>"}'` (old hits: fix them or add `--grandfather`).
    `check --fast` green; commit `chore: learned check <tag>`; add a CLAUDE.md `## Learned rules` line naming it. A ticket type moved to `worker-deep` in over half of 4+ tickets: add `Start <type> tickets on worker-deep.`
@@ -25,7 +25,7 @@
 
 1. **Result**: `Built: <what>, <n> tickets, all checks green.` or `Stopped: <ticket or slice> blocked (<reason>); <not built>.`
 2. Per ticket: id, title, worker (→ worker-deep), rounds, mutation before → after, doubt findings, commit or `blocked: <reason verbatim>`. Review line: level, Important fixed/left, Nits, Pre-existing.
-3. **CHECK THESE CHOICES:** each `RISKY` pick (`<question> → <pick> (why safe; change in <spec> #<n>)`), then bars lowered: `Floor-exception`s, UNVERIFIED items, mutants left, new packages (`node .claude/kit/kit.mjs deps --list`), new learned checks.
+3. **CHECK THESE CHOICES:** each `RISKY` pick (`<question> → <pick> (why safe; change in <spec> #<n>)`), `decide --list`, then bars lowered: `Floor-exception`s, UNVERIFIED items, mutants left, new packages (`node .claude/kit/kit.mjs deps --list`), new learned checks.
 4. **Needs Kim:** blocked tickets, failed packages, tasks only Kim can do, open findings, every `problems.md` line, then the top High Debt item as next ticket.
 5. **Undo:** `git reset --hard <undo tag, or the start commit>` (Kim runs it).
 6. **TEST IT YOURSELF:** only what a machine cannot judge (looks, reads, feels fast), as checkboxes; one line on what machines verified.

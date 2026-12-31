@@ -117,3 +117,101 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+  # Database (Supabase repos; delete the db-* jobs otherwise). Live schema changes ship only through these jobs: Claude writes
+  # migration files and tests them on local Supabase; every push rehearses them on a fresh Supabase (nothing live); a push to
+  # main takes a backup, then applies them. Secrets: SUPABASE_DB_URL (session pooler URL, for db-apply), and optional
+  # BACKUP_AGE_KEY (to rehearse on the newest nightly backup in the release BACKUP_TAG) and AGE_PUBLIC_KEY (to encrypt the backup).
+  db-rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: latest
+      - name: Fresh local Supabase (Docker on the runner)
+        run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector
+      - name: Newest nightly backup, decrypted (skipped without the BACKUP_AGE_KEY secret)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BACKUP_AGE_KEY: ${{ secrets.BACKUP_AGE_KEY }}
+          BACKUP_TAG: db-backups # the release your backup job uploads to; its asset must be one database dump (.sql, .sql.gz or pg_dump -Fc), age-encrypted
+        run: |
+          set -euo pipefail
+          if [ -z "$BACKUP_AGE_KEY" ]; then echo "No BACKUP_AGE_KEY secret: rehearsing the migrations on a fresh database."; exit 0; fi
+          curl -sSfL -o age.tgz https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz
+          echo "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  age.tgz" | sha256sum -c -
+          tar xzf age.tgz age/age
+          asset=$(gh release view "$BACKUP_TAG" --json assets --jq '[.assets[] | select(.name | endswith(".age"))] | sort_by(.createdAt) | last | .name')
+          gh release download "$BACKUP_TAG" --pattern "$asset" --dir "$RUNNER_TEMP"
+          (umask 077 && printf '%s\n' "$BACKUP_AGE_KEY" > "$RUNNER_TEMP/key.txt")
+          ./age/age -d -i "$RUNNER_TEMP/key.txt" -o "$RUNNER_TEMP/${asset%.age}" "$RUNNER_TEMP/$asset"
+          rm -f "$RUNNER_TEMP/key.txt" "$RUNNER_TEMP/$asset"
+          echo "BACKUP_FILE=$RUNNER_TEMP/${asset%.age}" >> "$GITHUB_ENV"
+      - name: Rehearse (restore, pending migrations, database tests; nothing live)
+        run: node .claude/kit/kit.mjs db rehearse ${BACKUP_FILE:+--restore "$BACKUP_FILE"}
+  db-apply:
+    needs: [kit, secrets, node, db-rehearsal] # keep in step with the jobs this repo keeps
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: db-apply
+      cancel-in-progress: false # never cut a migration off halfway
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: latest
+      - name: Backup first (schema and data of the live database; encrypted when AGE_PUBLIC_KEY is set; kept 7 days)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          AGE_PUBLIC_KEY: ${{ secrets.AGE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_DB_URL" || { echo "::error::No SUPABASE_DB_URL secret: nothing applied"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/backup"
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f "$RUNNER_TEMP/backup/schema.sql"
+          supabase db dump --db-url "$SUPABASE_DB_URL" --data-only -f "$RUNNER_TEMP/backup/data.sql"
+          tar czf "$RUNNER_TEMP/pre-migration.tgz" -C "$RUNNER_TEMP/backup" .
+          rm -rf "$RUNNER_TEMP/backup"
+          if [ -n "$AGE_PUBLIC_KEY" ]; then
+            curl -sSfL -o age.tgz https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz
+            echo "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  age.tgz" | sha256sum -c -
+            tar xzf age.tgz age/age
+            ./age/age -r "$AGE_PUBLIC_KEY" -o "$RUNNER_TEMP/pre-migration.tgz.age" "$RUNNER_TEMP/pre-migration.tgz" && rm "$RUNNER_TEMP/pre-migration.tgz"
+          else echo "::warning::No AGE_PUBLIC_KEY secret: the backup artifact is not encrypted (it holds the live data)"; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pre-migration-backup-${{ github.sha }}
+          path: ${{ runner.temp }}/pre-migration.tgz*
+          retention-days: 7
+          if-no-files-found: error
+      - name: Apply the pending migrations to the live database
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: supabase db push --db-url "$SUPABASE_DB_URL" --yes
+  # After a deploy: the live app answers with the new build, or the rollback runs. Set deploy.healthUrl in .claude/kit.json
+  # (or pass the URL). --sha needs the health page to show the commit; drop it if yours does not. Delete the job without a deploy.
+  deploy-health:
+    needs: [db-apply] # or your deploy job
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: The new build answers
+        run: node .claude/kit/kit.mjs health --sha "$GITHUB_SHA" --timeout 600
+      - name: Roll back (fit to the host; its token is a repo secret)
+        if: failure()
+        run: |
+          echo "::error::The new deploy did not answer: rolling back"
+          # Vercel:             npx vercel@<pinned version> rollback --yes --token "$VERCEL_TOKEN"
+          # Cloudflare Workers: npx wrangler@<pinned version> rollback --message "health check failed"
+          exit 1

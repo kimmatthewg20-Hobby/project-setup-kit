@@ -111,6 +111,12 @@
         "ai": { "description": "AI bots asked to stay out: train (training only), all (search too), off.", "enum": ["train", "all", "off"] },
         "out": { "description": "Build folders marks stamp writes into (default: dist, build, out, .next/static).", "type": "array", "items": { "type": "string" } }
       }
+    },
+    "deploy": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "healthUrl": { "description": "The live app's health address: CI checks it after each deploy (`health`) and rolls back when it fails.", "type": "string", "pattern": "^https?://" }
+      }
     }
   }
 }

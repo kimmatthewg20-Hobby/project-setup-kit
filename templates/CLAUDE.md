@@ -11,7 +11,7 @@ GLOSSARY.md holds the domain words: use them exactly in code, tests and UI. Deci
 <!-- Or list the 3-10 words an agent gets wrong, e.g. "beneficiary, never client". -->
 
 ## Never touch
-- Production data and services: dev or local database only. Kim applies production migrations.
+- Production data and services: local database only; schema changes are migration files that CI applies after Kim's "I authorize". Always / Ask first / Never: `.claude/rules/kit.md`.
 <!-- Files, folders and settings no agent may change, e.g. "src/legacy/ (frozen)", "the payroll formula in src/pay/rates.ts". -->
 
 ## Learned rules

@@ -19,5 +19,6 @@
     "allowNames": [],
     "prodHosts": []
   },
-  "marks": { "ai": "train", "out": [] }
+  "marks": { "ai": "train", "out": [] },
+  "deploy": {}
 }

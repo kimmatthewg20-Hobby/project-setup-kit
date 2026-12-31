@@ -1,7 +1,7 @@
 # project-setup kit
 
 A Claude Code kit for one person's app repos, any stack (TypeScript, Rust, Python, Go). `/project-setup` copies it into a repo: hooks that guard every command, skills for the whole flow
-(`/feature` grill to committed code, `/fix`, `/deliver`, `/report`), checks on every commit and push, Kim as the only git author, no pull requests, pushes only on "I authorize".
+(`/feature` grill to committed code, `/fix`, `/deliver`, `/report`), checks on every commit and push, Kim as the only git author, no pull requests, pushes and live changes only on "I authorize", database migrations live only through CI.
 Everything goes into the repo and is committed, so the Mac, Windows and cloud sessions share it.
 
 What it does day to day: `kit/.claude/kit/GUIDE.md` (in every set-up repo: `.claude/kit/GUIDE.md`).

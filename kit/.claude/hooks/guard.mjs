@@ -232,7 +232,7 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
     if (UNLOCK_PATH.test(code) || /hooks[\\/]+unlock(\.m?js)?\b|['"`]\.\/unlock\.m?js['"`]/.test(code)) no('unlock-key', `${where} touches ${keyMsg}`);
     if (/\bCLAUDECODE\b/.test(code)) no('claudecode', `${where} reads or changes CLAUDECODE (the git hooks use it to know a command came from Claude).`);
     if (/\bgit\b/.test(code) && /\bgit\b[\s\S]{0,120}?\bpush\b|['"`]push['"`]/.test(code))
-      no('git-push-form', `${where} runs git push. Push with a plain \`git push\` command after Kim's "I authorize", so his approval click shows it.`);
+      no('git-push-form', `${where} runs git push. Push with a plain \`git push\` command after Kim's "I authorize", so what runs is what he approved.`);
     if (canEdit || !WRITES.test(code)) return;
     const joined = code.replace(/['"`]\s*(?:,|\+)\s*['"`]/g, '/'); // path.join('.claude', 'state') -> '.claude/state'
     const glued = code.replace(/['"`]\s*\+\s*['"`]/g, '').replace(/['"`]\s*,\s*['"`]/g, '/'); // ['.cla'+'ude','hooks'] too

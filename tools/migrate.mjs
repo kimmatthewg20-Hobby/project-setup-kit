@@ -34,6 +34,8 @@ export const rewriteScripts = text => text
 import { createHash } from 'node:crypto';
 
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+// templates/CLAUDE.md's production line since v7.5 (a test keeps the two equal).
+export const NEW_PRODUCTION_LINE = '- Production data and services: local database only; schema changes are migration files that CI applies after Kim\'s "I authorize". Always / Ask first / Never: `.claude/rules/kit.md`.';
 
 // Remove the YAML list item (a CI step) that holds line i: from its `- ` line to the next item or a shallower line.
 function dropStep(lines, i) {
@@ -97,6 +99,13 @@ export const MIGRATIONS = [
       delete cfg.review; moves.push('review.per');
     }
     if (moves.length) io.say('MIGRATED', `.claude/kit.json ${moves.join(', ')} -> stages`);
+  } },
+
+  { id: 'claude-md-production-line', run(io) { // v7.5: production migrations go through CI; the template's old line, word for word only
+    const old = '- Production data and services: dev or local database only. Kim applies production migrations.';
+    if (!io.exists('CLAUDE.md') || !io.read('CLAUDE.md').split('\n').includes(old)) return;
+    io.write('CLAUDE.md', io.read('CLAUDE.md').split('\n').map(l => (l === old ? NEW_PRODUCTION_LINE : l)).join('\n'));
+    io.say('MIGRATED', 'CLAUDE.md: the production line now says CI applies migrations (your other text kept)');
   } },
 
   { id: 'ci-and-package-scripts', legacy: true, run(io) { // CI and package.json call the v6 scripts: point them at the CLI, drop the ratchet

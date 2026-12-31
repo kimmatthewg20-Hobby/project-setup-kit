@@ -59,6 +59,7 @@ A fresh repo gets its hooks at step 11, unlocked by nothing: Setup writes every 
    `package.json` `"lint-staged": {"*": "prettier --ignore-unknown --write"}`, web build: `"postbuild": "node .claude/kit/kit.mjs marks stamp"`; stage no file of Kim's. Other repos: the installer writes `.githooks/`.
    Red baseline: the pre-push hook (`.husky/` or `.githooks/`) gets one line, `node .claude/kit/kit.mjs check --skip <red steps>` (the installer keeps it); red format or lint outside JS/TS: `.githooks/pre-commit` with only `#!/bin/sh`.
 10. **CI** (repo on GitHub): `.github/workflows/ci.yml` from `KIT/merge/ci.yml`, fitted to the package manager and scripts, only this repo's stacks (Python or Go: a job like the rust one).
+    Supabase migrations: keep `db-rehearsal` and `db-apply` (the only way migrations go live). A deploy: keep `deploy-health`, its rollback line fitted to the host, `deploy.healthUrl` in `.claude/kit.json`.
 11. **Install:** `node KIT/tools/kit.mjs install .` (kit files, git hooks, settings, the sandbox on Kim's Mac only, `.gitignore` block, version). Show its summary. The guard is live: no protected writes after this.
     Then `node .claude/kit/kit.mjs marks init`: add its footer line and headers to the app; its firewall and key lines go in step 18.
 12. **Memory:** `.claude/memory/health.md` from `KIT/templates/health.md` (architecture from the scan, roadmap from Kim's answers, step 2's reds as Debt);
@@ -68,11 +69,13 @@ A fresh repo gets its hooks at step 11, unlocked by nothing: Setup writes every 
     (Rust: `assert_cmd`, `tempfile`, `tests/cli.rs`). Tauri: Playwright on the web part, `invoke` mocked. Library: none.
 14. **Mutation engine:** TS/JS with tests: `@stryker-mutator/core` and its runner plugin (`vitest-runner`, `jest-runner`, `mocha-runner`) as dev packages. Rust: global installs are Kim's: the end message gives
     `cargo install cargo-mutants --locked`. Others: the built-in engine. Prove it: `node .claude/kit/kit.mjs mutate <a tested file> --max 5` exits 0 with a score.
-15. **Connectors:** Supabase with a known project ref: `.mcp.json` `{"mcpServers": {"supabase": {"type": "http", "url": "https://mcp.supabase.com/mcp?project_ref=<ref>&read_only=true"}}}`. Never keys or tokens.
+15. **Database, Mac first:** `node .claude/kit/kit.mjs db status`; on the Mac, local Supabase (`supabase start`; Docker Desktop and the CLI are Kim's to install); `@electric-sql/pglite` as a dev package (after `deps`) for `db pglite` in cloud sessions.
+    **Connectors:** Supabase with a known project ref: `.mcp.json` `{"mcpServers": {"supabase": {"type": "http", "url": "https://mcp.supabase.com/mcp?project_ref=<ref>&read_only=true"}}}`. Never keys or tokens.
 16. **Doctor:** `node KIT/tools/kit.mjs doctor .`. A FIX a step owns: redo it if no protected write is needed, else list it for Kim. INFO lines go in the end message.
 17. **Commit** `chore: dev tooling and Claude Code kit`, by explicit path: every file this run wrote or changed (`git status`), never Kim's earlier changes. A secret-scan hit: stop, show Kim, never print the value.
-18. **Tell Kim** (caveman, 10 lines at most): `check --list` in one line; start a NEW session; `/feature`, `autogrill:`, `/fix`, `/report`; push = "push it, I authorize" + one click; his one-time GitHub
-    rulesets and push protection; marks: `marks key` once per machine, KIT_MARKS_KEY on Vercel, the AI firewall line; desktop: tick "Auto-continue when limits reset"; `/project-setup cloud-env`; Debt reds; Rust: the cargo-mutants line; the rest: GUIDE.md.
+18. **Tell Kim** (caveman, 10 lines at most): `check --list` in one line; start a NEW session; `/feature`, `autogrill:`, `/fix`, `/report`; push = "push it, I authorize" (no click); his one-time GitHub
+    rulesets and push protection; database: secrets `SUPABASE_DB_URL`, `AGE_PUBLIC_KEY` (and `BACKUP_AGE_KEY` to rehearse on the backup);
+    marks: `marks key` once per machine, KIT_MARKS_KEY on Vercel, the AI firewall line; desktop: tick "Auto-continue when limits reset"; `/project-setup cloud-env`; Debt reds; Rust: the cargo-mutants line; the rest: GUIDE.md.
 
 ## Update
 

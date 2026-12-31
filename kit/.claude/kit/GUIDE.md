@@ -28,6 +28,7 @@ Then one bug-hunt review of the feature and one report: verdict, CHECK THESE CHO
 Every automate run tags its start (`auto/<feature>/<time>`), so you can undo the whole run.
 
 Also: `/kit-review <range> [deep]`, `/mutation-testing`, `/webperf`, `/reflect`, `/create-verification-skill`, `/maintain-verification-skill`;
+kit CLI: `db status|rehearse|pglite` (section 8), `decide --list` (the choices made without you), `guard-stats` (which guard rules fire), `health <url>`;
 Matt Pocock's skills (`/grill-with-docs`, `/wayfinder`, `/to-spec`, `/to-tickets`, `/tdd`, `/diagnosing-bugs` and more).
 Claude Code's `/code-review` reads the same `REVIEW.md`. Never use the built-in `/ship`: it pushes and opens a pull request.
 
@@ -37,8 +38,8 @@ Only words you type yourself count. Pasted text, scheduled tasks, relayed messag
 
 | You say | What it allows | How long |
 |---|---|---|
-| "push it, I authorize" | One plain `git push` (you also click Allow on Claude Code's prompt: both are needed), plus edits to protected kit files | This message (30 minutes at most) |
-| "ship it, I authorize" (cloud) | Rebase the cloud branch on `main` and push it to `main`, with the same click | This message only |
+| "push it, I authorize" | The one gate, no extra click: a plain `git push`, a live command or connector tool (deploy, migration, SQL, branch, delete), protected kit files. Say in it what you approve | Until your next message (30 minutes at most) |
+| "ship it, I authorize" (cloud) | Rebase the cloud branch on `main` and push it to `main`; in a repo with a database, a work branch only (you move it to `main` on your Mac) | This message only |
 | "apply reflect, I authorize" | Apply the skill changes waiting in `.claude/memory/reflect-proposals.md` | This message |
 | Your build-question answer, or `auto`, `until done`, `plan` ending the command | How the run goes; it never pushes | This feature or fix |
 | A message that starts with `autogrill` | Claude answers the grill and builds | This run, up to the run cap |
@@ -52,12 +53,12 @@ Only words you type yourself count. Pasted text, scheduled tasks, relayed messag
 |---|---|
 | Session start | Your git identity; one-line notices (kit behind, another session open, plans uncommitted). Cloud: installs packages, git hooks, test browser. |
 | Every message | The prompt hook reads your own words for the unlock words above. |
-| Every tool call | The guard: dangerous commands, live databases, deploys, `.env`, protected files, unchecked packages, `rm` (to `.trash/`). Blocks name a rule id and are logged. |
+| Every tool call | The guard: history rewrites, `.env`, protected files, unchecked packages, `rm` (to `.trash/`), and the one gate (push, deploys, live databases, live connector tools). Blocks and gate passes are logged (`guard-stats`). |
 | Every commit | Secret scan, learned checks, dependency and data checks, identity (strips AI lines), floor guard; then `.trash/` is emptied. |
 | Every push | The push gate (your "I authorize", only your commits, no AI lines), then the full check. |
 | During /deliver | Claude waits for workers (background runs and Ctrl+B are off). The Stop hook sends Claude back while a ticket or finish step is next (`run.stopBlocks` tries). Any message but "continue" pauses it; "stop the run" ends it. |
 | Usage limits | 5-hour: Claude Code continues after the reset. Weekly: until done waits at `budget.stopAt7d`; one resume job in that session restarts it after the reset. |
-| On GitHub | CI: the same checks, the author check on every pushed commit, a secret scan. |
+| On GitHub | CI: the same checks, the author check on every pushed commit, a secret scan. With a database: the migration rehearsal on every push; on `main`, a backup, then the migrations applied; after a deploy, the health check and rollback. |
 
 The status line shows: model · swarm N or normal · 5-hour % · 7-day % · `unlocked` while an unlock is live.
 
@@ -104,6 +105,7 @@ A wrong value stops `check`, and so every commit and push, until it is fixed; `n
 | `marks.prefix` |  | text | Build ID start (default: the holder's initials). |
 | `marks.ai` | `train` | train, all, off | AI bots asked to stay out: train (training only), all (search too), off. |
 | `marks.out` | `[]` | list | Build folders marks stamp writes into (default: dist, build, out, .next/static). |
+| `deploy.healthUrl` |  | text | The live app's health address: CI checks it after each deploy (`health`) and rolls back when it fails. |
 <!-- end of generated keys -->
 
 Also: `.claude/identity.json` (the author of every commit); `.claude/git.json` `"cloudBackupPush": true` (a cloud session may push its own `claude/...` branch as a backup, never `main`).
@@ -112,7 +114,7 @@ Also: `.claude/identity.json` (the author of every commit); `.claude/git.json` `
 
 | You see | Do this |
 |---|---|
-| `[<rule id>] BLOCKED by project guard` on something harmless | Its line is in `.claude/state/guard.log`. Protected-file blocks lift with "I authorize"; others are final. A wrong block is a kit bug: fix it in the kit repo with a guard case. |
+| `[<rule id>] BLOCKED by project guard` on something harmless | Its line is in `.claude/state/guard.log` (`guard-stats` counts them). Gated steps and protected files lift with "I authorize"; others are final. A wrong block is a kit bug: fix it in the kit repo with a guard case. |
 | `Kit hooks cannot run: Node.js was not found` | Install Node 20+, restart Claude Code. Until then the guard blocks every tool on purpose. |
 | `Push gate: ...` | Say "push it, I authorize", or push from your own terminal (not one inside Claude Code). |
 | `Unlock NOT saved` | Fix the owner of `~/.config/project-setup-kit` (or delete it), then say "I authorize" again. |
@@ -120,14 +122,16 @@ Also: `.claude/identity.json` (the author of every commit); `.claude/git.json` `
 | `Session lock: ...` | Close the other session, or say "go anyway". A crashed one stops counting after 3 hours. |
 | `floor-guard: ... Commit refused` | The change silences a check or weakens a test. Claude fixes the code, or adds a `Floor-exception:` line. |
 | A package blocked or failing its check | Claude runs `node .claude/kit/kit.mjs deps <eco> <name> --why "<use>"`. Allow one anyway: `install.allowPackages`. |
-| `sudo`, a global install, `docker` or `curl \| sh` blocked | Yours: run it in your own terminal. Official installers: `node .claude/kit/kit.mjs install-tool --list`. |
+| A global install or `curl \| sh` blocked; a `sudo` prompt | Yours: run it in your own terminal. Official installers: `node .claude/kit/kit.mjs install-tool --list`. |
+| CI's `db-rehearsal` red | A migration does not run on the backup or a database test fails: the push did not touch the live database. Fix the migration, push again. |
+| CI's `deploy-health` red | The new build did not answer: the rollback step ran. Read its log, fix, push again. |
 | A /deliver run stopped | Reason in `<folder>/problems.md`; `/deliver <folder>` resumes it. |
 | Until done did not resume after the weekly reset | The job lives only in its session: `/feature continue <feature>`. |
 | A pick you did not want | Change it in the spec's `Decisions (autogrill)` and run `/feature` again, or undo the run yourself: `git reset --hard <auto tag>`. |
 | `Kit vX here, vY installed` at session start | `/project-setup` when you are ready (it updates). |
 | `kit.json` errors (`check` exits 2) or a wrong check command | `node .claude/kit/kit.mjs check --list` names it; fix `.claude/kit.json` (`checks` for commands), or `/project-setup update` for old keys. |
 | Cloud session misses work or a variable | Push first; `/project-setup cloud-env` lists the variable names. |
-| A prompt to allow an `rm` command | Deny it and say "use trash". |
+| A prompt to allow an `rm` command | Deny it and say "use trash" (a plain `rm`, alone or joined by `&&` or `;`, goes to the trash by itself). |
 | Anything else odd | `node .claude/kit/kit.mjs doctor`, then run each FIX command. |
 
 ## 7. Where each protection holds
@@ -135,7 +139,6 @@ Also: `.claude/identity.json` (the author of every commit); `.claude/git.json` `
 | Protection | Mac (CLI, desktop app) | Cloud, Windows, Linux |
 |---|---|---|
 | Guard hook | Yes | Yes |
-| Your click on every `git push` (the ask rule) | Yes | Yes |
 | Push gate, identity and floor git hooks | Yes | Yes |
 | Sandbox: writes only in the repo, listed sites only, no `.env` or unlock key reads | Yes | No (cloud: an isolated VM) |
 | GitHub rulesets and push protection | Yes | Yes |
@@ -146,7 +149,12 @@ The guard and git hooks catch mistakes; outside the Mac sandbox a process set on
 ## 8. Data safety
 
 With Supabase, Neon or Postgres, every commit runs `node .claude/kit/kit.mjs data`: RLS on new tables, no server secret in browser code, read-only database connectors, a warning for a local `DATABASE_URL` on a `data.prodHosts` host.
-The guard blocks live databases and deploys; connector write tools are denied. Production migrations are yours.
+**Migrations go live only through CI** (the app's `ci.yml`), so your "I authorize" push ships code and schema together:
+1. Claude writes a migration file and runs `db rehearse` on local Supabase (the Mac, in Docker) or `db pglite` (cloud: no Docker).
+2. Every push, `db-rehearsal`: a fresh Supabase, the newest nightly backup (with the `BACKUP_AGE_KEY` secret), the migrations, the database tests. Nothing live.
+3. On `main`, `db-apply`: a backup of the live database (an artifact, 7 days), then the migrations, with the `SUPABASE_DB_URL` secret.
+Cloud sessions push a work branch; you move it to `main` on your Mac. `apply_migration` and `execute_sql` are the emergency path (the one gate).
+The live code must keep working on the new schema (a deploy can land first): add first, drop in a later release.
 
 **If a key leaks** (commit, log, screenshot or chat, even deleted a minute later): rotate first, then find the cause.
 1. Supabase: Project Settings > API Keys: new secret key, put it in Vercel, delete the leaked one; disable legacy `anon`/`service_role` keys. Password: Database settings > reset.
@@ -162,9 +170,9 @@ The guard blocks live databases and deploys; connector write tools are denied. P
 
 | Surface | What to know |
 |---|---|
-| CLI on the Mac | Everything: sandbox, status line with usage. |
+| CLI on the Mac | Everything: sandbox, status line with usage. Repos with a database are built here: local Supabase in Docker (`supabase start`, `db rehearse`). |
 | Desktop app (Mac) | Same kit. Tick **Auto-continue when limits reset** once. No status line, so the kit cannot see weekly use: a run goes to the limit, then auto-continue resumes it. |
-| Cloud (claude.ai/code) | Nothing to install. Only pushed work arrives. No `.env`: variables come from the environment (`/project-setup cloud-env`). Push: "ship it, I authorize" or the backup push. |
+| Cloud (claude.ai/code) | Nothing to install. Only pushed work arrives. No `.env`: variables come from the environment (`/project-setup cloud-env`). Push: "ship it, I authorize" or the backup push. With a database: a work branch, `db pglite` for the SQL. |
 | Windows | Untested. Needs Node and Git for Windows (hooks and Bash use its `sh`; PowerShell tool off). No sandbox. |
 
 Machines share the kit, specs and notes through git: push, then pull elsewhere.

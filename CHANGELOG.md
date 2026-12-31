@@ -1,27 +1,30 @@
 # Changelog
 
-## v7.4
+## v7.5
 
-The kit installs and updates inside Claude Code's sandbox, where v7.2 stopped on Kim's Mac.
+One gate instead of a wall and a click, migrations through CI, a lighter guard. Judged against the six standards.
 
-**Why it stopped**
-- Claude Code's sandbox locks most of `~/.claude` (the kit folder) and a repo's `.claude` hooks, skills and settings; `allowWrite` cannot open them.
-- The kit's own Mac settings turn retries outside the sandbox off, and `git -C <KIT> ...` stays sandboxed even when excluded, so the old exclusions never applied.
+**The one gate (usability, automation)**
+- Kim's own typed "I authorize" lets a plain `git push`, a live command (deploys, live databases, publish, docker) or a live connector tool (SQL, migrations, deploys, branches, deletes) run with no extra click, until his next message.
+- Without it they are blocked. Every pass is logged as `allow:<id>`.
+- They left the native ask and deny lists (a hook's allow never lifts those); the guard's matcher routes them. `update` drops the old push ask rule and the moved denies.
+- Still denied after "I authorize": money, credentials, secrets, DNS, protection bypass, project deletes, GitHub repo writes (connector, `gh`, the API by curl), `rustup run`.
 
-**Automation and usability**
-- `kit.mjs move --tag vX.Y --commit <sha>` (install line) and `kit.mjs move --signed` (hands-free) move KIT in one command: fetch the tag into a ref of its own, check the commit or Kim's signature, check out, run that release's verify. A release that does not verify leaves KIT where it was.
-- `kit.mjs sandbox --write`, typed once per computer by Kim after `!`, adds `node <KIT>/tools/kit.mjs *` to `sandbox.excludedCommands` in his own settings. Every kit step goes through that one command.
-- A kit Kim re-signed, or a stale local tag, no longer breaks a move.
+**Database path (security, effectivity)**
+- Mac first: local Supabase in Docker; `kit.mjs db rehearse` resets it, restores a backup, applies the pending migrations, runs `supabase test db`. Local URLs only.
+- Cloud: `db pglite` runs every migration on PGlite with Supabase's roles, auth and storage stubbed; cloud sessions in a repo with a database push a work branch only.
+- App CI: `db-rehearsal` on every push (fresh Supabase, newest nightly backup when its key is a secret), `db-apply` on main (backup artifact, then `supabase db push`), `deploy-health` (`kit.mjs health`, rollback on failure).
 
-**Security**
-- `move --signed` reads Kim's key from his hands-free kit block itself (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`); an agent cannot pass another key. A signed tag must name itself, and an older release is refused.
-- `sandbox --write` refuses a kit folder outside `~/.claude`, where a sandboxed command could plant code; the guard keeps the agent from running it.
-- The two `git -C <KIT>` exclusions leave the repo settings on update.
+**Clearer rules (maintainability)**
+- `.claude/rules/kit.md` carries an Always / Ask first / Never policy generated from settings.json and danger.mjs; lint fails when it drifts.
+- `kit.mjs decide` logs each choice made without Kim; the report and the final report show them. `kit.mjs guard-stats` counts what the guard blocks and lets through.
 
-**Maintainability**
-- Tests under Anthropic's sandbox runtime (the base of Claude Code's sandbox) reproduce the failure and check the fix; kit CI runs them on Linux.
+**Lighter guard**
+- Removed what Claude Code enforces itself: the guard on Read, Grep and Glob, recursive grep, `rm` of / or ~, the PowerShell check, sudo, brew upgrade and uninstall; `.env` reads are denied by name, so `.env.example` stays readable.
+- The guard blocks when it fails or times out (`onFailure: block`). Plain `rm` commands joined by `&&` or `;` go to the trash as one call.
 
 ## Earlier versions
+- v7.4: the kit installs and updates inside Claude Code's sandbox (`kit.mjs move`, `sandbox --write`).
 - v7.3: build marks: owner per repo and its LICENSE, build IDs and canary words in web builds, signed source proofs, copy search.
 - v7.2: hands-free install and update of releases Kim signed with his SSH key; macOS paths fixed.
 - v7.1: any agent installs the kit from one pinned line (tag and commit) via INSTALL.md; other agents' pushes refused; skills pinned.

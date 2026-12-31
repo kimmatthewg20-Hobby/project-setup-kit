@@ -87,6 +87,25 @@ test('danger.mjs: settings.json routes exactly the gated connector tools to the 
   assert.equal(gatedTool('apply_migration'), '', 'only connector tools');
 });
 
+test('app CI template: live migrations only in db-apply, on main, after the rehearsal and a backup; the rehearsal has no live URL', () => {
+  const ci = readFileSync(join(KIT_REPO, 'merge/ci.yml'), 'utf8');
+  const job = name => (ci.split(/\n {2}(?=[\w-]+:\n)/).find(b => b.startsWith(`${name}:`)) || '');
+  const rehearsal = job('db-rehearsal'), apply = job('db-apply'), health = job('deploy-health');
+  assert.match(rehearsal, /supabase start[\s\S]*kit\.mjs db rehearse/);
+  assert.doesNotMatch(rehearsal, /SUPABASE_DB_URL|db push|--linked/, 'nothing live in the rehearsal');
+  assert.match(apply, /needs: \[[^\]]*db-rehearsal[^\]]*\]/);
+  assert.match(apply, /if: \$\{\{ github\.ref == 'refs\/heads\/main' && github\.event_name == 'push' \}\}/);
+  assert.match(apply, /cancel-in-progress: false/);
+  assert.ok(apply.indexOf('db dump') > 0 && apply.indexOf('db dump') < apply.indexOf('db push'), 'the backup comes before the apply');
+  assert.match(apply, /upload-artifact[\s\S]*retention-days: 7/);
+  assert.equal((ci.match(/db push/g) || []).length, 1, 'one live write in the whole template');
+  assert.doesNotMatch(ci, /--linked/);
+  assert.match(health, /kit\.mjs health --sha "\$GITHUB_SHA"/);
+  assert.match(health, /if: failure\(\)/);
+  for (const sum of ci.match(/sha256sum -c -/g) || []) assert.ok(sum);
+  assert.equal((ci.match(/age-v1\.4\.0-linux-amd64\.tar\.gz/g) || []).length, (ci.match(/63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd {2}age\.tgz/g) || []).length, 'every age download is checksum-checked');
+});
+
 test('app CI template: every action pinned by commit, a gitleaks job with a checked download (S-6, S-12)', () => {
   const ci = readFileSync(join(KIT_REPO, 'merge/ci.yml'), 'utf8');
   const uses = [...ci.matchAll(/uses:\s*(\S+)/g)].map(m => m[1]);

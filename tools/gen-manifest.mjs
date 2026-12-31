@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { join, dirname, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { GUIDE, guideText } from './gen-guide.mjs';
+import { RULES, rulesText } from './gen-policy.mjs';
 
 export const KIT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const MANIFEST = '.claude/kit/manifest.json';
@@ -48,6 +49,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   }
   const guide = guideText(); // the guide's kit.json table first: the guide is a kit file, so its hash is in the manifest
   if (readFileSync(GUIDE, 'utf8') !== guide) { writeFileSync(GUIDE, guide); console.log('guide: kit.json key table written'); }
+  const rules = rulesText(); // the policy block in rules/kit.md (from settings.json and danger.mjs), for the same reason
+  if (readFileSync(RULES, 'utf8') !== rules) { writeFileSync(RULES, rules); console.log('policy: written in kit/.claude/rules/kit.md'); }
   want = manifestText();
   if (now !== want) writeFileSync(file, want);
   console.log(`manifest: ${Object.keys(JSON.parse(want).files).length} files, v${JSON.parse(want).version}${now === want ? ' (unchanged)' : ' (written)'}`);

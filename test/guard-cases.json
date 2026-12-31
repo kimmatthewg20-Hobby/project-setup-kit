@@ -2537,6 +2537,10 @@
       "input": {}
      },
      "live-tool"
+    ],
+    [
+     "supabase migration up --linked",
+     "live-supabase"
     ]
    ],
    "allow": [
@@ -2560,7 +2564,13 @@
     },
     "supabase db reset",
     "supabase migration new add_notes",
-    "supabase start"
+    "supabase start",
+    "supabase migration up",
+    "supabase migration up --local",
+    "node .claude/kit/kit.mjs db rehearse",
+    "node .claude/kit/kit.mjs db pglite",
+    "node .claude/kit/kit.mjs decide \"zod for parsing\" --why \"already used\"",
+    "node .claude/kit/kit.mjs guard-stats"
    ]
   },
   {

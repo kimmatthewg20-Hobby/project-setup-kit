@@ -22,6 +22,10 @@ export const COMMANDS = {
   doctor: 'is the kit set up right? PASS / FIX lines with the command to run',
   smoke: 'do the hooks run on this machine? (guard, Stop, status line through run.sh)',
   marks: 'build marks: init, key, stamp, sign, verify, find (who owns it, where a copy came from)',
+  decide: 'the decision log: one line per choice made without Kim (--list to read it)',
+  health: 'after a deploy: is the live app up and the new build? (CI rolls back on exit 1)',
+  db: 'database work stays local: status, rehearse (local Supabase), pglite (no Docker)',
+  'guard-stats': 'which guard rules fire: blocks, repeats, one-gate allows, rules never fired',
 };
 
 // A command's usage is the comment block at the top of its module.
