@@ -151,7 +151,7 @@ The guard and git hooks catch mistakes; outside the Mac sandbox a process set on
 With Supabase, Neon or Postgres, every commit runs `node .claude/kit/kit.mjs data`: RLS on new tables, no server secret in browser code, read-only database connectors, a warning for a local `DATABASE_URL` on a `data.prodHosts` host.
 **Migrations go live only through CI** (the app's `ci.yml`), so your "I authorize" push ships code and schema together:
 1. Claude writes a migration file and runs `db rehearse` on local Supabase (the Mac, in Docker) or `db pglite` (cloud: no Docker).
-2. Every push, `db-rehearsal`: a fresh Supabase, the newest nightly backup (with the `BACKUP_AGE_KEY` secret), the migrations, the database tests. Nothing live.
+2. Every push, `db-rehearsal`: a fresh Supabase, the newest nightly backup (with the `BACKUP_AGE_KEY` secret; a `pg_dump` of the `public` and `supabase_migrations` schemas), the migrations, the database tests. Nothing live.
 3. On `main`, `db-apply`: a backup of the live database (an artifact, 7 days), then the migrations, with the `SUPABASE_DB_URL` secret.
 Cloud sessions push a work branch; you move it to `main` on your Mac. `apply_migration` and `execute_sql` are the emergency path (the one gate).
 The live code must keep working on the new schema (a deploy can land first): add first, drop in a later release.
