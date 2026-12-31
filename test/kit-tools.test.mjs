@@ -31,7 +31,7 @@ test('install: fresh TypeScript repo gets kit files, git hooks, settings, .gitig
   assert.match(repo.read('.githooks/commit-msg'), /identity "\$1"\nnode \.claude\/kit\/kit\.mjs floor "\$1"\n$/);
   assert.ok(statSync(repo.path('.githooks/commit-msg')).mode & 0o100);
   const s = json(repo, '.claude/settings.json');
-  assert.ok(s.permissions.ask.includes('Bash(git push *)'));
+  assert.deepEqual(s.permissions.ask, []); // the one gate: no click on top of "I authorize"
   assert.ok(s.hooks.PreToolUse.some(e => e.hooks.some(h => h.command.includes('guard.mjs'))));
   assert.equal(repo.exists('.claude/settings.local.json'), false); // --no-sandbox (helpers): not a Mac
   assert.match(repo.read('.gitignore'), /^playwright-report\/\n.*\.stryker-tmp\/\n\n# >>> AI tooling/s);
@@ -135,7 +135,7 @@ test('install --sandbox merges settings.local.json with the KIT path and keeps K
   repo.cleanup();
 });
 
-test('settings merge: kit keys win, Kim\'s keys and hooks stay, removed entries go, push ask and blockReads never go', () => {
+test('settings merge: kit keys win, Kim\'s keys and hooks stay, removed entries go (the v7.4 push ask too), blockReads stays', () => {
   const kim = {
     model: 'opus', env: { FOO: '1' }, statusLine: { type: 'command', command: 'node "$CLAUDE_PROJECT_DIR/.claude/hooks/statusline.js"' },
     permissions: { defaultMode: 'acceptEdits', blockReadsOutsideWorkingDirectories: true, allow: ['Bash(node *)', 'Bash(node scripts/*)', 'Bash(make *)'], ask: ['Bash(git push *)', 'Bash(git push origin main)'] },
@@ -144,7 +144,7 @@ test('settings merge: kit keys win, Kim\'s keys and hooks stay, removed entries 
       Notification: [{ hooks: [{ type: 'command', command: 'say done' }] }],
     },
   };
-  const kit = { model: 'sonnet', permissions: { allow: ['Bash(git *)'], ask: ['Bash(git push *)'] }, hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'sh "$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh" guard.mjs || exit 2' }] }] } };
+  const kit = { model: 'sonnet', permissions: { allow: ['Bash(git *)'], ask: [] }, hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'sh "$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh" guard.mjs || exit 2' }] }] } };
   const out = mergeSettings(kim, kit);
   assert.equal(out.model, 'sonnet');
   assert.deepEqual(out.env, { FOO: '1' });
@@ -152,7 +152,7 @@ test('settings merge: kit keys win, Kim\'s keys and hooks stay, removed entries 
   assert.equal(out.permissions.defaultMode, undefined); // acceptEdits came from the kit and the kit dropped it
   assert.equal(out.permissions.blockReadsOutsideWorkingDirectories, true);
   assert.deepEqual(out.permissions.allow, ['Bash(make *)', 'Bash(git *)']);
-  assert.deepEqual(out.permissions.ask, ['Bash(git push *)', 'Bash(git push origin main)']);
+  assert.deepEqual(out.permissions.ask, ['Bash(git push origin main)']); // the kit's old push ask goes; Kim's own rule stays
   assert.deepEqual(out.hooks.PreToolUse.map(e => e.hooks.map(h => h.command)), [['./my-hook.sh'], ['sh "$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh" guard.mjs || exit 2']]);
   assert.deepEqual(out.hooks.Notification, kim.hooks.Notification);
   assert.deepEqual(mergeSettings(out, kit), out); // idempotent
@@ -257,7 +257,7 @@ test('update: a v6.9 repo moves to the v7 layout; old files gone, learned rule, 
   assert.match(s, /guard\.mjs/);
   assert.match(s, /say done/);
   assert.match(s, /Bash\(make \*\)/);
-  assert.match(s, /Bash\(git push \*\)/);
+  assert.doesNotMatch(s, /Bash\(git push \*\)/); // v7.5: the one gate dropped the old push ask rule
   assert.equal(JSON.parse(s).permissions.defaultMode, undefined); // the old kit's acceptEdits switched auto mode off
   // CI points at the CLI, the ratchet step is gone; .gitignore block replaced in place
   const ci = repo.read('.github/workflows/ci.yml');
@@ -291,7 +291,7 @@ const V69_DROPPED = {
   excluded: ['git fetch *', 'git pull *', 'supabase *', 'docker *', 'npm install -g *', 'npm i -g *', 'npm install --global *',
     'pnpm add -g *', 'cargo install *', 'pipx install *', 'uv tool install *', 'go install *', 'rustup *'],
 };
-test('update: a v6.9 repo loses the settings entries v7 dropped and gets the new ask, deny and sandbox entries', () => {
+test('update: a v6.9 repo loses the settings entries the kit dropped (v7, v7.5) and gets the new deny and sandbox entries', () => {
   const repo = v69Repo();
   const s69 = json(repo, '.claude/settings.json');
   s69.permissions.allow.push(...V69_DROPPED.allow);
@@ -308,8 +308,9 @@ test('update: a v6.9 repo loses the settings entries v7 dropped and gets the new
   for (const v of V69_DROPPED.excluded) assert.ok(!l.sandbox.excludedCommands.includes(v), v);
   assert.ok(s.permissions.allow.includes('Bash(make *)')); // Kim's own entries stay
   assert.ok(l.sandbox.excludedCommands.includes('make deploy-local'));
-  assert.deepEqual(s.permissions.ask, ['Bash(git push *)']);
-  for (const v of ['Read(**/.env)', 'Read(**/.env.*)', 'Read(!**/.env.example)', 'Edit(/.claude/kit/**)', 'mcp__*__execute_sql', 'PowerShell', 'mcp__*__github_*']) assert.ok(s.permissions.deny.includes(v), v);
+  assert.deepEqual(s.permissions.ask, []);
+  for (const v of ['Read(**/.env)', 'Read(**/.env.local)', 'Edit(/.claude/kit/**)', 'mcp__*__call_api', 'mcp__*__push_files', 'PowerShell', 'mcp__*__github_create*']) assert.ok(s.permissions.deny.includes(v), v);
+  for (const v of ['Read(**/.env.*)', 'Read(!**/.env.example)', 'mcp__*__execute_sql', 'mcp__*__*delete*', 'mcp__*__github_*']) assert.ok(!s.permissions.deny.includes(v), `${v}: v7.5 dropped it`);
   assert.ok(l.sandbox.filesystem.denyWrite.includes('./.claude/hooks'));
   assert.ok(s.permissions.allow.includes('Bash(supabase start)'));
   assert.equal(s.worktree.baseRef, 'head');

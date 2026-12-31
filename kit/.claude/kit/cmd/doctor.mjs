@@ -6,6 +6,7 @@ import { readFileSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { GATED_TOOLS, GATED_MATCHER } from '../danger.mjs';
 import { parseArgs, readJson, readText, git, config, cmpVersion, GIT_HOOKS, GITIGNORE_BLOCK } from '../lib.mjs';
 
 const CLAUDE_MIN = '2.1.300'; // first Claude Code with worktree.baseRef and the ask rules the kit relies on
@@ -108,7 +109,7 @@ export async function main(argv) {
     wrong.length ? fix(`git hooks: ${wrong.join('; ')}`, UPDATE) : pass(`git hooks in ${dir}/ call the kit CLI`);
   }
 
-  // Settings: the kit's hooks, the push ask rule, worktrees from HEAD
+  // Settings: the kit's hooks, the one gate, worktrees from HEAD
   const s = readJson('.claude/settings.json', null);
   if (!s) fix('.claude/settings.json missing or not valid JSON', UPDATE);
   else {
@@ -116,8 +117,11 @@ export async function main(argv) {
       !(ev === 'statusLine' ? String(s.statusLine && s.statusLine.command).includes(n)
         : (s.hooks && s.hooks[ev] || []).some(e => (e.hooks || []).some(h => String(h.command).includes(n))))).map(n => `${ev} ${n}`));
     missing.length ? fix(`settings lack the kit hooks: ${missing.join(', ')}`, UPDATE) : pass('settings run the kit hooks');
-    (s.permissions && s.permissions.ask || []).some(r => /^Bash\(git push\b/.test(r)) ? pass('push asks Kim (permissions.ask git push)')
-      : fix('no ask rule on git push: Claude could push after a forged "I authorize"', UPDATE);
+    const g = (s.hooks && s.hooks.PreToolUse || []).find(e => (e.hooks || []).some(h => /guard\.mjs/.test(String(h.command))));
+    g && String(g.matcher).includes(GATED_MATCHER) && g.hooks.some(h => h.onFailure === 'block') ? pass('one gate: the guard sees the live connector tools and blocks when it fails')
+      : fix('the guard hook lacks the live connector tools or onFailure "block" (the one gate)', UPDATE);
+    const shut = [...(s.permissions && s.permissions.deny || []), ...(s.permissions && s.permissions.ask || [])].filter(r => /^Bash\(git push\b/.test(r) || GATED_TOOLS.some(t => r === `mcp__*__${t}`));
+    if (shut.length) info(`${shut.join(', ')}: a deny or ask rule on a gated action; "I authorize" cannot lift a deny, and an ask adds a click (yours to keep)`);
     s.worktree && s.worktree.baseRef === 'head' ? pass('swarm worktrees start from HEAD') : fix('worktree.baseRef is not "head": swarm workers miss unpushed commits', UPDATE);
     const mode = s.permissions && s.permissions.defaultMode;
     if (mode === 'acceptEdits') fix('permissions.defaultMode acceptEdits (an old kit default) switches auto mode off', UPDATE);

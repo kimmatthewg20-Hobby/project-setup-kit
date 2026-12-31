@@ -20,17 +20,18 @@
       "Bash(brew install *)", "Bash(brew info *)", "Bash(brew list *)", "Bash(brew search *)", "Bash(brew update)", "Bash(brew tap *)",
       "Bash(rustup toolchain install *)", "Bash(rustup update)", "Bash(rustup show)", "Bash(winget install *)", "Bash(apt-get install *)", "Bash(apt-get update)"
     ],
-    "ask": ["Bash(git push *)"],
+    "ask": [],
     "deny": [
-      "PowerShell", "Read(**/.env)", "Read(**/.env.*)", "Read(!**/.env.example)", "Read(**/*.pem)", "Read(**/*.key)", "Read(~/.config/project-setup-kit/**)",
+      "PowerShell", "Read(**/.env)", "Read(**/.env.local)", "Read(**/.env.*.local)", "Read(**/.env.development)", "Read(**/.env.test)",
+      "Read(**/.env.staging)", "Read(**/.env.production)", "Read(**/.env.prod)", "Read(**/*.pem)", "Read(**/*.key)", "Read(~/.config/project-setup-kit/**)",
       "Edit(/.claude/kit/**)", "Edit(/.claude/hooks/**)", "Edit(/.claude/agents/**)", "Edit(/.claude/rules/**)", "Edit(/.claude/output-styles/**)",
       "Edit(/.husky/**)", "Edit(/.githooks/**)",
-      "mcp__*__execute_sql", "mcp__*__apply_migration", "mcp__*__run_sql*", "mcp__*__*delete*", "mcp__*__deploy*", "mcp__*__create_deployment",
-      "mcp__*__create_project", "mcp__*__reset_*", "mcp__*__restore_*", "mcp__*__merge_branch", "mcp__*__rebase_branch", "mcp__*__pause_project",
-      "mcp__*__create_project_env", "mcp__*__edit_project_env", "mcp__*__create_edge_function_secret", "mcp__*__complete_database_migration",
-      "mcp__*__request_promote", "mcp__*__request_rollback", "mcp__*__set_*", "mcp__*__call_api", "mcp__*__finalize_*", "mcp__*__complete_query_tuning", "mcp__*__complete_rolling_release",
-      "mcp__*__revoke_*", "mcp__*__rotate_*", "mcp__*__suspend_*", "mcp__*__update_project*", "mcp__*__run_notebook", "mcp__*__assign_alias",
-      "mcp__*__replace_domain_dns_records", "mcp__*__buy_*", "mcp__*__github_*"
+      "mcp__*__buy_*", "mcp__*__confirm_cost", "mcp__*__*spending_limit*", "mcp__*__revoke_*", "mcp__*__rotate_*", "mcp__*__create_credential",
+      "mcp__*__reset_*password*", "mcp__*__create_project_env", "mcp__*__edit_project_env", "mcp__*__create_edge_function_secret", "mcp__*__call_api",
+      "mcp__*__replace_domain_dns_records", "mcp__*__update_project_protection_bypass", "mcp__*__*delete_project*",
+      "mcp__*__create_or_update_file", "mcp__*__push_files", "mcp__*__delete_file", "mcp__*__create_pull_request*", "mcp__*__merge_pull_request",
+      "mcp__*__update_pull_request*", "mcp__*__create_repository", "mcp__*__fork_repository",
+      "mcp__*__github_create*", "mcp__*__github_update*", "mcp__*__github_delete*", "mcp__*__github_add*", "mcp__*__github_submit*", "mcp__*__github_set*"
     ]
   },
   "hooks": {
@@ -51,8 +52,8 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|Read|Grep|Glob|Agent|CronCreate|ScheduleWakeup|SendMessage|RemoteTrigger|mcp__.*__(send_message|send_later|create_trigger|update_trigger|fire_trigger)",
-        "hooks": [{ "type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" guard.mjs || exit 2" }]
+        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit|Agent|CronCreate|ScheduleWakeup|SendMessage|RemoteTrigger|mcp__.*__(send_message|send_later|create_trigger|update_trigger|fire_trigger)|mcp__.*__(execute_sql|apply_migration|run_sql.*|complete_database_migration|deploy.*|create_deployment|request_promote|request_rollback|assign_alias|start_rolling_release|approve_rolling_release_stage|complete_rolling_release|create_branch|merge_branch|rebase_branch|reset_.*|restore_.*|finalize_.*|create_project|pause_project|suspend_.*|set_.*|update_project.*|run_notebook|complete_query_tuning|.*delete.*)",
+        "hooks": [{ "type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\" guard.mjs || exit 2", "timeout": 60, "onFailure": "block" }]
       }
     ]
   }

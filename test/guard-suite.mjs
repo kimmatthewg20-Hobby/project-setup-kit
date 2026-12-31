@@ -69,7 +69,7 @@ const deny = (s, c) => expect(`block: ${c}`, bash(s, c), 2);
 const cases = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'guard-cases.json'), 'utf8'));
 const fill = v => JSON.parse(JSON.stringify(v).replaceAll('{root}', dir).replaceAll('{unlockDir}', unlockDir));
 for (const grp of cases.groups) {
-  if (grp.branch) spawnSync('git', ['init', '-q', '-b', grp.branch], { cwd: dir });
+  if (grp.branch) { spawnSync('git', ['init', '-q', '-b', grp.branch], { cwd: dir }); spawnSync('git', ['symbolic-ref', 'HEAD', `refs/heads/${grp.branch}`], { cwd: dir }); } // a second init keeps HEAD
   if (grp.prompt) prompt(grp.session, grp.prompt);
   const files = Object.entries(grp.files || {});
   for (const [f, text] of files) {
@@ -150,11 +150,12 @@ expect('mentioning /project-setup mid-sentence does not unlock', write('s6', '.h
 prompt('s9', 'remove the old export helper and the test results');
 for (const [c, t] of [['rm -rf test-results', 'test-results'], ['rm src/old.ts "my file.txt"', 'src/old.ts "my file.txt"'],
   ['rm -f -- -odd.ts', '-odd.ts'], ['rmdir empty-dir', 'empty-dir'], ['unlink src/a.ts', 'src/a.ts'], ["rm -r 'e2e/old flow'", "'e2e/old flow'"],
-  ['rm -rf playwright-report test-results coverage', 'playwright-report test-results coverage']])
+  ['rm -rf playwright-report test-results coverage', 'playwright-report test-results coverage'], ['sudo rm x', 'x'],
+  ['rm a.ts && rm -rf dist', 'a.ts dist'], ['rm -f a.ts; rmdir old', 'a.ts old'], ['rm -rf ~', '~']])
   expect(`rm rewritten: ${c}`, rewritten('s9', c), trashCmd(t));
 [
   'rm -rf "$TMPDIR"/pw-*', 'rm -rf $HOME/x', 'rm -rf $(ls -d build*)', 'cd src && rm a.ts', 'rm a.ts; ls', 'ls && rm -rf dist',
-  'find . -name "*.tmp" -delete', 'find e2e -type f -exec rm {} +', 'git ls-files -d | xargs rm', 'shred -u notes.txt', 'rm -rf', 'sudo rm x',
+  'find . -name "*.tmp" -delete', 'find e2e -type f -exec rm {} +', 'git ls-files -d | xargs rm', 'shred -u notes.txt', 'rm -rf', 'rm a.ts || rm b.ts', 'rm a.ts & rm b.ts', 'rm -rf /',
   'node .claude/kit/kit.mjs trash .claude/hooks/guard.mjs', 'node .claude/kit/kit.mjs trash .claude/kit/cmd/check.mjs', 'echo x > .claude/kit/cmd/floor.mjs',
   'node .claude/kit/kit.mjs trash .claude/kit/cmd/floor.mjs', "sed -i 's/a/b/' .claude/hooks/statusline.mjs",
 ].forEach(c => deny('s9', c));
@@ -169,6 +170,23 @@ expect('setup run: old kit file goes to the trash', rewritten('s10', 'rm .claude
 renameSync(join(dir, '.claude/kit/kit.mjs'), join(dir, '.claude/kit/kit.off'));
 expect('no trash command: rm is blocked, not run', bash('s9', 'rm -rf test-results'), 2);
 renameSync(join(dir, '.claude/kit/kit.off'), join(dir, '.claude/kit/kit.mjs'));
+
+// v7.5 one gate: with Kim's signed "I authorize" the guard answers allow (no click), only for one plain command; logged as allow:<id>.
+prompt('s97', 'deploy it, I authorize');
+const decision = (s, tool, input) => { const r = call(s, tool, input); return r.code ? `block:${r.id}` : (r.out && r.out.hookSpecificOutput && r.out.hookSpecificOutput.permissionDecision) || 'none'; };
+expect('one gate: vercel --prod is allowed with no prompt', decision('s97', 'Bash', { command: 'vercel --prod' }), 'allow');
+expect('one gate: a plain git push is allowed with no prompt', decision('s97', 'Bash', { command: 'git push origin main' }), 'allow');
+expect('one gate: a push in a chain is left to the settings rules', decision('s97', 'Bash', { command: 'git fetch && git push' }), 'none');
+expect('one gate: a live connector tool is allowed', decision('s97', 'mcp__Supabase__apply_migration', { name: 'x', query: 'select 1' }), 'allow');
+expect('one gate: an ordinary command gets no allow from the guard', decision('s97', 'Bash', { command: 'npm test' }), 'none');
+expect('one gate: an ordinary connector tool gets no allow', decision('s97', 'mcp__Supabase__list_tables', {}), 'none');
+const hook = (s, tool, input) => spawnSync('node', [join(dir, '.claude/hooks/guard.mjs')], { input: JSON.stringify({ session_id: s, tool_name: tool, tool_input: input }), env, encoding: 'utf8', cwd: dir });
+const viaHook = hook('s97', 'Bash', { command: 'vercel --prod' });
+expect('one gate: the real hook prints the allow', viaHook.status === 0 && /"permissionDecision":"allow"/.test(viaHook.stdout), true);
+expect('one gate: the allow is logged', /allow:live-vercel Bash vercel --prod/.test(readFileSync(join(dir, '.claude/state/guard.log'), 'utf8')), true);
+prompt('s97', 'thanks, now fix the footer');
+expect('one gate: the next message shuts it', decision('s97', 'Bash', { command: 'vercel --prod' }), 'block:live-vercel');
+expect('one gate: the next message shuts it for connector tools', decision('s97', 'mcp__Supabase__execute_sql', { query: 'select 1' }), 'block:live-tool');
 
 // G) Unlocks before v6.9 lived in the repo, where any script could write them: they unlock nothing now.
 writeFileSync(join(dir, '.claude/state/auth.json'), JSON.stringify({ session: 's7', at: Date.now(), push: true, edit: true }));

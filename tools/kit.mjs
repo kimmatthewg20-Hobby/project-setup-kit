@@ -24,19 +24,22 @@ const { STACKS } = await import(pathToFileURL(join(SRC, '.claude/kit/stacks.mjs'
 
 const EXECUTABLE = /^\.claude\/(hooks\/[^/]+\.(mjs|sh)|kit\/kit\.mjs)$/;
 const SEED = { '.claude/learned-checks.json': 'scripts/learned-checks.json' }; // a v6 repo's rules carry over on install
-// Settings entries the kit used to write and no longer does: update drops them from the repo's files. Never list a push
-// ask rule or blockReadsOutsideWorkingDirectories here: those protect Kim and are never removed (see keepAlways below).
+// Settings entries the kit used to write and no longer does: update drops them from the repo's files (v7.5: the one gate moved
+// the push ask rule and the live connector denies into the guard, and the .env read rules got exact names).
+const GATED_DENY = ['execute_sql', 'apply_migration', 'run_sql*', '*delete*', 'deploy*', 'create_deployment', 'create_project', 'reset_*', 'restore_*',
+  'merge_branch', 'rebase_branch', 'pause_project', 'complete_database_migration', 'request_promote', 'request_rollback', 'set_*', 'finalize_*',
+  'complete_query_tuning', 'complete_rolling_release', 'suspend_*', 'update_project*', 'run_notebook', 'assign_alias', 'github_*'].map(t => `mcp__*__${t}`);
 const REMOVED = {
+  'permissions.ask': ['Bash(git\x20push *)'],
   'permissions.allow': ['Bash(node *)', 'Bash(node scripts/*)', 'Bash(node .claude/tools/*)', 'Bash(node -e *)', 'Bash(supabase *)', 'Bash(rustup *)', 'Bash(rustup component *)'],
-  'permissions.deny': ['Read(./.env)', 'Read(./.env.*)', 'mcp__*__delete_*'], // replaced by Read(**/.env), Read(**/.env.*), mcp__*__*delete*
+  'permissions.deny': ['Read(./.env)', 'Read(./.env.*)', 'mcp__*__delete_*', 'Read(**/.env.*)', 'Read(!**/.env.example)', ...GATED_DENY],
   'sandbox.excludedCommands': [...['pull --ff-only', 'fetch --tags origin', 'checkout --detach *'].map(c => `git -C ${KIT.split(sep).join('/')} ${c}`), 'node scripts/install-tool.mjs *', 'git fetch *', 'git pull *', 'supabase *', 'docker *',
     'npm install -g *', 'npm i -g *', 'npm install --global *', 'pnpm add -g *', 'cargo install *', 'pipx install *',
     'uv tool install *', 'go install *', 'rustup *'],
 };
 const REMOVED_VALUES = { 'permissions.defaultMode': 'acceptEdits' }; // dropped when the kit's template no longer sets the key
-// \x20, not a space: v6.9's guard reads this file on the first update and blocks it if the two words of a push stand close
-// together (lint-kit rule 7 keeps tools/ clear of that).
-const keepAlways = (path, v) => (path === 'permissions.ask' && /^Bash\(git\x20push\b/.test(v));
+// \x20, not a space (REMOVED above): v6.9's guard reads this file on the first update and blocks it if the two words of a push
+// stand close together (lint-kit rule 7 keeps tools/ clear of that).
 const KIT_HOOK = /\.claude\/hooks\/(run\.sh|(guard|prompt|session|statusline|stop|unlock|route)\.(m?js|sh))\b/;
 
 class Bail extends Error {}
@@ -52,7 +55,7 @@ export function mergeSettings(mine, kit, path = '') {
   if (path === 'hooks') return mergeHooks(isObj(mine) ? mine : {}, kit);
   if (Array.isArray(kit)) {
     const gone = REMOVED[path] || [];
-    const kept = (Array.isArray(mine) ? mine : []).filter(v => keepAlways(path, v) || !gone.includes(v));
+    const kept = (Array.isArray(mine) ? mine : []).filter(v => !gone.includes(v));
     return [...kept, ...kit.filter(v => !kept.some(k => same(k, v)))];
   }
   if (!isObj(kit)) return kit;

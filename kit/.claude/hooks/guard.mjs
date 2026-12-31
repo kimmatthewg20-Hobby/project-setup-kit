@@ -1,28 +1,32 @@
 #!/usr/bin/env node
 // PreToolUse guard: exit 2 blocks (stderr starts with the rule id and is logged to .claude/state/guard.log), exit 0 allows.
-// Settings carry what they can natively (ask rule on git push, deny rules, sandbox); this keeps what needs the repo or a
-// rewrite: hook skips, history rewrites, git exec options, live systems (danger.mjs), secrets, push only after Kim's
-// signed "I authorize" as a plain `git push`, protected files, Kim's identity, installs (deps.mjs installRisk), rm -> trash,
-// and no unlock words in scheduled or relayed prompts. Wrapped commands and the code interpreters run are checked too.
+// Settings carry what they can natively (deny rules, sandbox); this keeps what needs the repo or a rewrite: hook skips, history
+// rewrites, git exec options, secrets, protected files, Kim's identity, installs (deps.mjs installRisk), rm -> trash, no unlock
+// words in scheduled or relayed prompts, and the one gate: a plain `git push`, a live command (danger.mjs) or a live connector
+// tool (GATED_TOOLS) runs only after Kim's signed "I authorize", and then with no extra click (the guard allows it; logged).
+// Wrapped commands and the code interpreters run are checked too.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import * as unlock from './unlock.mjs';
 import { KIT_PREFIXES, readJson as readJsonAt, words, unq, holdsKit } from '../kit/lib.mjs';
-import { DANGER } from '../kit/danger.mjs';
+import { DANGER, gatedTool } from '../kit/danger.mjs';
 import { installRisk } from '../kit/cmd/deps.mjs';
 
 class Block extends Error { constructor(id, msg) { super(msg); this.id = id; } }
 const no = (id, msg) => { throw new Block(id, msg); };
 const ENV_MSG = 'touching a secrets file (.env). Use .env.example for the names; a value you need comes from Kim (in an unattended run, note it in problems.md and go on).';
 const LOCKED = 'Kim unlocks it with "I authorize" or /project-setup.';
+const GATE_MSG = 'It needs Kim\'s own "I authorize" in his current message (then it runs with no extra click). Ask him in one line; in an unattended run, note it in problems.md and go on.';
+const allowed = why => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: `project guard: ${why}` } });
 const FILE_TOOLS = /^(Read|Grep|Glob|NotebookRead|Write|Edit|MultiEdit|NotebookEdit)$/;
 const UNLOCK_PATH = /\.config[\\/]+project-setup-kit\b|\bunlock\.key\b|\bKIT_UNLOCK_DIR\b/i;
 const UNLOCK_WORDS = /\bi\s+authori[sz]e\b|(^|\n|<command-name>)\s*\/?(?:[\w-]+:)?project-setup\b/i;
 const ENV_FILE = /(^|[\s'"=:(,/])\.env(?!\.example\b)(\.[\w*.-]*|\*)?(?=$|[\s'"),;|&])/;
-const isEnvPath = p => /^\.env(?!\.example$)/.test(String(p).replace(/\\/g, '/').split('/').pop());
 const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[^\n]*\n([\s\S]*?)\n\s*\2(?=\s|$)/g;
+const DB_FILES = ['supabase/migrations', 'supabase/config.toml', 'prisma/schema.prisma', 'drizzle.config.ts', 'drizzle.config.js', 'drizzle.config.mjs'];
+const hasDatabase = root => DB_FILES.some(f => fs.existsSync(path.join(root, f)));
 const strings = v => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(strings) : []);
 
 // Git flags: ab('--no-verify', 6) matches every abbreviation git accepts from 6 characters on (--no-v, --no-ve, ...).
@@ -80,7 +84,7 @@ const unwrap = seg => {
   do { prev = s; s = s.replace(WRAP, '').replace(/^\\/, '').replace(/^(?:\.?\/)?(?:[\w.-]+\/)*(?=[\w.-]+(\s|$))/, m => (m.includes('/') ? '' : m)); } while (s !== prev);
   return s;
 };
-// The wrappers the ask rule on `git push` sees through (Claude Code strips these before it matches Bash rules).
+// The wrappers a plain `git push` may keep (the ones Claude Code itself strips before it matches Bash rules).
 const NATIVE_WRAP = /^(?:\S+=\S*\s+|(?:timeout(?:\s+-\S+)*\s+\S+|time|nice(?:\s+-n\s*\S+|\s+-\S+)*|nohup|stdbuf(?:\s+-\S+)*|command|builtin)\s+)/;
 // Shell words with their quotes, and top-level command segments (quotes and $(...) kept whole).
 const qwords = s => s.match(/(?:[^\s'"`\\]|\\.|'[^']*'?|"(?:[^"\\]|\\.)*"?|`[^`]*`?)+/g) || [];
@@ -111,7 +115,7 @@ const WRITE_CALL = /(?:writeFile|appendFile|rmSync|\brm|unlink|rename|copyFile|c
 const SECRET_WORDS = '(SECRET|TOKEN|PASSWORD|PASSWD|SERVICE_ROLE|PRIVATE_KEY|API_KEY|DATABASE_URL|DB_URL)';
 const SECRET_PRINT = new RegExp(`\\$\\{?\\w*${SECRET_WORDS}\\w*|process\\.env\\.\\w*${SECRET_WORDS}|environ\\[['"]?\\w*${SECRET_WORDS}`, 'i');
 const ENV_DUMP = /\/proc\/[\w$]+\/environ|\b(console\.\w+|print|JSON\.stringify|Object\.(entries|values)|util\.inspect|pprint|puts|p)\s*\(\s*(process\.env|os\.environ|ENV|dict\(os\.environ\))\s*[,)]|\s-p\s+['"]?process\.env['"]?(\s|$)/;
-const DEL_HOW = 'Delete with `node .claude/kit/kit.mjs trash <path>...` as its own command (no cd, variables or find -delete); it is undoable until the next commit.';
+const DEL_HOW = 'Delete with `node .claude/kit/kit.mjs trash <path>...` as its own command (no cd, variables or find -delete); it is undoable until the next commit. A plain rm (or several joined by && or ;) is turned into it by itself.';
 
 export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd(), env = process.env, now = Date.now() } = {}) {
   const tool = input.tool_name || '';
@@ -161,22 +165,22 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
   const isGitignore = p => /^(\.\/)?\.gitignore$/i.test(norm(p));
   const keyMsg = 'the kit\'s unlock key or signed unlocks (~/.config/project-setup-kit). Only the prompt hook uses them.';
 
-  if (tool === 'PowerShell') no('powershell', 'the PowerShell tool (the kit turns it off: its commands would skip these checks). Use Bash (Git Bash on Windows).');
   // Tools that carry a prompt or a message (scheduled tasks, wake-ups, messages to sessions, subagents): never the unlock words.
+  // Live connector tools (danger.mjs GATED_TOOLS) pass the one gate: Kim's signed "I authorize" in his current message.
   if (tool !== 'Bash' && !FILE_TOOLS.test(tool)) {
     if (strings(ti).some(s => UNLOCK_WORDS.test(s)))
       no('prompt-unlock', `a scheduled or relayed prompt that says "I authorize" or starts /project-setup (${tool}). Only Kim's own typed message unlocks.`);
-    return {};
+    const gate = gatedTool(tool);
+    if (!gate) return {};
+    if (!canPush) no('live-tool', `${tool}, a live database, deploy, branch, project or delete tool. ${GATE_MSG}`
+      + (/sql|migration/.test(gate) ? ' A schema change is a migration file instead: CI applies it after Kim\'s push.' : ''));
+    return { out: allowed(`Kim's "I authorize" lets ${tool} run`), gate: 'live-tool' };
   }
 
   if (tool !== 'Bash') {
     const p = ti.file_path || ti.notebook_path || ti.path || '';
     if ([p, ti.glob, ti.pattern].some(x => x && UNLOCK_PATH.test(String(x)))) no('unlock-key', keyMsg);
-    if (/^(Read|Grep|Glob|NotebookRead)$/.test(tool)) {
-      if ([p, ti.glob, tool === 'Glob' ? ti.pattern : ''].some(x => x && isEnvPath(x)))
-        no('env-read', ENV_MSG);
-      return {};
-    }
+    if (/^(Read|Grep|Glob|NotebookRead)$/.test(tool)) return {}; // .env and the unlock folder: settings.json Read deny rules
     const after = () => { // the file as this edit would leave it, or null
       if (tool === 'Write') return String(ti.content || '');
       let text;
@@ -299,7 +303,6 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
     for (const s of raw) {
       if (GIT_ENV.test(s)) no('git-config-flag', 'setting a git variable that runs programs or loads other config. Kim does this himself.');
       if (!canSetup && /(^|\s)(GIT_(AUTHOR|COMMITTER)_(NAME|EMAIL)|HUSKY)=/.test(s)) no('git-identity', 'overriding the git identity or turning git hooks off.');
-      if (/^(?:\S+=\S*\s+)*(sudo|doas|pkexec|su)(\s|$)/.test(s)) no('sudo', 'sudo (a command that needs Kim\'s password). Kim runs it himself; say what and why in one line.');
     }
     const pushes = [];
     segs.forEach((s, i) => {
@@ -328,16 +331,20 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
       }
     }
 
-    // Live systems, publishing, gh writes and docker (danger.mjs); rm of / or ~.
+    // Live systems, publishing, gh writes and docker (danger.mjs). A gated one runs after Kim's "I authorize" as one plain command.
+    let gated = '';
     for (const s of segs) {
       const w = words(bin(s));
       const prog = (w[0] || '').replace(/(.)@.*$/, '$1').split('/').pop(), args = w.slice(1).join(' ');
       const fullSeg = fullRaw.find(f => bin(unwrap(f)).startsWith(w[0] || '\0')) || s;
       for (const d of DANGER) {
         if (!d.cli.test(prog) || /^(--help|-h|--version|-V)$/.test(args)) continue;
-        if ((d.allow && !d.allow.test(args)) || (d.block && d.block.test(args)) || (d.test && d.test(args, fullSeg))) no(d.id, `${d.what}. Kim does this himself.`);
+        if (!((d.allow && !d.allow.test(args)) || (d.block && d.block.test(args)) || (d.test && d.test(args, fullSeg)))) continue;
+        if (!d.gate) no(d.id, `${d.what}. Kim does this himself.`);
+        if (!canPush) no(d.id, `${d.what}. ${GATE_MSG}`);
+        if (depth > 0 || segs.length > 1) no(d.id, `${d.what}: after Kim's "I authorize" it runs only as one plain command (no chain or script), so what runs is what he approved.`);
+        gated = d.id;
       }
-      if (/^rm\s+-\w*r\w*\s+(\/|~\/?|\$HOME\/?)(\s|$)/.test(s)) no('rm-root', 'deleting the root or home folder.');
     }
     // A variable, $(...) or backticks where a guarded program takes its subcommand or an option hide what runs (R=reset; git $R
     // --hard; gh api -X "$M"). Message values (-m "$(cat <<EOF...)") and read-only git commands may use them.
@@ -365,21 +372,15 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
       no('env-read', ENV_MSG);
     if (/dotenv/.test(noHeredoc) && /\b(console\.\w+|print)\s*\(/.test(noHeredoc)) no('env-read', 'loading .env and printing in one command. A value you need comes from Kim.');
     for (const s of segs) {
-      const w = words(s);
-      const recursive = /^e?grep$/.test(w[0]) && w.some(a => /^-[a-zA-Z]*[rR]/.test(a) || a === '--recursive');
-      const rgAll = w[0] === 'rg' && w.some(a => /^-[a-zA-Z]*u|^--(no-ignore|hidden)\b/.test(a));
-      const paths = w.slice(1).filter(a => !a.startsWith('-'));
-      const wide = paths.length < 2 || paths.slice(1).some(a => /^(\.|\.\/|\*|\.\.|~|\$PWD|\/)$/.test(unq(a)));
-      if ((recursive || rgAll) && (wide || rgAll) && !/exclude[^\s]*\.env|!\.env|-g\s*['"]?!/.test(s))
-        no('grep-recursive', 'a recursive search of the whole repo also reads .env files. Use the Grep tool (it skips gitignored files) or search a folder like src/.');
       if (/^(env|printenv|set|export|export\s+-p|declare\s+-[a-zA-Z]*[xp][a-zA-Z]*|typeset\s+-[a-zA-Z]*x[a-zA-Z]*)$/.test(s)) no('env-dump', 'dumping environment variables (they hold secrets).');
       if (/^printenv\s+\w*(SECRET|TOKEN|PASS|KEY|SERVICE_ROLE|DATABASE_URL)/i.test(s)) no('secret-print', 'printing a secret variable.');
     }
     if (SECRET_PRINT.test(noHeredoc) && /\b(echo|printf|print|console\.\w+|cat|puts)\b/.test(noHeredoc)) no('secret-print', 'printing a secret variable.');
     if (ENV_DUMP.test(noHeredoc)) no('env-dump', 'dumping environment variables (they hold secrets).');
 
-    // 3) Push: Kim's "I authorize" in his current message, as a plain `git push` so the ask rule shows Kim the command.
+    // 3) Push: Kim's "I authorize" in his current message, as a plain `git push` (what runs is what the guard read and logged).
     //    Cloud exception, only if Kim turned it on (.claude/git.json {"cloudBackupPush": true}): the session's own claude/ branch.
+    //    Cloud, in a repo with a database: a work branch only (CI rehearses the migrations there); Kim moves it to main on his Mac.
     if (pushes.length) {
       const backupOk = env.CLAUDE_CODE_REMOTE === 'true' && readJson('.claude/git.json').cloudBackupPush === true
         && pushes.every(({ g }) => {
@@ -394,8 +395,20 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
         let s = r, prev;
         do { prev = s; s = s.replace(NATIVE_WRAP, ''); } while (s !== prev);
         if (depth > 0 || g.globals.length || !/^git\s+push(\s|$)/.test(s))
-          no('git-push-form', 'push written another way (inside bash -c, a script, env, xargs, git -C or a full path). Write a plain `git push ...` so Kim\'s approval click shows it.');
+          no('git-push-form', 'push written another way (inside bash -c, a script, env, xargs, git -C or a full path). Write a plain `git push ...`, so what runs is what Kim approved.');
       }
+      if (env.CLAUDE_CODE_REMOTE === 'true' && hasDatabase(root) && readJson('.claude/git.json').cloudMainPush !== true) {
+        const sh = a => String(spawnSync('git', a, { cwd: root, encoding: 'utf8' }).stdout || '').trim();
+        const main = new Set(['main', 'master', sh(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).replace(/^origin\//, '')].filter(Boolean));
+        for (const { g } of pushes) {
+          const pos = g.args.filter(a => !a.startsWith('-')), all = g.args.some(a => /^--(all|branches)$/.test(a));
+          const dest = (pos.length > 1 ? pos.slice(1) : ['HEAD']).map(r => r.split(':').pop().replace(/^\+/, '').replace(/^refs\/heads\//, ''))
+            .map(r => (r === 'HEAD' || !r ? sh(['symbolic-ref', '--short', 'HEAD']) : r)).filter(r => !sh(['rev-parse', '--verify', '--quiet', `refs/tags/${r}`]));
+          if (all || dest.some(r => main.has(r)))
+            no('cloud-main-push', 'a push to main from a cloud session in a repo with a database. Push a work branch (CI rehearses the migrations there); Kim moves it to main on his Mac.');
+        }
+      }
+      if (depth === 0 && segs.length === 1) gated = 'git-push';
     }
 
     // 4) Protected files: block shell commands that WRITE them (reading is always fine). Globs and braces are expanded, a target
@@ -463,26 +476,35 @@ export function decide(input, { root = process.env.CLAUDE_PROJECT_DIR || input.c
     const inst = installRisk({ segs, raw, text: noHeredoc, root, canPush, now });
     if (inst) no(...inst);
 
-    // 6) Deleting goes through the trash script: one plain rm/rmdir/unlink is rewritten; anything fancier is blocked with the fix.
+    if (gated) gateId = gated;
+    if (gated) return allowed(`Kim's "I authorize" lets this ${gated === 'git-push' ? 'push' : gated} command run`);
+
+    // 6) Deleting goes through the trash script: plain rm/rmdir/unlink commands are rewritten; anything fancier is blocked with the fix.
     const delWord = s => (words(s.replace(/^(sudo\s+|\S+=\S*\s+)*/, ''))[0] || '');
     if (!segs.some(s => /^(rm|rmdir|unlink|shred)$/.test(delWord(s)) || (/^(find|fd)\b/.test(s) && /\s(-delete|-exec(dir)?\s+(rm|rmdir|unlink|shred))\b/.test(s)) || /^xargs\b.*\s(rm|rmdir|unlink|shred)\b/.test(s))) return null;
     const kitCli = path.join(root, '.claude', 'kit', 'kit.mjs');
     if (!fs.existsSync(kitCli)) no('rm-trash', `rm without the trash command (.claude/kit/kit.mjs is missing). Tell Kim to run /project-setup update. ${DEL_HOW}`);
     if (depth > 0) no('rm-trash', `deleting inside a wrapped command. ${DEL_HOW}`);
-    if (!(full.length === 1 && segs.length === 1 && /^(rm|rmdir|unlink)$/.test(words(full[0])[0] || '') && !/[`$<>(){}]/.test(full[0].replace(/'[^']*'/g, "''"))))
-      no('rm-trash', `deleting with rm, find -delete or xargs rm. ${DEL_HOW}`);
-    let done = false;
-    const targets = (full[0].match(/'[^']*'|"(?:[^"\\]|\\.)*"|\S+/g) || []).slice(1).filter(t => { if (!done && t === '--') { done = true; return false; } return done || !t.startsWith('-'); });
+    // Plain rm, rmdir or unlink commands, alone or several joined by && or ;, become one trash call; anything fancier is blocked.
+    const plain = x => /^(rm|rmdir|unlink)$/.test(words(x)[0] || '') && !/[`$<>(){}]/.test(x.replace(/'[^']*'/g, "''"));
+    if (!(full.length === segs.length && full.every(plain) && (bare.match(/&&|\|\||[;|&\n]/g) || []).every(x => /^(&&|;|\n)$/.test(x))))
+      no('rm-trash', `deleting with rm inside a chain with other commands, find -delete or xargs rm. ${DEL_HOW}`);
+    const targets = full.flatMap(x => {
+      let done = false;
+      return (x.match(/'[^']*'|"(?:[^"\\]|\\.)*"|\S+/g) || []).slice(1).filter(t => { if (!done && t === '--') { done = true; return false; } return done || !t.startsWith('-'); });
+    });
     if (!targets.length) no('rm-trash', `rm with no paths. ${DEL_HOW}`);
     return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow',
       permissionDecisionReason: 'project guard: rm runs as the trash script (undoable until the next commit)',
       updatedInput: { ...ti, command: `node ${JSON.stringify(kitCli)} trash ${targets.join(' ')}` } } };
   };
+  let gateId = '';
   const out = checkBash(String(ti.command || ''), 0);
-  return out ? { out } : {};
+  return out ? { out, gate: gateId } : {};
 }
 
-// One line per block in .claude/state/guard.log: time, rule, tool, the command's first words (never values). Last 200 kept.
+// One line per block (and per one-gate allow, as allow:<id>) in .claude/state/guard.log: time, rule, tool, the command's first
+// words (never values). Last 500 kept; `kit.mjs guard-stats` reads it.
 function log(root, id, input) {
   try {
     const ti = input.tool_input || {};
@@ -492,7 +514,7 @@ function log(root, id, input) {
     let lines = [];
     try { lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean); } catch {}
     lines.push(`${new Date().toISOString()} ${id} ${input.tool_name || '?'} ${head}`);
-    fs.writeFileSync(file, `${lines.slice(-200).join('\n')}\n`);
+    fs.writeFileSync(file, `${lines.slice(-500).join('\n')}\n`);
   } catch {}
 }
 
@@ -503,6 +525,7 @@ export function run(raw) {
   const root = process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd();
   try {
     const r = decide(input, { root });
+    if (r.gate) log(root, `allow:${r.gate}`, input);
     return { code: 0, out: r.out ? JSON.stringify(r.out) : '' };
   } catch (e) {
     if (!(e instanceof Block)) throw e;

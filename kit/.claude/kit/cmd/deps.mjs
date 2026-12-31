@@ -204,7 +204,6 @@ export function installRisk({ segs, raw, text, root = '.', canPush = false, now 
       let m;
       if ((m = s.match(/^brew\s+(\S+)(.*)$/))) {
         const sub = m[1], args = positional(m[2]);
-        if (/^(upgrade|uninstall|remove|rm|untap|cleanup|autoremove)$/.test(sub)) no('brew-system', `brew ${sub} changes what is installed on Kim's whole Mac. Kim runs it himself.`);
         if (sub === 'tap' && (args.length > 1 || (args[0] && !taps.has(args[0].toLowerCase()))))
           no('package-source', `brew tap ${args.join(' ')}: only Homebrew core and the taps in .claude/kit.json "install": {"brewTaps": [...]}.`);
         if (/^(install|reinstall|fetch)$/.test(sub)) for (const a of args) {

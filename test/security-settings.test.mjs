@@ -14,10 +14,9 @@ test('sandbox: code that runs outside the sandbox (hooks, kit, git hooks, CI, lo
   for (const p of deny) assert.ok(/^\.\/[^*]+$/.test(p), `${p}: project-relative, no wildcard (sandbox paths take none)`);
 });
 
-test('PowerShell: off, denied and matched by the guard, so no shell command skips it on Windows (V-SEC-2)', () => {
+test('PowerShell: off and denied in every mode, so no shell command skips the guard on Windows (V-SEC-2); subagent prompts are checked (V-SEC-11)', () => {
   assert.equal(s.env.CLAUDE_CODE_USE_POWERSHELL_TOOL, '0');
   assert.ok(s.permissions.deny.includes('PowerShell'));
-  assert.match(s.hooks.PreToolUse[0].matcher, /(^|\|)PowerShell(\||$)/);
   assert.match(s.hooks.PreToolUse[0].matcher, /(^|\|)Agent(\||$)/, 'a subagent prompt with the unlock words is checked too (V-SEC-11)');
 });
 
@@ -28,14 +27,17 @@ test('rustup: only component, target and toolchain management is pre-approved or
   assert.ok(s.permissions.allow.some(a => /rustup component add/.test(a)));
 });
 
-test('connectors: write tools named in the v7 review are denied (V-SEC-8)', () => {
+test('connectors: write tools named in the v7 review are denied or gated by "I authorize" (V-SEC-8)', async () => {
+  const { gatedTool } = await import(join(KIT_REPO, 'kit/.claude/kit/danger.mjs'));
   const deny = s.permissions.deny.filter(d => d.startsWith('mcp__')).map(d => new RegExp(`^${d.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '.*')}$`));
-  for (const t of ['mcp__Neon__set_default_branch', 'mcp__Neon__call_api', 'mcp__Neon__finalize_branch_restore', 'mcp__Neon__complete_query_tuning',
-    'mcp__Neon__revoke_credential', 'mcp__Neon__update_project', 'mcp__Neon__suspend_postgres_endpoint', 'mcp__Supabase__run_notebook',
-    'mcp__Vercel__assign_alias', 'mcp__Vercel__update_project', 'mcp__Vercel__replace_domain_dns_records', 'mcp__Vercel__buy_domain',
+  const denied = t => deny.some(re => re.test(t));
+  for (const t of ['mcp__Neon__call_api', 'mcp__Neon__revoke_credential', 'mcp__Vercel__replace_domain_dns_records', 'mcp__Vercel__buy_domain',
     'mcp__Vercel__buy_credits', 'mcp__Vercel__update_project_protection_bypass', 'mcp__Zapier__github_create_or_update_file',
-    'mcp__Zapier__github_delete_branch', 'mcp__Neon__delete_project', 'mcp__Supabase__execute_sql'])
-    assert.ok(deny.some(re => re.test(t)), t);
+    'mcp__Zapier__github_delete_branch', 'mcp__Neon__delete_project'])
+    assert.ok(denied(t), `${t}: denied`);
+  for (const t of ['mcp__Neon__set_default_branch', 'mcp__Neon__finalize_branch_restore', 'mcp__Neon__complete_query_tuning', 'mcp__Neon__update_project',
+    'mcp__Neon__suspend_postgres_endpoint', 'mcp__Supabase__run_notebook', 'mcp__Vercel__assign_alias', 'mcp__Vercel__update_project', 'mcp__Supabase__execute_sql'])
+    assert.ok(!denied(t) && gatedTool(t), `${t}: gated (runs only after Kim's "I authorize")`);
   for (const t of ['mcp__Supabase__list_tables', 'mcp__Neon__describe_project', 'mcp__Vercel__get_deployment', 'mcp__Supabase__get_advisors'])
-    assert.equal(deny.some(re => re.test(t)), false, t);
+    assert.equal(denied(t) || !!gatedTool(t), false, t);
 });

@@ -32,7 +32,7 @@ test('doctor: a fresh install passes, with INFO lines for Kim\'s own GitHub sett
   assert.equal(r.rc, 0, r.out);
   assert.doesNotMatch(r.stdout, /^FIX/m);
   for (const what of ['Node', 'Claude Code 2.1.400', 'kit files match the manifest', '.claude/kit.json valid', `git user.email = ${KIM.email}`,
-    'git hooks in .githooks/ call the kit CLI', 'settings run the kit hooks', 'push asks Kim', 'worktrees start from HEAD', 'checks: lint, test',
+    'git hooks in .githooks/ call the kit CLI', 'settings run the kit hooks', 'one gate: the guard sees the live connector tools', 'worktrees start from HEAD', 'checks: lint, test',
     'REVIEW.md present', '.gitignore has the kit block', 'hooks run here']) assert.match(r.stdout, new RegExp(`^PASS .*${what.replace(/[.*+?()[\]\\]/g, '\\$&')}`, 'm'), what);
   assert.match(r.stdout, /^INFO GitHub .*ruleset/m);
   assert.doesNotMatch(r.stdout, /^INFO Supabase/m);
@@ -90,7 +90,7 @@ test('doctor: broken setups give the exact FIX command', () => {
   fixLine(/git hooks off/, 'git config core.hooksPath .githooks');
   fixLine(/git hooks: pre-push lacks push-gate, check/, UPDATE);
   fixLine(/settings lack the kit hooks: PreToolUse guard\.mjs/, UPDATE);
-  fixLine(/no ask rule on git push/, UPDATE);
+  fixLine(/the guard hook lacks the live connector tools/, UPDATE);
   fixLine(/worktree\.baseRef is not "head"/, UPDATE);
   fixLine(/REVIEW\.md missing/, UPDATE);
   fixLine(/defaultMode acceptEdits/, UPDATE);

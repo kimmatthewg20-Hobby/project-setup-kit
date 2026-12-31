@@ -41,19 +41,21 @@ const CAPS = [
   [/^templates\/health\.md$/, K(1.5)],
   [/^kit\/\.claude\/kit\/GUIDE\.md$/, K(16)], // + section 11, build marks (Kim, Dec 29)
   // Code: the sizes after the v7 trim plus about 5% (raise a cap only with a reason in the commit message).
-  [/^kit\/\.claude\/hooks\/guard\.mjs$/, 44112],
+  [/^kit\/\.claude\/hooks\/guard\.mjs$/, 46400], // v7.5: the one gate, cloud work branch, rm chains (4 checks removed)
   [/^kit\/\.claude\/hooks\//, 10200],
   [/^kit\/\.claude\/kit\/cmd\/deps\.mjs$/, 24000],
   [/^kit\/\.claude\/kit\/cmd\/run\.mjs$/, 25300],
   [/^kit\/\.claude\/kit\/cmd\/mutate\.mjs$/, 19500],
+  [/^kit\/\.claude\/kit\/cmd\/doctor\.mjs$/, 14400], // v7.5: the one-gate check
   [/^kit\/\.claude\/kit\/cmd\//, 13500],
   [/^kit\/\.claude\/kit\/(lib|stacks)\.mjs$/, 14000],
   [/^kit\/\.claude\/kit\/manifest\.json$/, 8000], // generated: grows by a line per kit file
-  [/^kit\/\.claude\/kit\/kit\.schema\.json$/, 6800], // every key's description (the guide's table text) lives here; + marks (Dec 29)
+  [/^kit\/\.claude\/kit\/kit\.schema\.json$/, 6800],
+  [/^kit\/\.claude\/kit\/danger\.mjs$/, 7600], // v7.5: gate flags, GATED_TOOLS and the GitHub API entry // every key's description (the guide's table text) lives here; + marks (Dec 29)
   [/^kit\/\.claude\/kit\//, 5200], // kit.mjs, danger.mjs, kit.schema.json, defaults.json
-  [/^tools\/kit\.mjs$/, 18700],
+  [/^tools\/kit\.mjs$/, 19600], // v7.5: the settings entries the one gate dropped (REMOVED)
   [/^tools\/migrate\.mjs$/, 12800], // V6_LINES (the v6 template's line hashes) and the CLAUDE.md migrations
-  [/^tools\/lint-kit\.mjs$/, 11000], // rules 7 and 8 (v6.9's guard heuristic, one source for numbers)
+  [/^tools\/lint-kit\.mjs$/, 11800], // + rule 9 (the generated policy block) in v7.5 // rules 7 and 8 (v6.9's guard heuristic, one source for numbers)
   [/^tools\/.*\.mjs$/, 9800],
   [/^kit\//, 35000],
   [/^SKILL\.md$/, K(12.75)], // + the ownership question and the marks lines (Kim, Dec 29)
@@ -63,7 +65,7 @@ const CAPS = [
   [/^test\//, 80000],
   [/./, 30000],
 ];
-const TOTAL_KIT_MAX = 360512; // everything copied into an app repo: measured size (Dec 22: 323.7 KB) + 5%, + 2 KB for v7.1's other-agent push block, + 18 KB for build marks (Kim, Dec 29), + 0.5 KB for the guard's sandbox --write rule. Spec aim 250 KB: not met
+const TOTAL_KIT_MAX = 366000; // everything copied into an app repo: measured size (Dec 22: 323.7 KB) + 5%, + 2 KB for v7.1's other-agent push block, + 18 KB for build marks (Kim, Dec 29), + 0.5 KB for the guard's sandbox --write rule. Spec aim 250 KB: not met, + 5.5 KB for v7.5's one gate (danger.mjs gate list, doctor check, guard)
 const AI_TRAILER = [/^\s*co-authored-by:.*(anthropic\.com|\bclaude\b)/i, /^\s*claude-session:/i, /^\s*(\S+\s+)?generated with \[?claude code/i, /^\s*https:\/\/claude\.ai\/code\/session_/i];
 
 // v6.9's guard (codeRisk) on a script it is asked to run: the reasons it would block it, [] when it would not.

@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { makeRepo, cleanEnv, tempDir, KIT_REPO } from './helpers.mjs';
+const { DANGER, GATED_MATCHER, gatedTool } = await import(join(KIT_REPO, 'kit/.claude/kit/danger.mjs'));
 
 const hook = (repo, tool_input, tool_name = 'Bash') => spawnSync(process.execPath, [join(repo.dir, '.claude/hooks/guard.mjs')], {
   input: JSON.stringify({ session_id: 'gt', tool_name, tool_input }), encoding: 'utf8',
@@ -36,7 +37,7 @@ test('guard: input that is not JSON blocks', () => {
 });
 
 test('danger table: every entry names its rule, program and how it decides', async () => {
-  const { DANGER } = await import(join(KIT_REPO, 'kit/.claude/kit/danger.mjs'));
+
   for (const d of DANGER) {
     assert.match(d.id, /^[a-z][\w-]+$/);
     assert.ok(d.cli instanceof RegExp && d.what, d.id);
@@ -44,18 +45,46 @@ test('danger table: every entry names its rule, program and how it decides', asy
   }
 });
 
-test('settings: push asks Kim, connector writes and kit folders are denied, the sandbox fails closed', () => {
+test('settings: the one gate (no push ask, live connector tools routed to the guard), the rest denied, the sandbox fails closed', () => {
   const s = JSON.parse(readFileSync(join(KIT_REPO, 'merge/settings.json'), 'utf8'));
   const local = JSON.parse(readFileSync(join(KIT_REPO, 'merge/settings.local.json'), 'utf8'));
-  assert.deepEqual(s.permissions.ask, ['Bash(git push *)']);
-  for (const rule of ['mcp__*__execute_sql', 'mcp__*__apply_migration', 'mcp__*__run_sql*', 'mcp__*__*delete*', 'mcp__*__deploy*', 'mcp__*__create_project',
-    'mcp__*__reset_*', 'mcp__*__restore_*', 'Read(**/.env)', 'Read(**/.env.*)', 'Edit(/.claude/kit/**)', 'Edit(/.claude/hooks/**)'])
-    assert.ok(s.permissions.deny.includes(rule), rule);
-  assert.ok(!s.permissions.allow.some(r => /^Bash\((supabase|node -e) \*\)$/.test(r)), 'no blanket supabase or node -e allow');
+  assert.deepEqual(s.permissions.ask, [], 'a native ask rule would add a click on top of "I authorize"');
+  const native = [...s.permissions.deny, ...s.permissions.ask].map(r => new RegExp(`^${r.replace(/[.+^${}()|\\[\]]/g, '\\$&').replace(/\*/g, '.*')}$`));
+  const hit = t => native.some(re => re.test(t));
   const matcher = new RegExp(`^(${s.hooks.PreToolUse[0].matcher})$`);
-  for (const tool of ['Bash', 'PowerShell', 'Agent', 'Write', 'CronCreate', 'ScheduleWakeup', 'SendMessage', 'RemoteTrigger', 'mcp__claude-code-remote__send_message']) assert.match(tool, matcher);
+  for (const t of ['mcp__Supabase__execute_sql', 'mcp__Supabase__apply_migration', 'mcp__Neon__run_sql_transaction', 'mcp__Vercel__deploy_to_vercel', 'mcp__TickTick__delete_task',
+    'mcp__Supabase__create_branch', 'mcp__Neon__reset_from_parent', 'mcp__Supabase__restore_project', 'mcp__Vercel__update_project', 'mcp__Neon__set_default_branch']) {
+    assert.equal(hit(t), false, `${t}: a native rule would stop "I authorize" from letting it run`);
+    assert.match(t, matcher, `${t}: the guard must see it`);
+  }
+  for (const t of ['mcp__Vercel__buy_domain', 'mcp__Supabase__confirm_cost', 'mcp__Neon__revoke_credential', 'mcp__Neon__rotate_credential', 'mcp__Neon__create_credential',
+    'mcp__Neon__reset_postgres_role_password', 'mcp__Vercel__create_project_env', 'mcp__Neon__call_api', 'mcp__Vercel__replace_domain_dns_records',
+    'mcp__Vercel__update_project_protection_bypass', 'mcp__Neon__delete_project', 'mcp__Vercel__set_organization_spending_limit', 'mcp__Supabase__create_edge_function_secret',
+    'mcp__plugin_engineering_github__create_or_update_file', 'mcp__plugin_engineering_github__push_files', 'mcp__plugin_engineering_github__merge_pull_request',
+    'mcp__plugin_engineering_github__create_pull_request', 'mcp__plugin_engineering_github__update_pull_request_branch', 'mcp__plugin_engineering_github__create_repository',
+    'mcp__Zapier__github_create_or_update_file', 'mcp__Zapier__github_delete_branch', 'mcp__Zapier__github_submit_review'])
+    assert.equal(hit(t), true, `${t}: money, credentials, secrets, DNS, project deletes and GitHub repo writes stay denied`);
+  for (const t of ['mcp__Zapier__github_find_issue', 'mcp__Zapier__github_get_file_contents', 'mcp__Supabase__list_tables', 'mcp__Neon__get_connection_string'])
+    assert.equal(hit(t), false, `${t}: reads pass`);
+  for (const f of ['.env', 'apps/web/.env.local', '.env.production.local', '.env.production', '.env.development', 'x.pem'])
+    assert.ok(s.permissions.deny.some(r => new RegExp(`^Read\\(${r.slice(5, -1).replace(/[.+^${}()|\\[\]]/g, '\\$&').replace(/\*\*\//g, '\0').replace(/\*/g, '[^/]*').replace(/\0/g, '(.*/)?')}\\)$`).test(`Read(${f})`)), f);
+  assert.ok(!s.permissions.deny.some(r => /^Read\((\*\*\/)?\.env\.\*\)$|!/.test(r)), '.env.example stays readable, and rules take no !');
+  for (const rule of ['Edit(/.claude/kit/**)', 'Edit(/.claude/hooks/**)', 'PowerShell']) assert.ok(s.permissions.deny.includes(rule), rule);
+  assert.ok(!s.permissions.allow.some(r => /^Bash\((supabase|node -e) \*\)$/.test(r)), 'no blanket supabase or node -e allow');
+  for (const tool of ['Bash', 'Agent', 'Write', 'CronCreate', 'ScheduleWakeup', 'SendMessage', 'RemoteTrigger', 'mcp__claude-code-remote__send_message']) assert.match(tool, matcher);
+  for (const tool of ['Read', 'Grep', 'Glob', 'PowerShell']) assert.doesNotMatch(tool, matcher, `${tool}: deny rules cover it natively (v7.5)`);
+  assert.equal(s.hooks.PreToolUse[0].hooks[0].onFailure, 'block', 'a guard that fails or times out blocks');
   assert.equal(local.sandbox.failIfUnavailable, true);
   assert.ok(!local.sandbox.excludedCommands.some(c => /docker|supabase \*|-g|--global|cargo install|pipx|uv tool|go install|git (fetch|pull) \*/.test(c)), local.sandbox.excludedCommands.join(', '));
+});
+
+test('danger.mjs: settings.json routes exactly the gated connector tools to the guard; every live CLI but gh and rustup is gated', () => {
+  const s = JSON.parse(readFileSync(join(KIT_REPO, 'merge/settings.json'), 'utf8'));
+  assert.ok(s.hooks.PreToolUse[0].matcher.endsWith(`|${GATED_MATCHER}`), 'matcher = the fixed tools + GATED_MATCHER');
+  assert.deepEqual(DANGER.filter(d => !d.gate).map(d => d.id), ['gh-write', 'rustup-run', 'github-api']);
+  assert.equal(gatedTool('mcp__Supabase__apply_migration'), 'apply_migration');
+  assert.equal(gatedTool('mcp__Supabase__list_tables'), '');
+  assert.equal(gatedTool('apply_migration'), '', 'only connector tools');
 });
 
 test('app CI template: every action pinned by commit, a gitleaks job with a checked download (S-6, S-12)', () => {
